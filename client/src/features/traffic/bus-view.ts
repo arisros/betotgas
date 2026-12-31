@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { canvasTexture, glowTexture } from "./canvas-texture";
 
 /** Our own livery. No real company has this name. */
 const NAME = "SUGENG SLAMET";
@@ -12,17 +13,6 @@ const NAME_BOARDS = [
 ] as const;
 const HEADLIGHTS = [[0.84, 1.06, 5.56], [-0.84, 1.06, 5.56]] as const;
 const GLOW_SIZE = 1.3;
-
-function canvasTexture(width: number, height: number, draw: (context: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  draw(canvas.getContext("2d")!);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
 
 function nameMesh(): THREE.Mesh {
   const map = canvasTexture(1024, 112, (context) => {
@@ -39,17 +29,9 @@ function nameMesh(): THREE.Mesh {
 
 /** The flare of both headlights, big enough to show in a mirror. */
 function glowMesh(): THREE.Mesh {
-  const map = canvasTexture(64, 64, (context) => {
-    const light = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-    light.addColorStop(0, "rgba(255,255,255,1)");
-    light.addColorStop(0.3, "rgba(255,244,200,0.8)");
-    light.addColorStop(1, "rgba(255,220,140,0)");
-    context.fillStyle = light;
-    context.fillRect(0, 0, 64, 64);
-  });
   const flares = HEADLIGHTS.map((at) => new THREE.PlaneGeometry(GLOW_SIZE, GLOW_SIZE).translate(at[0], at[1], at[2]));
   return new THREE.Mesh(mergeGeometries(flares), new THREE.MeshBasicMaterial({
-    map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
 }
 

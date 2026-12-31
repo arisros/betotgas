@@ -1,6 +1,6 @@
 import type { Road } from "../road/road";
 
-export type VehicleKind = "angkot" | "truck" | "boxTruck" | "chickenTruck" | "pigPickup" | "motorbike" | "scooter" | "bus";
+export type VehicleKind = "angkot" | "truck" | "boxTruck" | "chickenTruck" | "pigPickup" | "motorbike" | "scooter" | "bus" | "suv";
 
 export interface KindSpec {
   /** Bumper to bumper. */
@@ -27,6 +27,8 @@ export const KINDS: Record<VehicleKind, KindSpec> = {
   scooter: { length: 1.9, width: 0.64, laneOffset: 1.15, slowestCruise: 8.5, fastestCruise: 11.5, acceleration: 2.2, bendComfort: 1.5 },
   // Never dealt into the fleet. It comes and goes by itself, see bus.ts.
   bus: { length: 11, width: 2.4, laneOffset: 1.95, slowestCruise: 20, fastestCruise: 24, acceleration: 4, bendComfort: 5 },
+  // Never dealt into the fleet. Two of them come once a ride, see suv.ts.
+  suv: { length: 4.9, width: 1.9, laneOffset: 1.85, slowestCruise: 22, fastestCruise: 26, acceleration: 6, bendComfort: 7 },
 };
 
 const METRES_PER_VEHICLE = 130;

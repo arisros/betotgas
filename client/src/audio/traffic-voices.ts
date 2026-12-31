@@ -33,6 +33,7 @@ export const KIND_SOUNDS: Record<VehicleKind, KindSound> = {
   pigPickup: { source: { loop: "pickup" }, level: 1.2, halfLevelAt: 18, earshot: 120, pitch: 1 },
   angkot: { source: { loop: "angkot" }, level: 1.15, halfLevelAt: 17, earshot: 115, pitch: 1 },
   bus: { source: { loop: "bus" }, level: 1.35, halfLevelAt: 26, earshot: 160, pitch: 1.1 },
+  suv: { source: { loop: "pickup" }, level: 1.3, halfLevelAt: 22, earshot: 140, pitch: 1.3 },
   motorbike: { source: { bike: "ayam-jago", rpm: 5200 }, level: 0.75, halfLevelAt: 14, earshot: 90, pitch: 1 },
   scooter: { source: { bike: "matic", rpm: 5000 }, level: 0.65, halfLevelAt: 13, earshot: 85, pitch: 1 },
 };

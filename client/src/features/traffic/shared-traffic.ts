@@ -1,4 +1,5 @@
 import { FASTEST_BUS } from "../../sim/traffic/bus";
+import { FASTEST_SUV, type SuvState } from "../../sim/traffic/suv";
 import { FASTEST_CONVOY, MAX_CONVOY_BIKES } from "../../sim/traffic/convoy";
 import { BARRIER_OFFSET } from "../../sim/road/road";
 import type { PutuPhase } from "../../sim/traffic/putu";
@@ -37,6 +38,8 @@ interface PlacesMessage extends Claim {
   speeds: number[];
   /** Decimetres, centimetres per second and centimetres from the centre line, or null off the road. Missing where no bus runs. */
   bus?: [number, number, number] | null;
+  /** For both SUVs: null waiting, 0 done, else the same as `bus` and 1 once it has passed. */
+  suvs?: SuvState[];
   /** Same tuple per convoy scooter, or null while the convoy is off the road. */
   convoy?: [number, number, number][] | null;
   /** 1 while every scooter in the convoy blinks its left turn signal. */
@@ -99,6 +102,7 @@ export class SharedTraffic {
       places: part.map(({ isOnRoad, place }) => (isOnRoad ? Math.round(place * 10) : OFF_ROAD)),
       speeds: part.map(({ speed }) => Math.round(speed * 100)),
       ...this.busState(),
+      suvs: this.suvState(),
       ...this.convoyState(),
       ...this.putuState(),
     };
@@ -108,6 +112,11 @@ export class SharedTraffic {
     if (!this.traffic.bus) return {};
     const { isOnRoad, place, speed, d } = this.traffic.bus.vehicle;
     return { bus: isOnRoad ? [Math.round(place * 10), Math.round(speed * 100), Math.round(d * 100)] : null };
+  }
+
+  private suvState(): SuvState[] {
+    return this.traffic.suvs.state().map((state) =>
+      state && [Math.round(state[0] * 10), Math.round(state[1] * 100), Math.round(state[2] * 100), state[3]]);
   }
 
   private convoyState(): Pick<PlacesMessage, "convoy" | "convoySignal"> {
@@ -155,6 +164,14 @@ export class SharedTraffic {
       const expected = place / 10 + (speed / 100) * BUS_NEWS_SECONDS;
       this.traffic.bus?.correct(Math.min(expected, this.roadLength), speed / 100, d / 100, BUS_JUMP_DISTANCE);
     }
+    if (message.suvs) {
+      this.traffic.suvs.correct(message.suvs.map((state): SuvState => {
+        if (!state) return state;
+        const [place, speed, d, passed] = state;
+        const expected = place / 10 + (speed / 100) * BUS_NEWS_SECONDS;
+        return [Math.min(expected, this.roadLength), speed / 100, d / 100, passed];
+      }), BUS_JUMP_DISTANCE);
+    }
     if (message.convoy === null) this.traffic.convoy.correct(null, false, BUS_JUMP_DISTANCE);
     else if (message.convoy) {
       const states = message.convoy.map(([place, speed, d]) => {
@@ -171,17 +188,18 @@ export class SharedTraffic {
 
   private checked(data: unknown): PlacesMessage | null {
     if (typeof data !== "object" || data === null) return null;
-    const { route, born, token, first, places, speeds, bus, convoy, convoySignal, putu } = data as Record<string, unknown>;
+    const { route, born, token, first, places, speeds, bus, suvs, convoy, convoySignal, putu } = data as Record<string, unknown>;
     const count = this.traffic.vehicles.length;
     if (route !== this.route || !isWhole(born, 0, Number.MAX_SAFE_INTEGER) || !isWhole(token, 0, Number.MAX_SAFE_INTEGER)) return null;
     if (!isWhole(first, 0, count - 1)) return null;
     if (!areWhole(places, OFF_ROAD, Math.ceil(this.roadLength * 10)) || !areWhole(speeds, 0, FASTEST_VEHICLE * 100)) return null;
     if (places.length !== speeds.length || first + places.length > count) return null;
     if (bus !== undefined && bus !== null && !this.isMovingTuple(bus, FASTEST_BUS)) return null;
+    if (suvs !== undefined && !this.isSuvStates(suvs)) return null;
     if (convoy !== undefined && convoy !== null && !this.isConvoyState(convoy)) return null;
     if (convoySignal !== undefined && convoySignal !== 0 && convoySignal !== 1) return null;
     if (putu !== undefined && !this.isPutuState(putu)) return null;
-    return { route, born, token, first, places, speeds, bus, convoy, convoySignal, putu };
+    return { route, born, token, first, places, speeds, bus, suvs, convoy, convoySignal, putu };
   }
 
   private isMovingTuple(value: unknown, fastest: number): value is [number, number, number] {
@@ -189,6 +207,12 @@ export class SharedTraffic {
     const [place, speed, d] = value as unknown[];
     return isWhole(place, 0, Math.ceil(this.roadLength * 10)) && isWhole(speed, 0, fastest * 100) &&
       isWhole(d, -BARRIER_OFFSET * 100, BARRIER_OFFSET * 100);
+  }
+
+  private isSuvStates(value: unknown): value is SuvState[] {
+    return Array.isArray(value) && value.length === this.traffic.suvs.all.length && value.every((state) =>
+      state === null || state === 0 || (Array.isArray(state) && state.length === 4 &&
+        this.isMovingTuple(state.slice(0, 3), FASTEST_SUV) && (state[3] === 0 || state[3] === 1)));
   }
 
   private isConvoyState(value: unknown): value is [number, number, number][] {

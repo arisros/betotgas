@@ -2,8 +2,10 @@ import type { Road } from "../road/road";
 import { Bus, BUS_ROUTES } from "./bus";
 import { Convoy } from "./convoy";
 import { createFleet, KINDS, type Vehicle, type VehicleKind } from "./fleet";
+import { moveOver, type Obstacle, type Overtaker } from "./overtaker";
 import { PUTU_HALF_D, PUTU_HALF_S, PutuVendor } from "./putu";
 import { lineToStopAt } from "./signals";
+import { SuvPair } from "./suv";
 
 const STEP_SECONDS = 1 / 60;
 const HARDEST_BRAKING = 8;
@@ -32,6 +34,8 @@ const JUMP_DISTANCE = 5;
 const DRIFT_FADE_SECONDS = 0.25;
 
 const AUTOPILOT_GAP = 4;
+/** Room an SUV wants beside the putu cart. */
+const BESIDE_PUTU = 0.35;
 const AUTOPILOT_CLOSING_PER_METRE = 0.5;
 
 /** A player's bike, as the drivers see it. */
@@ -70,10 +74,14 @@ export class Traffic {
   readonly vehicles: Vehicle[];
   /** Null on the routes it does not drive. It is not one of `vehicles`. */
   readonly bus: Bus | null;
+  /** On every route. Not part of `vehicles`. */
+  readonly suvs: SuvPair;
   /** Group of 3-4 scooters riding ahead of the players. Not part of `vehicles`. */
   readonly convoy: Convoy;
   /** Crossing kue putu vendor along the route. */
   readonly putu: PutuVendor;
+  /** The bus and the SUVs. */
+  private readonly overtakers: readonly Overtaker[];
   private readonly limits: Record<VehicleKind, Record<1 | -1, Float64Array>>;
   private leftoverSeconds = 0;
 
@@ -86,19 +94,20 @@ export class Traffic {
     const truckLimits = limitsOf("truck");
     this.limits = {
       angkot: limitsOf("angkot"), truck: truckLimits, boxTruck: truckLimits, chickenTruck: truckLimits,
-      pigPickup: limitsOf("pigPickup"), motorbike: limitsOf("motorbike"), scooter: limitsOf("scooter"), bus: limitsOf("bus"),
+      pigPickup: limitsOf("pigPickup"), motorbike: limitsOf("motorbike"), scooter: limitsOf("scooter"), bus: limitsOf("bus"), suv: limitsOf("suv"),
     };
     this.vehicles = createFleet(road, seed);
     this.bus = BUS_ROUTES.includes(road.route.id) ? new Bus(road, seed) : null;
+    this.suvs = new SuvPair(road, seed);
+    this.overtakers = this.bus ? [this.bus, ...this.suvs.all] : this.suvs.all;
     this.convoy = new Convoy(road, seed);
     this.putu = new PutuVendor(road, seed);
     for (const vehicle of this.vehicles) vehicle.speed = this.freeSpeed(vehicle);
   }
 
-  /** Every vehicle that can be seen and hit: the fleet, the bus, then the convoy. */
+  /** Every vehicle that can be seen and hit: the fleet, the bus, the SUVs, then the convoy. */
   get everyVehicle(): readonly Vehicle[] {
-    const special = this.bus ? [this.bus.vehicle, ...this.convoy.vehicles] : this.convoy.vehicles;
-    return [...this.vehicles, ...special];
+    return [...this.vehicles, ...this.overtakers.map((one) => one.vehicle), ...this.convoy.vehicles];
   }
 
   /** Where a vehicle is drawn and can be hit, in metres along the road. */
@@ -115,10 +124,13 @@ export class Traffic {
       // The clock at this step, so a long frame does not see one light throughout.
       const at = clock - this.leftoverSeconds + STEP_SECONDS;
       for (const direction of DIRECTIONS) this.drive(direction, riders, at);
-      this.bus?.step(STEP_SECONDS, riders, [...this.vehicles, ...this.convoy.vehicles], letsIn, at);
-      this.convoy.step(STEP_SECONDS, riders, this.bus ? [...this.vehicles, this.bus.vehicle] : this.vehicles, letsIn, at);
+      // One list for all of them, as this runs every step. Each leaves itself out.
+      const around = [...this.vehicles, ...this.convoy.vehicles, ...this.overtakers.map((one) => one.vehicle)];
+      this.bus?.step(STEP_SECONDS, riders, around, letsIn, at);
+      this.suvs.step(STEP_SECONDS, riders, around, letsIn, at, this.putuBlockers());
+      this.convoy.step(STEP_SECONDS, riders, [...this.vehicles, ...this.overtakers.map((one) => one.vehicle)], letsIn, at);
       this.putu.step(STEP_SECONDS, riders, letsIn);
-      for (const vehicle of this.vehicles) this.bus?.moveOver(STEP_SECONDS, vehicle, riders);
+      for (const vehicle of this.vehicles) moveOver(this.road, STEP_SECONDS, vehicle, riders, this.overtakers);
       this.leftoverSeconds -= STEP_SECONDS;
     }
     const driftLeft = Math.exp(-seconds / DRIFT_FADE_SECONDS);
@@ -200,10 +212,10 @@ export class Traffic {
       if (other.place - place > SIGHT) break;
       keepBehind(other.place - place, KINDS[other.kind].length / 2, other.speed);
     }
-    const bus = this.bus?.vehicle;
-    if (bus?.isOnRoad && Math.abs(bus.d - vehicle.d) < (width + KINDS.bus.width) / 2) {
-      const busS = alongRoad(this.road, bus.direction, bus.place);
-      keepBehind(placeOf(this.road, direction, busS) - place, KINDS.bus.length / 2, bus.speed * direction);
+    for (const { vehicle: big } of this.overtakers) {
+      if (!big.isOnRoad || Math.abs(big.d - vehicle.d) >= (width + KINDS[big.kind].width) / 2) continue;
+      const bigS = alongRoad(this.road, big.direction, big.place);
+      keepBehind(placeOf(this.road, direction, bigS) - place, KINDS[big.kind].length / 2, big.speed * direction);
     }
     for (const scooter of this.convoy.vehicles) {
       if (!scooter.isOnRoad || Math.abs(scooter.d - vehicle.d) >= (width + KINDS.scooter.width) / 2) continue;
@@ -230,6 +242,12 @@ export class Traffic {
     return Math.max(wanted, -HARDEST_BRAKING);
   }
 
+  private putuBlockers(): Obstacle[] {
+    if (!this.putu.isOnTarmac) return [];
+    const { s, d } = this.putu;
+    return [{ s, d, speed: 0, halfLength: PUTU_HALF_S, halfWidth: PUTU_HALF_D, room: BESIDE_PUTU, isRider: false }];
+  }
+
   private enter(vehicle: Vehicle, riders: readonly RoadUser[]): void {
     const { direction } = vehicle;
     const lane = this.vehicles.filter((other) => other.isOnRoad && other.direction === direction);
@@ -237,7 +255,7 @@ export class Traffic {
       const s = alongRoad(this.road, direction, place);
       if (riders.some((rider) => Math.abs(rider.s - s) < OUT_OF_SIGHT)) continue;
       if (lane.some((other) => Math.abs(other.place - place) < ENTRY_HEADWAY)) continue;
-      if (this.bus?.vehicle.isOnRoad && Math.abs(this.bus.s - s) < ENTRY_HEADWAY) continue;
+      if (this.overtakers.some((one) => one.vehicle.isOnRoad && Math.abs(one.s - s) < ENTRY_HEADWAY)) continue;
       if (this.convoy.vehicles.some((scooter) => scooter.isOnRoad && Math.abs(this.convoy.sOf(scooter) - s) < ENTRY_HEADWAY)) continue;
       Object.assign(vehicle, { place, drift: 0, isOnRoad: true, isBraking: false });
       vehicle.speed = this.freeSpeed(vehicle);
