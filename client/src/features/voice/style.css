@@ -7,6 +7,10 @@
   align-items: center;
   gap: 10px;
 }
+/* Above the area for steering, and still there while the drone hides the other controls. */
+#controls > #voice { z-index: 1; pointer-events: none; }
+body.is-flying #controls > #voice { opacity: 1; }
+#mic { pointer-events: auto; }
 /* The camera choices of the drone take the place of the points. */
 body.is-droning[data-screen="ride"] #voice { top: calc(var(--top) + 108px); right: var(--right); }
 #mic { display: grid; place-items: center; width: 48px; padding: 0; border-radius: 24px; }
@@ -50,4 +54,8 @@ body.is-droning[data-screen="ride"] #voice { top: calc(var(--top) + 108px); righ
 @media (max-height: 460px) and (min-width: 560px) and (max-width: 799px) {
   #voice p { max-width: 110px; }
   body.is-droning #voice p { display: none; }
+}
+/* A bend matters more than who is talking. */
+@media (max-width: 480px), (max-height: 460px) and (max-width: 799px) {
+  body:has(#bend-alert:not([hidden])) #voice p { visibility: hidden; }
 }

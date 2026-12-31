@@ -30,7 +30,7 @@ export default {
         <button type="button" id="mic" aria-label="Mic" aria-pressed="false">${icon(MICROPHONE)}</button>
       </div>`);
     const button = find<HTMLButtonElement>(panel, "#mic");
-    slots.hud.append(panel);
+    slots.controls.append(panel);
     slots.settings.sound.append(settingRow("Suara teman lewat mic", friendVoices, [["on", "Nyala"], ["off", "Mati"]]));
 
     let stay: Stay | null = null;
