@@ -72,6 +72,8 @@ interface Obstacle {
   halfWidth: number;
   room: number;
   direction: 1 | -1;
+  /** A bus or an SUV, which the convoy lets by. */
+  isPushy?: boolean;
 }
 
 const halfLength = KINDS.scooter.length / 2;
@@ -87,6 +89,7 @@ const obstacleOfVehicle = (road: Road, { kind, direction, d, place, speed }: Veh
   s: direction > 0 ? road.start + place : road.end - place,
   d, speed: speed * direction,
   halfLength: KINDS[kind].length / 2, halfWidth: KINDS[kind].width / 2, room: BESIDE_VEHICLE, direction,
+  isPushy: kind === "bus" || kind === "suv",
 });
 
 /** A lively group of 3-4 scooters riding ahead of the players that signals left before overtaking on the right. */
@@ -204,14 +207,14 @@ export class Convoy {
     const slowAheadInLeft = otherVehicles.some((other) =>
       other.direction > 0 && other.d < 0 && other.s > rearS - CUT_IN_AFTER && other.s < frontS + PULL_OUT_AT &&
       other.speed < CRUISE_SPEED + 1.5);
-    const busBehind = otherVehicles.some((other) =>
-      other.direction > 0 && other.halfLength > 4 && other.s < frontS && frontS - other.s < 110);
+    const pushyBehind = otherVehicles.some((other) =>
+      other.direction > 0 && other.isPushy && other.s < frontS && frontS - other.s < 110);
     const riderApproaching = riders.some((rider) => {
       const gap = rearS - rider.s;
       return gap >= RIDER_TRIGGER_NEAR && gap <= RIDER_TRIGGER_FAR && rider.speed > CRUISE_SPEED * 0.5;
     });
 
-    if (busBehind) {
+    if (pushyBehind) {
       if (this.phase !== "cruising") {
         this.phase = "returning";
         this.phaseSeconds = 0;

@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import angkotUrl from "../../content/models/angkot.glb?url";
 import busUrl from "../../content/models/bus.glb?url";
+import suvUrl from "../../content/models/suv.glb?url";
 import scooterUrl from "../../content/models/motor_ibu.glb?url";
 import motorbikeUrl from "../../content/models/motor_warga.glb?url";
 import pigPickupUrl from "../../content/models/pikap_babi.glb?url";
@@ -15,11 +16,12 @@ import { MAX_CONVOY_BIKES } from "../../sim/traffic/convoy";
 import { KINDS, type Vehicle, type VehicleKind } from "../../sim/traffic/fleet";
 import { BusView } from "./bus-view";
 import { ConvoyView } from "./convoy-view";
+import { SuvArt } from "./suv-art";
 import { BRUSH_FONT, TruckArt } from "./truck-art";
 
 const MODEL_URLS: Record<VehicleKind, string> = {
   angkot: angkotUrl, truck: truckUrl, boxTruck: boxTruckUrl,
-  chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, bus: busUrl,
+  chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, bus: busUrl, suv: suvUrl,
 };
 /** The bus and convoy scooters have their own views and lights, so they are not drawn in the fleet instances. */
 type FleetKind = Exclude<VehicleKind, "bus" | "scooter">;
@@ -30,7 +32,9 @@ const PAINTS: Record<FleetKind, number[]> = {
   chickenTruck: [0x2f6f9f, 0xb23a2e, 0x3d7a48, 0xd9d6cc],
   pigPickup: [0xd9d6cc, 0x26282b, 0x3f6f8f, 0x8d9196],
   motorbike: [0x4f6b46, 0x26282b, 0x2b4f86, 0x8d9196],
+  suv: [0x4a505c, 0x96201a],
 };
+const SUVS = 2;
 /** Middle of the painted board on each truck: metres above the road and behind the middle of the truck. */
 const ART_PLACES: Partial<Record<VehicleKind, { height: number; back: number }>> = {
   truck: { height: 1.41, back: 2.955 },
@@ -114,6 +118,7 @@ export class FleetView {
   readonly root = new THREE.Group();
   private readonly shadow: THREE.InstancedMesh;
   private readonly art: TruckArt;
+  private readonly suvArt = new SuvArt(SUVS);
   private readonly artPlace = new THREE.Matrix4();
   private readonly bus: BusView;
   private readonly convoy: ConvoyView;
@@ -128,11 +133,11 @@ export class FleetView {
   static async load(road: Road, mostVehicles: number): Promise<FleetView> {
     const loader = new GLTFLoader();
     const load = async (kind: VehicleKind) => partsOf((await loader.loadAsync(MODEL_URLS[kind])).scene);
-    const [angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, bus] = await Promise.all([
-      load("angkot"), load("truck"), load("boxTruck"), load("chickenTruck"), load("pigPickup"), load("motorbike"), load("scooter"), load("bus"),
+    const [angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, bus, suv] = await Promise.all([
+      load("angkot"), load("truck"), load("boxTruck"), load("chickenTruck"), load("pigPickup"), load("motorbike"), load("scooter"), load("bus"), load("suv"),
     ]);
     await document.fonts.load(BRUSH_FONT).catch(() => []);
-    return new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, bus }, mostVehicles);
+    return new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, bus, suv }, mostVehicles);
   }
 
   private constructor(private readonly road: Road, parts: Record<VehicleKind, Parts>, mostVehicles: number) {
@@ -147,20 +152,23 @@ export class FleetView {
     this.kinds = {
       angkot: meshesOf("angkot"), truck: meshesOf("truck"), boxTruck: meshesOf("boxTruck"),
       chickenTruck: meshesOf("chickenTruck"), pigPickup: meshesOf("pigPickup"), motorbike: meshesOf("motorbike"),
+      suv: meshesOf("suv"),
     };
     this.shadow = instances(softShadow(), new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-    }), mostVehicles + 1 + MAX_CONVOY_BIKES);
+    }), mostVehicles + 1 + SUVS + MAX_CONVOY_BIKES);
     this.bus = new BusView(parts.bus.body, parts.bus.brake, body, brake);
     this.convoy = new ConvoyView(parts.scooter, body, brake);
     this.art = new TruckArt(mostVehicles);
-    this.root.add(this.shadow, this.art.mesh, this.bus.root, this.convoy.root);
+    this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.glows, this.bus.root, this.convoy.root);
     for (const meshes of Object.values(this.kinds)) this.root.add(meshes.body, meshes.paint, meshes.brake);
   }
 
   /** `places` is where each vehicle is, in metres along the road. */
-  update(vehicles: readonly Vehicle[], places: readonly number[], camera: THREE.Vector3, isBusFlashing: boolean, isConvoyBlinking = false): void {
+  update(vehicles: readonly Vehicle[], places: readonly number[], camera: THREE.Vector3, isBusFlashing: boolean, isConvoyBlinking = false,
+    flashing: ReadonlySet<Vehicle> = new Set()): void {
     this.bus.hide();
+    this.suvArt.clear();
     this.convoy.hide();
     this.shadow.count = this.art.mesh.count = 0;
     for (const meshes of Object.values(this.kinds)) {
@@ -170,9 +178,10 @@ export class FleetView {
       }
     }
     vehicles.forEach((vehicle, index) => {
-      if (vehicle.isOnRoad) this.draw(vehicle, places[index]!, camera, isBusFlashing, isConvoyBlinking);
+      if (vehicle.isOnRoad) this.draw(vehicle, places[index]!, camera, isBusFlashing, isConvoyBlinking, flashing.has(vehicle));
     });
     this.art.finish();
+    this.suvArt.finish();
     for (const mesh of [this.shadow, ...Object.values(this.kinds).flatMap((meshes) => Object.values(meshes))]) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
@@ -180,7 +189,7 @@ export class FleetView {
     }
   }
 
-  private draw(vehicle: Vehicle, s: number, camera: THREE.Vector3, isBusFlashing: boolean, isConvoyBlinking: boolean): void {
+  private draw(vehicle: Vehicle, s: number, camera: THREE.Vector3, isBusFlashing: boolean, isConvoyBlinking: boolean, isFlashing: boolean): void {
     const { kind, direction, d, speed, isBraking } = vehicle;
     const { length, width } = KINDS[kind];
     const reach = length * AXLE_SHARE * direction;
@@ -206,6 +215,7 @@ export class FleetView {
       this.convoy.showNext(this.matrix, vehicle.look, isBraking, isConvoyBlinking, distance < SHADOW_DISTANCE);
     } else {
       this.drawInstance(kind, vehicle);
+      if (kind === "suv") this.suvArt.add(this.matrix, isFlashing);
       if (distance < SHADOW_DISTANCE) this.kinds[kind].body.castShadow = this.kinds[kind].paint.castShadow = true;
     }
 

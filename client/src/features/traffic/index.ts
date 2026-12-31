@@ -1,15 +1,17 @@
 import "@fontsource/kaushan-script/latin-400.css";
-import { BusHorn } from "../../audio/bus-horn";
+import { BusHorn, SuvHorn } from "../../audio/bus-horn";
 import { TrafficVoices } from "../../audio/traffic-voices";
 import { PutuWhistle } from "../../audio/putu-whistle";
 import type { Feature } from "../../game/feature";
 import type { Game } from "../../game/game";
 import { RideFlag } from "../../net/codec";
 import { warns } from "../../sim/traffic/bus";
+import type { Vehicle } from "../../sim/traffic/fleet";
+import { suvWarns } from "../../sim/traffic/suv";
 import { ContactWatch, solidsOf } from "../../sim/traffic/contact";
 import { PUTU_WHISTLE_REACH } from "../../sim/traffic/putu";
 import { drivenLength, Traffic, type RoadUser } from "../../sim/traffic/traffic";
-import { busSignals } from "./bus-signals";
+import { busSignals, suvSignals } from "./bus-signals";
 import { convoyBlink } from "./convoy-view";
 import { FleetView } from "./fleet-view";
 import { PutuView } from "./putu-view";
@@ -44,6 +46,8 @@ function mount(game: Game): void {
   const { road } = game;
   const contacts = new ContactWatch();
   const busHorn = new BusHorn();
+  const suvHorns = [new SuvHorn(), new SuvHorn()] as const;
+  const suvWarningSeconds = [0, 0];
   const engines = new TrafficVoices();
   const putuWhistle = new PutuWhistle();
   let warningSeconds = 0;
@@ -64,6 +68,7 @@ function mount(game: Game): void {
   };
   const silence = () => {
     busHorn.update(false, 0, 0);
+    for (const horn of suvHorns) horn.update(false, 0, 0);
     engines.silence();
     putuWhistle.update(false, 0, 0, 0);
   };
@@ -86,6 +91,20 @@ function mount(game: Game): void {
     const { ahead, side } = isWarning ? relativeToRider(bus.s, bus.vehicle.d) : { ahead: 0, side: 0 };
     busHorn.update(isWarning && isHonking, ahead, side);
     return isWarning && isFlashing;
+  };
+  /** The same for the SUVs. Returns the ones that flash their headlights now. */
+  const signalSuvs = (seconds: number) => {
+    const flashing = new Set<Vehicle>();
+    const riders = game.screen === "ride" && !road.isOnFork(game.ride.s) ? ridersOf(game) : [];
+    traffic.suvs.all.forEach((suv, index) => {
+      const isWarning = suv.vehicle.isOnRoad && riders.some((rider) => suvWarns(suv.s, rider.s));
+      suvWarningSeconds[index] = isWarning ? suvWarningSeconds[index]! + seconds : 0;
+      const { isHonking, isFlashing } = suvSignals(suvWarningSeconds[index]!);
+      const { ahead, side } = isWarning ? relativeToRider(suv.s, suv.vehicle.d) : { ahead: 0, side: 0 };
+      suvHorns[index]!.update(isWarning && isHonking, ahead, side);
+      if (isWarning && isFlashing) flashing.add(suv.vehicle);
+    });
+    return flashing;
   };
   startOver();
   FleetView.load(road, traffic!.vehicles.length).then(
@@ -134,7 +153,7 @@ function mount(game: Game): void {
     const vehicles = traffic.everyVehicle;
     const places = vehicles.map((vehicle) => traffic.shownAt(vehicle));
     game.solids = solidsOf(vehicles, places);
-    view.update(vehicles, places, game.stage.camera.position, signalBus(seconds), isConvoySignaling && convoyBlink(convoyBlinkSeconds));
+    view.update(vehicles, places, game.stage.camera.position, signalBus(seconds), isConvoySignaling && convoyBlink(convoyBlinkSeconds), signalSuvs(seconds));
     engines.update(vehicles, places, game.ride, road);
     putuView?.update(traffic.putu, game.stage.camera.position);
 
