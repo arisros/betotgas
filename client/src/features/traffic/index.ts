@@ -1,15 +1,18 @@
 import "@fontsource/kaushan-script/latin-400.css";
 import { BusHorn } from "../../audio/bus-horn";
 import { TrafficVoices } from "../../audio/traffic-voices";
+import { PutuWhistle } from "../../audio/putu-whistle";
 import type { Feature } from "../../game/feature";
 import type { Game } from "../../game/game";
 import { RideFlag } from "../../net/codec";
 import { warns } from "../../sim/traffic/bus";
 import { ContactWatch, solidsOf } from "../../sim/traffic/contact";
+import { PUTU_WHISTLE_REACH } from "../../sim/traffic/putu";
 import { drivenLength, Traffic, type RoadUser } from "../../sim/traffic/traffic";
 import { busSignals } from "./bus-signals";
 import { convoyBlink } from "./convoy-view";
 import { FleetView } from "./fleet-view";
+import { PutuView } from "./putu-view";
 import { PLACES_MESSAGE, SharedTraffic } from "./shared-traffic";
 
 /** A longer gap between frames means the phone was asleep. */
@@ -42,11 +45,13 @@ function mount(game: Game): void {
   const contacts = new ContactWatch();
   const busHorn = new BusHorn();
   const engines = new TrafficVoices();
+  const putuWhistle = new PutuWhistle();
   let warningSeconds = 0;
   let convoyBlinkSeconds = 0;
   let traffic: Traffic;
   let shared: SharedTraffic;
   let view: FleetView | null = null;
+  let putuView: PutuView | null = null;
   let hadFriends = false;
   let lastFrame = 0;
   let lastRideSeconds = 0;
@@ -60,6 +65,16 @@ function mount(game: Game): void {
   const silence = () => {
     busHorn.update(false, 0, 0);
     engines.silence();
+    putuWhistle.update(false, 0, 0, 0);
+  };
+  const relativeToRider = (targetS: number, targetD: number) => {
+    const rider = road.toWorld(game.ride.s, game.ride.d);
+    const place = road.toWorld(targetS, targetD);
+    const facing = road.at(game.ride.s).heading + game.ride.heading;
+    return {
+      ahead: (place.x - rider.x) * Math.sin(facing) - (place.z - rider.z) * Math.cos(facing),
+      side: (place.x - rider.x) * Math.cos(facing) + (place.z - rider.z) * Math.sin(facing),
+    };
   };
   /** The horn and lights of the bus while it comes up behind this rider or a friend. */
   const signalBus = (seconds: number) => {
@@ -68,15 +83,7 @@ function mount(game: Game): void {
       ridersOf(game).some((rider) => warns(bus.s, rider.s));
     warningSeconds = isWarning ? warningSeconds + seconds : 0;
     const { isHonking, isFlashing } = busSignals(warningSeconds);
-    let ahead = 0;
-    let side = 0;
-    if (isWarning) {
-      const rider = road.toWorld(game.ride.s, game.ride.d);
-      const place = road.toWorld(bus.s, bus.vehicle.d);
-      const facing = road.at(game.ride.s).heading + game.ride.heading;
-      ahead = (place.x - rider.x) * Math.sin(facing) - (place.z - rider.z) * Math.cos(facing);
-      side = (place.x - rider.x) * Math.cos(facing) + (place.z - rider.z) * Math.sin(facing);
-    }
+    const { ahead, side } = isWarning ? relativeToRider(bus.s, bus.vehicle.d) : { ahead: 0, side: 0 };
     busHorn.update(isWarning && isHonking, ahead, side);
     return isWarning && isFlashing;
   };
@@ -88,6 +95,13 @@ function mount(game: Game): void {
     },
     (error: unknown) => console.warn("Traffic did not load", error),
   );
+  PutuView.load(road).then(
+    (loaded) => {
+      putuView = loaded;
+      game.stage.scene.add(loaded.root);
+    },
+    (error: unknown) => console.warn("Putu vendor did not load", error),
+  );
 
   game.events.on("start", startOver);
   game.roomMessages.on(PLACES_MESSAGE, (data) => shared.receive(data, performance.now()));
@@ -95,6 +109,7 @@ function mount(game: Game): void {
   game.onFrame((seconds, now) => {
     if (!view) return;
     view.root.visible = game.isPlaying;
+    if (putuView) putuView.root.visible = game.isPlaying;
     const gap = now - lastFrame;
     lastFrame = now;
     if (!game.isPlaying) {
@@ -121,6 +136,13 @@ function mount(game: Game): void {
     game.solids = solidsOf(vehicles, places);
     view.update(vehicles, places, game.stage.camera.position, signalBus(seconds), isConvoySignaling && convoyBlink(convoyBlinkSeconds));
     engines.update(vehicles, places, game.ride, road);
+    putuView?.update(traffic.putu, game.stage.camera.position);
+
+    const onFork = road.isOnFork(game.ride.s);
+    const putuRel = traffic.putu.isActive ? relativeToRider(traffic.putu.s, traffic.putu.d) : { ahead: 0, side: 0 };
+    const hearsPutu = game.screen === "ride" && !onFork && traffic.putu.isWhistling &&
+      Math.hypot(putuRel.ahead, putuRel.side) <= PUTU_WHISTLE_REACH;
+    putuWhistle.update(hearsPutu, putuRel.ahead, putuRel.side, seconds);
     if (game.screen !== "ride") {
       contacts.reset();
       return;
@@ -132,6 +154,11 @@ function mount(game: Game): void {
     }
     const crashesBefore = game.ride.crashes;
     game.ride = contacts.check(game.ride, vehicles, places);
+    if (!onFork) {
+      const putuContact = traffic.putu.checkContact(game.ride);
+      game.ride = putuContact.ride;
+      if (putuContact.hitNow) putuWhistle.playCrash(putuRel.ahead, putuRel.side);
+    }
     if (game.ride.crashes > crashesBefore) game.events.emit("crash", undefined);
   });
 }

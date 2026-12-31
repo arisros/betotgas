@@ -2,6 +2,7 @@ import type { Road } from "../road/road";
 import { Bus, BUS_ROUTES } from "./bus";
 import { Convoy } from "./convoy";
 import { createFleet, KINDS, type Vehicle, type VehicleKind } from "./fleet";
+import { PUTU_HALF_D, PUTU_HALF_S, PutuVendor } from "./putu";
 import { lineToStopAt } from "./signals";
 
 const STEP_SECONDS = 1 / 60;
@@ -71,6 +72,8 @@ export class Traffic {
   readonly bus: Bus | null;
   /** Group of 3-4 scooters riding ahead of the players. Not part of `vehicles`. */
   readonly convoy: Convoy;
+  /** Crossing kue putu vendor along the route. */
+  readonly putu: PutuVendor;
   private readonly limits: Record<VehicleKind, Record<1 | -1, Float64Array>>;
   private leftoverSeconds = 0;
 
@@ -88,6 +91,7 @@ export class Traffic {
     this.vehicles = createFleet(road, seed);
     this.bus = BUS_ROUTES.includes(road.route.id) ? new Bus(road, seed) : null;
     this.convoy = new Convoy(road, seed);
+    this.putu = new PutuVendor(road, seed);
     for (const vehicle of this.vehicles) vehicle.speed = this.freeSpeed(vehicle);
   }
 
@@ -113,6 +117,7 @@ export class Traffic {
       for (const direction of DIRECTIONS) this.drive(direction, riders, at);
       this.bus?.step(STEP_SECONDS, riders, [...this.vehicles, ...this.convoy.vehicles], letsIn, at);
       this.convoy.step(STEP_SECONDS, riders, this.bus ? [...this.vehicles, this.bus.vehicle] : this.vehicles, letsIn, at);
+      this.putu.step(STEP_SECONDS, riders, letsIn);
       for (const vehicle of this.vehicles) this.bus?.moveOver(STEP_SECONDS, vehicle, riders);
       this.leftoverSeconds -= STEP_SECONDS;
     }
@@ -145,6 +150,13 @@ export class Traffic {
       if (ahead < 0 || ahead > SIGHT || Math.abs(vehicle.d - d) > width / 2 + SIDE_ROOM) continue;
       const gap = ahead - length / 2 - RIDER_HALF_LENGTH - AUTOPILOT_GAP;
       fastest = Math.min(fastest, Math.max(vehicle.speed + gap * AUTOPILOT_CLOSING_PER_METRE, 0));
+    }
+    if (this.putu.isOnTarmac && this.putu.phase !== "fallen") {
+      const ahead = this.putu.s - s;
+      if (ahead >= 0 && ahead <= SIGHT && Math.abs(this.putu.d - d) <= PUTU_HALF_D + SIDE_ROOM) {
+        const gap = ahead - PUTU_HALF_S - RIDER_HALF_LENGTH - AUTOPILOT_GAP;
+        fastest = Math.min(fastest, Math.max(gap * AUTOPILOT_CLOSING_PER_METRE, 0));
+      }
     }
     return fastest;
   }
@@ -197,6 +209,15 @@ export class Traffic {
       if (!scooter.isOnRoad || Math.abs(scooter.d - vehicle.d) >= (width + KINDS.scooter.width) / 2) continue;
       const scooterS = alongRoad(this.road, scooter.direction, scooter.place);
       keepBehind(placeOf(this.road, direction, scooterS) - place, KINDS.scooter.length / 2, scooter.speed * direction);
+    }
+    if (this.putu.isOnTarmac && Math.abs(this.putu.d - vehicle.d) < width / 2 + PUTU_HALF_D + 0.35) {
+      const ahead = placeOf(this.road, direction, this.putu.s) - place;
+      const gap = ahead - length / 2 - PUTU_HALF_S;
+      if (gap > 0 && (speed <= 6 || speed * speed <= 2 * gap * LIGHT_BRAKING)) {
+        const before = wanted;
+        keepBehind(ahead, PUTU_HALF_S, 0);
+        wanted = Math.max(wanted, Math.min(before, -LIGHT_BRAKING));
+      }
     }
     for (const rider of riders) {
       if (Math.abs(rider.d - vehicle.d) > width / 2 + (rider.isDown ? SIDE_ROOM_WHEN_DOWN : SIDE_ROOM)) continue;
