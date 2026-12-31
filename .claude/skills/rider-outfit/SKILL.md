@@ -64,6 +64,7 @@ The file name decides where it belongs. Add `models/src/<name>.sculta`, build it
 | `jacket`, `denim` | Cloth in its own colour |
 | `reflective` | Light strips |
 | `helmet`, `dark`, `silver`, `leather`, `skin`, `hair` | As named |
+| `teeth` | Parts of a helmet that stay white in every colour |
 | `visor` | Tinted glass. `client/src/rider/visor-glass.ts` makes it see-through and adds the reflection, so whatever is behind it shows |
 | `shield` | Clear glass over the whole face |
 

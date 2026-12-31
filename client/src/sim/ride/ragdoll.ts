@@ -1,4 +1,4 @@
-import { BARRIER_OFFSET, type Road } from "../road/road";
+import type { Road } from "../road/road";
 import { GRAVITY, type Fall } from "./crash";
 
 /** Kilograms and the radius of the flesh around each joint. */
@@ -108,6 +108,8 @@ export class Ragdoll {
   private readonly launchStep: Vector;
   private bikeMiddle: Vector | null = null;
   private isTouching = false;
+  /** How far the rail or a forecourt lets the body go, on the left and on the right. */
+  private edges: [left: number, right: number] = [0, 0];
   private leftover = 0;
   private age = 0;
 
@@ -235,6 +237,7 @@ export class Ragdoll {
     this.s += this.along(forward, 0) / Math.max(1 - across * road.at(this.s).curvature, 0.2);
     this.s = Math.min(Math.max(this.s, road.start), road.end - 1);
     place();
+    this.edges = [road.edgeAt(this.s, -1), road.edgeAt(this.s, 1)];
   }
 
   /** How far a point is from the middle of the road in one direction. */
@@ -276,7 +279,7 @@ export class Ragdoll {
       this.pushOut(point * 3, up, 1, sunk, LIMBS_SLIDE.has(point) ? LIMB_FRICTION : GROUND_FRICTION);
     }
     const across = this.along(right, point * 3);
-    const past = Math.abs(across) + radius - BARRIER_OFFSET - RAIL_GAP;
+    const past = Math.abs(across) + radius - this.edges[across > 0 ? 1 : 0] - RAIL_GAP;
     if (past > 0) this.pushOut(point * 3, right, -Math.sign(across), past, RAIL_FRICTION);
   }
 

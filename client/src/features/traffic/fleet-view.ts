@@ -2,18 +2,22 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import angkotUrl from "../../content/models/angkot.glb?url";
+import busUrl from "../../content/models/bus.glb?url";
 import motorbikeUrl from "../../content/models/motor_warga.glb?url";
 import truckUrl from "../../content/models/truk.glb?url";
 import boxTruckUrl from "../../content/models/truk_boks.glb?url";
 import { GRAVITY } from "../../sim/ride/crash";
 import type { Road } from "../../sim/road/road";
 import { KINDS, type Vehicle, type VehicleKind } from "../../sim/traffic/fleet";
+import { BusView } from "./bus-view";
 import { TruckArt } from "./truck-art";
 
 const MODEL_URLS: Record<VehicleKind, string> = {
-  angkot: angkotUrl, truck: truckUrl, boxTruck: boxTruckUrl, motorbike: motorbikeUrl,
+  angkot: angkotUrl, truck: truckUrl, boxTruck: boxTruckUrl, motorbike: motorbikeUrl, bus: busUrl,
 };
-const PAINTS: Record<VehicleKind, number[]> = {
+/** The bus is alone and keeps its own colours, so it is not drawn in instances. */
+type FleetKind = Exclude<VehicleKind, "bus">;
+const PAINTS: Record<FleetKind, number[]> = {
   angkot: [0x2f6f9f, 0x2f7d4f, 0xb5402c, 0xd8a02a],
   truck: [0xc98b22, 0x3f6f8f, 0x9c3b2c, 0x4c7a4c],
   boxTruck: [0x2a5d86, 0xb23a2e, 0x2f7a63, 0xd07a1f],
@@ -42,8 +46,11 @@ interface Parts {
   brake: THREE.BufferGeometry;
 }
 
+/** A model may have no part of one sort, and merging nothing throws. */
+const merged = (geometries: THREE.BufferGeometry[]) => (geometries.length > 0 ? mergeGeometries(geometries) : new THREE.BufferGeometry());
+
 /** One geometry for each part that has its own colour. The rest keeps its colours in the corners. */
-function partsOf(model: THREE.Object3D): Parts {
+export function partsOf(model: THREE.Object3D): Parts {
   const found: Record<keyof Parts, THREE.BufferGeometry[]> = { body: [], paint: [], brake: [] };
   model.updateMatrixWorld(true);
   model.traverse((node) => {
@@ -63,7 +70,7 @@ function partsOf(model: THREE.Object3D): Parts {
     part.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     found.body.push(part);
   });
-  return { body: mergeGeometries(found.body), paint: mergeGeometries(found.paint), brake: mergeGeometries(found.brake) };
+  return { body: merged(found.body), paint: merged(found.paint), brake: merged(found.brake) };
 }
 
 /** A dark patch of one square metre that fades at its edge. The lowest quality has no other shadow. */
@@ -95,7 +102,8 @@ export class FleetView {
   private readonly shadow: THREE.InstancedMesh;
   private readonly art: TruckArt;
   private readonly artPlace = new THREE.Matrix4();
-  private readonly kinds: Record<VehicleKind, Record<keyof Parts, THREE.InstancedMesh>>;
+  private readonly bus: BusView;
+  private readonly kinds: Record<FleetKind, Record<keyof Parts, THREE.InstancedMesh>>;
   private readonly matrix = new THREE.Matrix4();
   private readonly size = new THREE.Vector3();
   private readonly position = new THREE.Vector3();
@@ -106,15 +114,16 @@ export class FleetView {
   static async load(road: Road, mostVehicles: number): Promise<FleetView> {
     const loader = new GLTFLoader();
     const load = async (kind: VehicleKind) => partsOf((await loader.loadAsync(MODEL_URLS[kind])).scene);
-    const [angkot, truck, boxTruck, motorbike] = await Promise.all([load("angkot"), load("truck"), load("boxTruck"), load("motorbike")]);
-    return new FleetView(road, { angkot, truck, boxTruck, motorbike }, mostVehicles);
+    const [angkot, truck, boxTruck, motorbike, bus] = await Promise.all(
+      [load("angkot"), load("truck"), load("boxTruck"), load("motorbike"), load("bus")]);
+    return new FleetView(road, { angkot, truck, boxTruck, motorbike, bus }, mostVehicles);
   }
 
   private constructor(private readonly road: Road, parts: Record<VehicleKind, Parts>, mostVehicles: number) {
     const body = new THREE.MeshLambertMaterial({ vertexColors: true });
     const paint = new THREE.MeshLambertMaterial();
     const brake = new THREE.MeshBasicMaterial({ color: LIT_BRAKE, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const meshesOf = (kind: VehicleKind) => ({
+    const meshesOf = (kind: FleetKind) => ({
       body: instances(parts[kind].body, body, mostVehicles),
       paint: instances(parts[kind].paint, paint, mostVehicles),
       brake: instances(parts[kind].brake, brake, mostVehicles),
@@ -124,14 +133,16 @@ export class FleetView {
     };
     this.shadow = instances(softShadow(), new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-    }), mostVehicles);
+    }), mostVehicles + 1);
+    this.bus = new BusView(parts.bus.body, parts.bus.brake, body, brake);
     this.art = new TruckArt(mostVehicles);
-    this.root.add(this.shadow, this.art.mesh);
+    this.root.add(this.shadow, this.art.mesh, this.bus.root);
     for (const meshes of Object.values(this.kinds)) this.root.add(meshes.body, meshes.paint, meshes.brake);
   }
 
   /** `places` is where each vehicle is, in metres along the road. */
-  update(vehicles: readonly Vehicle[], places: readonly number[], camera: THREE.Vector3): void {
+  update(vehicles: readonly Vehicle[], places: readonly number[], camera: THREE.Vector3, isBusFlashing: boolean): void {
+    this.bus.hide();
     this.shadow.count = this.art.mesh.count = 0;
     for (const meshes of Object.values(this.kinds)) {
       for (const mesh of Object.values(meshes)) {
@@ -140,7 +151,7 @@ export class FleetView {
       }
     }
     vehicles.forEach((vehicle, index) => {
-      if (vehicle.isOnRoad) this.draw(vehicle, places[index]!, camera);
+      if (vehicle.isOnRoad) this.draw(vehicle, places[index]!, camera, isBusFlashing);
     });
     this.art.finish();
     for (const mesh of [this.shadow, ...Object.values(this.kinds).flatMap((meshes) => Object.values(meshes))]) {
@@ -150,8 +161,8 @@ export class FleetView {
     }
   }
 
-  private draw(vehicle: Vehicle, s: number, camera: THREE.Vector3): void {
-    const { kind, direction, d, speed, look, sticker, isBraking } = vehicle;
+  private draw(vehicle: Vehicle, s: number, camera: THREE.Vector3, isBusFlashing: boolean): void {
+    const { kind, direction, d, speed, isBraking } = vehicle;
     const { length, width } = KINDS[kind];
     const reach = length * AXLE_SHARE * direction;
     const front = this.road.toWorld(s + reach, d);
@@ -168,6 +179,20 @@ export class FleetView {
     this.turn.set(-Math.atan((front.y - rear.y) / along), Math.atan2(front.x - rear.x, front.z - rear.z), lean);
     this.matrix.compose(this.position, this.rotation.setFromEuler(this.turn), FULL_SIZE);
 
+    if (kind === "bus") {
+      this.bus.show(this.matrix, isBraking, isBusFlashing, distance < SHADOW_DISTANCE);
+    } else {
+      this.drawInstance(kind, vehicle);
+      if (distance < SHADOW_DISTANCE) this.kinds[kind].body.castShadow = this.kinds[kind].paint.castShadow = true;
+    }
+
+    this.turn.z = 0;
+    this.position.y += SOFT_SHADOW_HEIGHT;
+    this.matrix.compose(this.position, this.rotation.setFromEuler(this.turn), this.size.set(width, 1, length));
+    this.shadow.setMatrixAt(this.shadow.count++, this.matrix);
+  }
+
+  private drawInstance(kind: FleetKind, { look, sticker, isBraking }: Vehicle): void {
     const { body, paint, brake } = this.kinds[kind];
     const paints = PAINTS[kind];
     paint.setColorAt(paint.count, this.color.set(paints[Math.floor(look * paints.length)]!));
@@ -176,11 +201,5 @@ export class FleetView {
     if (isBraking) brake.setMatrixAt(brake.count++, this.matrix);
     const artPlace = ART_PLACES[kind];
     if (artPlace) this.art.add(sticker, this.artPlace.makeTranslation(0, artPlace.height, -artPlace.back).premultiply(this.matrix));
-    if (distance < SHADOW_DISTANCE) body.castShadow = paint.castShadow = true;
-
-    this.turn.z = 0;
-    this.position.y += SOFT_SHADOW_HEIGHT;
-    this.matrix.compose(this.position, this.rotation.setFromEuler(this.turn), this.size.set(width, 1, length));
-    this.shadow.setMatrixAt(this.shadow.count++, this.matrix);
   }
 }

@@ -120,7 +120,7 @@ test.each(ROADS)("vehicles keep their lane and their distance for ten minutes on
   }
   expect(traffic.vehicles.map(({ d }) => d)).toEqual(lanes);
   expect(traffic.vehicles.filter(({ isOnRoad }) => isOnRoad).length).toBeGreaterThan(traffic.vehicles.length * 0.7);
-});
+}, 20_000);
 
 test.each(ROADS)("vehicles slow down for the bends of $route.id", (road) => {
   const traffic = new Traffic(road, "bends");

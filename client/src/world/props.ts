@@ -2,10 +2,13 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
-import type { Building, Stop } from "../sim/road/route";
+import { lonelyStops, places, type PlaceKind } from "../sim/road/roadside";
+import type { Building } from "../sim/road/route";
 import { bankAt, bankHeight, type RoadsidePad } from "./terrain";
 
 const SIGN_OFFSET = 5.6;
+/** Out of the way of a bike that pulls onto a forecourt. */
+const OPEN_SIGN_OFFSET = 6.4;
 const SHARP_BEND = 0.011;
 
 function chevronMaterial(): THREE.MeshLambertMaterial {
@@ -36,15 +39,15 @@ function createLandmarks(road: Road, models: Models): THREE.Group {
   };
   place(models.gate, 28, 0, 0);
   place(models.arrivalGate, road.length - FINISH_MARGIN, 0, 0);
-  const lonelyStops = stopRuns(road).filter((run) => !isPlace(run)).flat();
-  for (const { s, side, stall } of lonelyStops) {
+  for (const { s, side, stall } of lonelyStops(road.route)) {
     if (stall) landmarks.add(mergeModels(road, [{ model: models.stalls.get(stall)!, s, d: side * 8.4, y: -0.1, turn: facingRoad(side) }]));
     else place(models.warung, s, side * 8.4, facingRoad(side));
   }
   for (let s = 60; s < road.length - 60; s++) {
     const isBend = (at: number) => Math.abs(road.at(at).curvature) >= SHARP_BEND;
     if (isBend(s) || !isBend(s + 1)) continue;
-    const sign = place(models.curveSign, s - 24, -SIGN_OFFSET, 0);
+    const isOpen = road.edgeAt(s - 24, -1) > BARRIER_OFFSET;
+    const sign = place(models.curveSign, s - 24, -(isOpen ? OPEN_SIGN_OFFSET : SIGN_OFFSET), 0);
     if (road.at(s + 1).curvature < 0) sign.scale.x = -1;
   }
   return landmarks;
@@ -57,6 +60,8 @@ function createChevrons(road: Road): THREE.Mesh[] {
     const { curvature, heading } = road.at(s);
     if (Math.abs(curvature) < SHARP_BEND) continue;
     const bendSide = Math.sign(curvature);
+    // A forecourt has no boards in it.
+    if (road.edgeAt(s, -bendSide) > BARRIER_OFFSET) continue;
     const { x, y, z } = road.toWorld(s, -bendSide * SIGN_OFFSET);
     const board = new THREE.PlaneGeometry(0.62, 0.8);
     if (bendSide < 0) {
@@ -85,7 +90,7 @@ function createGuidePosts(road: Road): THREE.Mesh[] {
   for (let s = road.start + GUIDE_POST_SPACING; s < road.end; s += GUIDE_POST_SPACING) {
     for (const side of [-1, 1]) {
       const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PLANT_CLEARANCE);
-      if (isOnPad || road.cliffShareAt(s, side) > 0) continue;
+      if (isOnPad || road.cliffShareAt(s, side) > 0 || road.edgeAt(s, side) > BARRIER_OFFSET) continue;
       const { x, y, z } = road.toWorld(s, side * GUIDE_POST_OFFSET);
       posts.push(post.clone().rotateY(-road.at(s).heading).translate(x, y, z));
     }
@@ -93,24 +98,8 @@ function createGuidePosts(road: Road): THREE.Mesh[] {
   return posts.length ? [new THREE.Mesh(mergeGeometries(posts), new THREE.MeshLambertMaterial({ vertexColors: true }))] : [];
 }
 
-/** Stops closer than this along the road clear one long piece of land. */
-const RUN_SPACING = 12;
-const STOPS_IN_PLACE = 3;
 /** Plants stay this far from a stop along the road. */
 const PLANT_CLEARANCE = 5;
-
-/** A stop on its own has a warung. Three or more in a run make a place: rice, tea and a village, in turn. */
-function stopRuns(road: Road): Stop[][] {
-  const runs: Stop[][] = [];
-  for (const stop of [...road.route.stops].sort((a, b) => a.s - b.s || a.side - b.side)) {
-    const run = runs.at(-1);
-    if (run && stop.s - run.at(-1)!.s <= RUN_SPACING) run.push(stop);
-    else runs.push([stop]);
-  }
-  return runs;
-}
-
-const isPlace = (run: RoadsidePad[]) => run.length >= STOPS_IN_PLACE;
 
 const random = THREE.MathUtils.seededRandom;
 const between = (low: number, high: number) => low + random() * (high - low);
@@ -506,15 +495,17 @@ function createVillage(road: Road, run: RoadsidePad[], models: Models): THREE.Ob
   return [mergeModels(road, items)];
 }
 
-const PLACES = [
-  { create: createRiceTerraces, title: "SAWAH ABAH", line: "Awas nyemplung, airnya dingin" },
-  { create: createTeaField, title: "KEBUN TEH", line: "Pelan aja, hirup dulu wanginya" },
-  { create: createVillage, title: "KAMPUNG KOPI", line: "Pelan ya, banyak ayam nyebrang" },
-];
+type CreatePlace = (road: Road, run: RoadsidePad[], models: Models) => THREE.Object3D[];
+
+const PLACES: Record<PlaceKind, { create: CreatePlace; title: string; line: string }> = {
+  rice: { create: createRiceTerraces, title: "SAWAH ABAH", line: "Awas nyemplung, airnya dingin" },
+  tea: { create: createTeaField, title: "KEBUN TEH", line: "Pelan aja, hirup dulu wanginya" },
+  village: { create: createVillage, title: "KAMPUNG KOPI", line: "Pelan ya, banyak ayam nyebrang" },
+};
 
 function createPlaces(road: Road, models: Models): THREE.Object3D[] {
-  return stopRuns(road).filter(isPlace).flatMap((run, index) => {
-    const { create, title, line } = PLACES[index % PLACES.length]!;
+  return places(road.route).flatMap(({ run, kind }, index) => {
+    const { create, title, line } = PLACES[kind];
     random(index + 1);
     return [...create(road, run, models), createBoard(road, run, title, line)];
   });

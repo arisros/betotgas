@@ -1,0 +1,53 @@
+# Both curves run from the rim to the crown: (half width, front, height) and (back, how narrow the front is, height).
+SIDE = nurbs([(0.086,0.148,-0.150),(0.102,0.168,-0.142),(0.118,0.177,-0.108),(0.128,0.182,-0.065),(0.136,0.163,-0.015),(0.133,0.143,0.035),(0.118,0.115,0.082),(0.092,0.082,0.120),(0.048,0.042,0.143),(0.001,0.001,0.143)],segs=128)
+BACK = nurbs([(0.132,0.16,-0.150),(0.149,0.16,-0.142),(0.161,0.14,-0.108),(0.172,0.09,-0.065),(0.178,0.05,-0.015),(0.177,0.04,0.035),(0.154,0.02,0.082),(0.111,0.01,0.120),(0.056,0,0.143),(0.001,0,0.142)],segs=128)
+def head(part) = part | scale(0.965,0.965,0.97) | rot(6,0,0) | move(0,0.135,1.575) | group("head", pivot=(0,0.135,1.575))
+def paint(part) = part | mat("paint", color=(0.78,0.12,0.10), roughness=0.22)
+def white(part) = part | mat("helmet", color=(0.93,0.92,0.88), roughness=0.16)
+def teeth(part) = part | mat("teeth", color=(0.95,0.94,0.90), roughness=0.3)
+def dark(part) = part | mat("dark", color=(0.07,0.07,0.08), roughness=0.7)
+def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
+# Points on the shell from (turn to the left of the front in radians, percent of the way to the crown, metres above the shell).
+def on_shell(rows) = [[(x*(1+g/0.15), y*(1+g/0.15), z*(1+g/0.15)) for (a,u,g) in row for i in [(u*1.28)//1] for t in [u*1.28-i] for (p,q,m,n) in [(SIDE[i],SIDE[min(i+1,128)],BACK[i],BACK[min(i+1,128)])] for (w,f,z,b,pinch) in [(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,m[0]+(n[0]-m[0])*t,m[1]+(n[1]-m[1])*t)] for (x,y) in [(w*sin(a)*(1-pinch*max(cos(a),0)**2), (-f if cos(a)>0 else -b)*cos(a))]] for row in rows]
+def rings(us, n=36) = [(r[0][2],[(p[0],p[1]) for p in r]) for r in on_shell([[(2*pi*i/n,u,0) for i in range(n)] for u in us])]
+# A patch with round ends, a little above the shell. A low `soft` lets it grow out of the shell instead of ending in an edge.
+def patch(turn, reach, mid, lift, half, taper, g, cols=22, rows=4, soft=14, low=0.0008, round=0.96, slope=0) = sheet(on_shell([[(turn+reach*c, mid+slope*c+lift*c*c+half*v*(1-taper*c*c)*sqrt(1-round*abs(c)**5), low+(g-low)*(1-abs(c)**soft)*(1-abs(v)**soft)) for i in range(cols+1) for c in [sin(pi*(i/cols-0.5))]] for j in range(rows+1) for v in [sin(pi*(j/rows-0.5))]]), t=0.001) | smooth(60)
+# A stripe on both sides along a curve of (turn, percent, half width).
+def stripe(path, rows=2) = [sheet(on_shell([[(side*a,u+h*(2*j/rows-1),0.0022+0.0010*(1-(2*j/rows-1)**2)) for (a,u,h) in path] for j in range(rows+1)]), t=0.001) | smooth(60) for side in [1,-1]]
+# How far the edge of the visor is from its middle, at -1 to 1 from the right end to the left.
+def edge(c) = (1-0.10*c*c)*sqrt(1-0.96*abs(c)**5)
+# A fin from slices of (height, front, back, half thickness), round in front and sharp behind.
+_FOIL = [(0,0),(0.62,0.06),(1,0.26),(0.82,0.55),(0.42,0.82),(0.08,1),(-0.08,1),(-0.42,0.82),(-0.82,0.55),(-1,0.26),(-0.62,0.06)]
+def fin(slices) = loft([(z,[(r*x,a+(b-a)*y) for (x,y) in _FOIL]) for (z,a,b,r) in slices]) | smooth(50)
+
+neck = cyl(0.056,0.10,segs=14) | move(0,0.040,-0.145) | dark() | head()
+# The eye opening goes deep into the shell, so the face shows behind the glass. The cut leaves dark padding.
+_port = sheet(on_shell([[(1.27*c, 46.5-c*c+17.2*v*edge(c), 0.010) for i in range(17) for c in [sin(pi*(i/16-0.5))]] for j in range(3) for v in [j-1]]), t=0.108) | dark()
+helmet = loft(rings([0,2,7,15,24,34,44,54,63,71,78,85,92,100])) | white() | cut(_port) | smooth(60) | head()
+rim = loft([(z+dz,[(x*k,y*k) for (x,y) in r]) for (q,k,dz) in [(0,0.93,-0.007),(0,1.015,-0.004),(1,1.020,0),(3,1.003,0)] for (z,r) in [rings([0,2,3,4])[q]]]) | smooth(60) | dark() | head()
+band = sheet(on_shell([[(2*pi*i/36,u*(1-0.35*cos(2*pi*i/36)),g) for i in range(36)] for (u,g) in [(3,0.0025),(9.2,0.0028)]]), t=0.001, closed=true) | smooth(60) | dark() | head()
+_rim = [(1.27*c, 46.5-c*c, 18.8*v*edge(c)) for v in [1,-1] for i in range(17) for c in [v*sin(pi*(i/16-0.5))]]
+gasket = sheet(on_shell([[(a*w,u+h*w,g) for (a,u,h) in _rim] for (w,g) in [(0.90,0.0004),(1.04,0.0034)]]), t=0.001, closed=true) | smooth(60) | dark() | head()
+face = sheet([[(0.081*sin(a),-0.034-0.101*cos(a)+0.10*max(-0.105-z,0),z) for i in range(11) for a in [1.45*(i/5-1)]] for z in [-0.112,-0.075,-0.035,0.005,0.045]], t=0.002) | smooth(60) | skin() | head()
+nose = loft([(z,[(w*cos(2*pi*i/8), -0.126-(d*max(-sin(2*pi*i/8),0))+0.008*max(sin(2*pi*i/8),0)) for i in range(8)]) for (z,w,d) in [(-0.060,0.012,0.012),(-0.052,0.018,0.028),(-0.040,0.014,0.030),(-0.015,0.009,0.018),(0.005,0.008,0.010)]]) | smooth(60) | skin() | head()
+eyes = [ellipsoid(0.0135,0.0050,0.0052,segs=8,rings=4) | rot(0,side*-6,side*22) | move(side*0.032,-0.1255,-0.008) for side in [1,-1]] | smooth(60) | dark() | head()
+brows = [tube([(side*0.014,-0.1345,0.010),(side*0.032,-0.1290,0.0155),(side*0.050,-0.1125,0.010)],r=0.0032,segs=4) for side in [1,-1]] | dark() | head()
+visor = patch(0,1.25,46.5,-1,18.2,0.10,0.0060,cols=20,rows=3,low=0.0015) | mat("visor", color=(0.10,0.16,0.28), metallic=0.7, roughness=0.12) | head()
+
+# The visor is the mouth: gums in the rider's colour, and teeth that point over the glass.
+gums = sheet(on_shell([[(a*w,u+h*w,g) for (a,u,h) in _rim] for (w,g) in [(1.03,0.0014),(1.09,0.0068),(1.17,0.0004)]]), t=0.001, closed=true) | smooth(60) | paint() | head()
+_teeth = [(v*1.0, n, i) for (v,n) in [(1,9),(-1,8)] for i in range(n)]
+fangs = [sheet(on_shell([[(1.27*c+w*k*s, 46.5-c*c+v*(18.8*edge(c)*1.05-long*q), 0.0076+0.0030*(1-abs(s))*k) for s in [-1,0,1]] for (q,k) in [(0,1),(1,0.05)]]), t=0.0012) for (v,n,i) in _teeth for c in [0.86*(2*i/(n-1)-1)] for w in [0.115] for long in [(12-5*c*c) if v>0 else (10-4*c*c)]] | teeth() | head()
+
+belly = sheet(on_shell([[(a,9+(top-9)*j/2,0.0018) for i in range(19) for a in [2.3*(i/9-1)] for top in [9.4+15*(1-(a/2.3)**4)]] for j in range(3)]), t=0.001) | smooth(60) | teeth() | head()
+flash = stripe(nurbs([(1.32,33,0.4),(1.6,30,3),(2.1,29,5.5),(2.65,31,8),(3.1416,32,9)],segs=10)) | paint() | head()
+gills = [patch(side*(1.78+0.17*i),0.035,55-2*i,0,11-1.5*i,0,0.0034,cols=2,rows=3,round=0.7) for side in [1,-1] for i in range(3)] | dark() | head()
+
+snout = patch(0,0.66,76,-3,9.0,0.55,0.042,cols=12,rows=4,soft=1.7,low=-0.0020) | white() | head()
+nostrils = [patch(side*0.27,0.075,73.2,0,1.5,0,0.0300,cols=3,rows=2,low=0.0230,slope=side*-1.0,round=0.8) for side in [1,-1]] | dark() | head()
+eye_whites = [patch(side*1.12,0.20,77.5,0,5.2,0.1,0.0070,cols=6,rows=3,soft=3,low=-0.0006,slope=side*1.6) for side in [1,-1]] | teeth() | head()
+pupils = [patch(side*1.05,0.085,77.0,0,3.3,0,0.0092,cols=5,rows=3,soft=3,low=0.0040) for side in [1,-1]] | dark() | head()
+lids = [patch(side*1.12,0.27,82.5,0,3.0,0.2,0.0135,cols=7,rows=3,soft=3,low=-0.0010,slope=side*3.4) for side in [1,-1]] | white() | head()
+
+dorsal = fin([(0.100,-0.060,0.108,0.0300),(0.128,-0.050,0.100,0.0240),(0.158,-0.026,0.094,0.0190),(0.188,0.006,0.095,0.0150),(0.214,0.040,0.103,0.0115),(0.234,0.074,0.115,0.0080),(0.246,0.104,0.126,0.0035)]) | white() | head()
+side_fins = [fin([(0,-0.036,0.040,0.0100),(0.024,-0.018,0.044,0.0080),(0.046,0.008,0.052,0.0055),(0.062,0.036,0.062,0.0025)]) | rot(0,side*112,0) | move(side*0.116,0.062,-0.040) for side in [1,-1]] | white() | head()

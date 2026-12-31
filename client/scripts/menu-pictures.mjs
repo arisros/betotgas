@@ -103,7 +103,11 @@ const pictures = await page.evaluate(async () => {
   for (const { id } of HELMETS) {
     const { figure, neck } = standing({ helmet: id });
     for (const part of figure.children) part.visible = part === figure.children[0];
-    draw(`helmet-${id}`, figure, { from: [-1.5, neck + 0.12, -1.6], at: [0, neck - 0.02, 0.05], fov: 11.5 });
+    const top = new THREE.Box3().setFromObject(figure.children[0]).max.y;
+    const extra = Math.max(top - neck - 0.17, 0);
+    draw(`helmet-${id}`, figure, {
+      from: [-1.5, neck + 0.12, -1.6], at: [0, neck - 0.02 + extra / 2, 0.05], fov: 11.5 * (1 + extra / 0.44),
+    });
   }
   for (const { id } of OUTFITS.all) {
     const { figure, neck } = standing({ outfit: id, body: "male", helmet: "" });

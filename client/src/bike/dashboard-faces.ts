@@ -263,7 +263,53 @@ const wideScreen: Face = {
   },
 };
 
-const FACES: Readonly<Record<string, Face>> = { matic: dialAndLcd, "matic-sport": dialAroundLcd, adventure: wideScreen };
+/** Compact sport-underbone cluster with a prominent high-revving rev counter and shift lamp. */
+const revCluster: Face = {
+  width: 0.176,
+  height: 0.098,
+  corners: [
+    [-0.068, -0.049, 0.012], [0.068, -0.049, 0.012], [0.088, -0.004, 0.012],
+    [0.064, 0.049, 0.014], [-0.064, 0.049, 0.014], [-0.088, -0.004, 0.012],
+  ],
+  draw(pen, shown) {
+    drawRevs(pen, shown.revs, [78, 86, 392, 58]);
+    const isRedline = shown.revs !== undefined && shown.revs.lit >= shown.revs.redFrom;
+    pen.fillStyle = isRedline ? RED : UNLIT;
+    pen.beginPath();
+    pen.arc(492, 52, 11, 0, Math.PI * 2);
+    pen.fill();
+    for (const mark of [2, 4, 6, 8, 10, 12]) {
+      const share = mark / 13;
+      write(pen, String(mark), 78 + share * 392, 101, 20, mark >= 11 ? RED : "#9aa7ad", "700");
+    }
+    pen.fillStyle = "#2b3840";
+    pen.fillRect(46, 114, 471, 3);
+    drawFuel(pen, shown, 42, 134, 15);
+    if (shown.time) write(pen, shown.time, 104, 198, 42, INK);
+    write(pen, "km/h", 104, 232, 28, "#9aa7ad");
+    write(pen, String(shown.kilometresPerHour), 282, 186, 168, INK, "800");
+    if (shown.gear !== undefined) {
+      write(pen, String(shown.gear), 446, 180, 146, AMBER, "800");
+      const step = 108 / shown.gears;
+      for (let rung = 1; rung <= shown.gears; rung++) {
+        pen.fillStyle = rung <= shown.gear ? AMBER : UNLIT;
+        pen.fillRect(490, 234 - rung * step, 18, step - 4);
+      }
+    }
+    pen.fillStyle = UNLIT;
+    pen.fillRect(68, 246, 427, 2);
+    drawArrow(pen, 112, 278, -1, shown.isLeftLit);
+    drawLamps(pen, shown, 214, 278, 68);
+    drawArrow(pen, 451, 278, 1, shown.isRightLit);
+  },
+};
+
+const FACES: Readonly<Record<string, Face>> = {
+  matic: dialAndLcd,
+  "matic-sport": dialAroundLcd,
+  adventure: wideScreen,
+  "ayam-jago": revCluster,
+};
 
 export function faceOf(bike: string, hasSteplessGearbox: boolean): Face {
   return FACES[bike] ?? (hasSteplessGearbox ? dialAndLcd : wideScreen);

@@ -31,4 +31,5 @@ The bike lives in road coordinates: `s`, `d`, heading, speed and lean. There is 
 - No bump or pothole on a route makes a rider fall who just rides over it.
 - Each wheel has the grip of the road under it. The lean limit follows `steadyGripAt`, so paint in the rain and gravel surprise a bike that leans too far.
 - Gravel holds an easy lean and half the front brake. It slides under full lean or hard braking.
+- Gravel rattles at any speed and never knocks like a pothole.
 - Only the feet make the speed negative, never below -1 m/s, and no input produces `NaN`.

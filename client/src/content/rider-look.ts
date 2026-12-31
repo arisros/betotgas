@@ -20,7 +20,9 @@ export const BODIES: readonly (Choice & { id: OutfitSpec["body"] })[] = [
   { id: "female", name: "Cewek" },
 ];
 
-const HELMET_NAMES: Record<string, string> = { racing: "Full face", half: "Half face", classic: "Retro", adventure: "Adventure", damkar: "Pemadam", peci: "Peci" };
+const HELMET_NAMES: Record<string, string> = {
+  racing: "Full face", half: "Half face", classic: "Retro", adventure: "Adventure", damkar: "Pemadam", peci: "Peci", shark: "Hiu",
+};
 export const HELMETS: readonly Choice[] = [...WARDROBE.helmet.keys()].map((id) => ({ id, name: HELMET_NAMES[id] ?? id }));
 
 const PLAIN = "plain";

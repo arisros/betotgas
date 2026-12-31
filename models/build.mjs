@@ -17,6 +17,8 @@ const MAX_TRIANGLES = {
   adventure_far: 2000,
   matic_sport: 20000,
   matic_sport_far: 2000,
+  ayam_jago: 20000,
+  ayam_jago_far: 2000,
   pengendara: 1400,
   warung: 4000,
   gapura: 4000,
@@ -44,6 +46,7 @@ const MAX_TRIANGLES = {
   truk: 2500,
   truk_boks: 2500,
   motor_warga: 2500,
+  bus: 3000,
   spbu: 9000,
   rest_area: 9000,
 };

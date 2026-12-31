@@ -5,7 +5,8 @@ import { KINDS, type Vehicle } from "./fleet";
 
 const BIKE_POINTS = [-0.65, 0, 0.65];
 const BIKE_RADIUS = 0.3;
-const FARTHEST_REACH = 5;
+/** Metres from the end of a vehicle within which a bike can touch it. */
+const BIKE_REACH = 2;
 const SWEEP_STEP = 0.15;
 /** Metres in one frame that nothing can drive, so it was moved instead. */
 const JUMP_DISTANCE = 5;
@@ -34,7 +35,7 @@ interface Touch {
 /** How the bike overlaps a vehicle, or null while there is air between them. */
 export function touchOf({ s, d, heading }: Place, vehicle: Pick<Vehicle, "kind" | "d">, vehicleS: number): Touch | null {
   const { length, width } = KINDS[vehicle.kind];
-  if (Math.abs(s - vehicleS) > FARTHEST_REACH) return null;
+  if (Math.abs(s - vehicleS) > length / 2 + BIKE_REACH) return null;
   let deepest: Touch | null = null;
   for (const point of BIKE_POINTS) {
     const along = s + point * Math.cos(heading) - vehicleS;
@@ -79,10 +80,12 @@ function pushedAway(
   }
   const forward = Math.max(along + vehicleSpeed, slowest);
   const heading = Math.min(Math.max(Math.atan2(across, Math.max(forward, 1e-6)), -WIDEST_SLIDE), WIDEST_SLIDE);
+  // A bike on an open forecourt is already past the line of the rail.
+  const widest = Math.max(Math.abs(ride.d), BARRIER_OFFSET);
   return {
     ...ride,
     s: Math.max(ride.s + normalS * depth, 0),
-    d: Math.min(Math.max(ride.d + normalD * depth, -BARRIER_OFFSET), BARRIER_OFFSET),
+    d: Math.min(Math.max(ride.d + normalD * depth, -widest), widest),
     speed: Math.hypot(forward, forward * Math.tan(heading)),
     heading: forward > 0 ? heading : ride.heading,
   };
@@ -145,7 +148,7 @@ export class ContactWatch {
   private sweep(ride: RideState, from: Place, vehicle: Vehicle, before: number, now: number): RideState {
     const startGap = from.s - before;
     const endGap = ride.s - now;
-    if (Math.min(Math.abs(startGap), Math.abs(endGap)) > FARTHEST_REACH + JUMP_DISTANCE) return ride;
+    if (Math.min(Math.abs(startGap), Math.abs(endGap)) > KINDS[vehicle.kind].length / 2 + BIKE_REACH + JUMP_DISTANCE) return ride;
     const steps = Math.max(Math.ceil(Math.hypot(endGap - startGap, ride.d - from.d) / SWEEP_STEP), 1);
     for (let step = 1; step <= steps; step++) {
       const share = step / steps;

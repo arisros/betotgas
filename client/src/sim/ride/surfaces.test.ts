@@ -4,6 +4,8 @@ import { createRoad } from "../road/road";
 import type { Patch } from "../road/route";
 import { autopilotInput } from "./autopilot";
 import { startingState, step, type RideInput, type RideState } from "./bike";
+import { Knocks } from "./knocks";
+import { telemetryOf } from "./telemetry";
 
 const { route } = createRoad(ROUTES.get("bukit-kopi"));
 const STONES: Patch = { s: 200, d: 0, length: 12, width: 6 };
@@ -30,6 +32,21 @@ test("gravel is felt in the springs and costs some speed, and tarmac does neithe
   expect(most(across(loose), ({ frontPush }) => Math.abs(frontPush))).toBeGreaterThan(0.5);
   expect(across(loose).at(-1)!.speed).toBeLessThan(across(dry).at(-1)!.speed - 0.2);
   expect(most(across(loose), ({ frontJolt }) => frontJolt)).toBeLessThan(0.12);
+});
+
+test.each(BIKES.all)("gravel rattles under $id at any speed without a knock for every stone", ({ tuning }) => {
+  const input = { ...coast, throttle: 0.4 };
+  for (let kmh = 20; kmh <= 125; kmh += 5) {
+    const knocks = new Knocks();
+    let state = at(190, 0, kmh);
+    let hardest = 0;
+    while (state.s < 215) {
+      state = step(state, input, loose, tuning);
+      hardest = Math.max(hardest, state.frontJolt, state.rearJolt);
+      expect(knocks.read(telemetryOf(state, input, loose, tuning)).filter(({ kind }) => kind === "bump"), `at ${kmh} km/h`).toEqual([]);
+    }
+    if (kmh >= 60) expect(hardest, `at ${kmh} km/h`).toBeGreaterThan(0.05);
+  }
 });
 
 test("braking that holds on tarmac slides on gravel", () => {

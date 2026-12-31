@@ -6,7 +6,7 @@ import { BODY_POINTS, Ragdoll, type BodyPoint, type Launch, type Vector } from "
 
 const realRoad = createRoad(ROUTES.get("bukit-kopi"));
 const flatRoad: Road = {
-  ...realRoad, length: 100_000, at: (s) => ({ x: 0, y: 0, z: -s, heading: 0, curvature: 0, grade: 0 }),
+  ...realRoad, length: 100_000, at: (s) => ({ x: 0, y: 0, z: -s, heading: 0, curvature: 0, grade: 0 }), edgeAt: () => BARRIER_OFFSET,
 };
 const FALLS: (Fall | null)[] = ["front", "rear", "highside", "flip", "barrier", null];
 

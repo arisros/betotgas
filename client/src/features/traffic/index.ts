@@ -1,8 +1,11 @@
+import { BusHorn } from "../../audio/bus-horn";
 import type { Feature } from "../../game/feature";
 import type { Game } from "../../game/game";
 import { RideFlag } from "../../net/codec";
+import { warns } from "../../sim/traffic/bus";
 import { ContactWatch } from "../../sim/traffic/contact";
 import { drivenLength, Traffic, type RoadUser } from "../../sim/traffic/traffic";
+import { busSignals } from "./bus-signals";
 import { FleetView } from "./fleet-view";
 import { PLACES_MESSAGE, SharedTraffic } from "./shared-traffic";
 
@@ -31,6 +34,8 @@ function ridersOf({ ride, screen, friends, road }: Game): RoadUser[] {
 function mount(game: Game): void {
   const { road } = game;
   const contacts = new ContactWatch();
+  const busHorn = new BusHorn();
+  let warningSeconds = 0;
   let traffic: Traffic;
   let shared: SharedTraffic;
   let view: FleetView | null = null;
@@ -43,6 +48,25 @@ function mount(game: Game): void {
     shared = new SharedTraffic(traffic, road.route.id, drivenLength(road), Math.floor(Math.random() * TOKENS));
     shared.restart(performance.now(), Date.now());
     contacts.reset();
+  };
+  /** The horn and lights of the bus while it comes up behind this rider or a friend. */
+  const signalBus = (seconds: number) => {
+    const bus = traffic.bus;
+    const isWarning = bus !== null && bus.vehicle.isOnRoad && game.screen === "ride" &&
+      ridersOf(game).some((rider) => warns(bus.s, rider.s));
+    warningSeconds = isWarning ? warningSeconds + seconds : 0;
+    const { isHonking, isFlashing } = busSignals(warningSeconds);
+    let ahead = 0;
+    let side = 0;
+    if (isWarning) {
+      const rider = road.toWorld(game.ride.s, game.ride.d);
+      const place = road.toWorld(bus.s, bus.vehicle.d);
+      const facing = road.at(game.ride.s).heading + game.ride.heading;
+      ahead = (place.x - rider.x) * Math.sin(facing) - (place.z - rider.z) * Math.cos(facing);
+      side = (place.x - rider.x) * Math.cos(facing) + (place.z - rider.z) * Math.sin(facing);
+    }
+    busHorn.update(isWarning && isHonking, ahead, side);
+    return isWarning && isFlashing;
   };
   startOver();
   FleetView.load(road, traffic!.vehicles.length).then(
@@ -61,12 +85,12 @@ function mount(game: Game): void {
     view.root.visible = game.isPlaying;
     const gap = now - lastFrame;
     lastFrame = now;
-    if (!game.isPlaying) return;
+    if (!game.isPlaying) return void busHorn.update(false, 0, 0);
 
     const isAlone = game.roomCode === null;
     if (isAlone && game.rideSeconds < lastRideSeconds) startOver();
     lastRideSeconds = game.rideSeconds;
-    if (isAlone && game.screen === "pause") return;
+    if (isAlone && game.screen === "pause") return void busHorn.update(false, 0, 0);
 
     const hasFriends = game.friends.size > 0;
     if (gap > ASLEEP_MS || (hadFriends && !hasFriends)) shared.restart(now, Date.now());
@@ -75,8 +99,9 @@ function mount(game: Game): void {
     if (message) game.roomMessages.send(PLACES_MESSAGE, message);
 
     traffic.update(seconds, ridersOf(game), !shared.isFollowing(now));
-    const places = traffic.vehicles.map((vehicle) => traffic.shownAt(vehicle));
-    view.update(traffic.vehicles, places, game.stage.camera.position);
+    const vehicles = traffic.everyVehicle;
+    const places = vehicles.map((vehicle) => traffic.shownAt(vehicle));
+    view.update(vehicles, places, game.stage.camera.position, signalBus(seconds));
     if (game.screen !== "ride") {
       contacts.reset();
       return;
@@ -87,7 +112,7 @@ function mount(game: Game): void {
       if (fastest < ride.speed) game.ride = { ...ride, speed: fastest };
     }
     const crashesBefore = game.ride.crashes;
-    game.ride = contacts.check(game.ride, traffic.vehicles, places);
+    game.ride = contacts.check(game.ride, vehicles, places);
     if (game.ride.crashes > crashesBefore) game.events.emit("crash", undefined);
   });
 }

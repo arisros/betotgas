@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, TARMAC_HALF_WIDTH, type Road, type RoadPoint,
+  BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road, type RoadPoint,
 } from "../sim/road/road";
 import type { Stretch } from "../sim/road/route";
 import { buildingLand } from "./building-land";
@@ -518,7 +518,7 @@ function damageTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-const RAIL_PANEL = 4;
+const RAIL_PANEL = RAIL_POST_SPACING;
 const RAIL_PANELS_IN_TEXTURE = 4;
 const RAIL_GIRTH = 0.52;
 
@@ -730,12 +730,11 @@ export function createRoadSurface(road: Road): THREE.Group {
   return group;
 }
 
-/** The barrier, with an opening in front of each plaza. It starts and ends at a post. */
-function railStretches(road: Road, side: number): Stretch[] {
-  const atPost = (s: number) => Math.round(s / RAIL_PANEL) * RAIL_PANEL;
-  const openings = Object.values(road.plazas).filter((plaza) => plaza.side === side);
-  const edges = [road.start, ...openings.flatMap(({ start, end }) => [atPost(start), atPost(end)]), road.end];
-  return Array.from({ length: edges.length / 2 }, (_, index) => ({ start: edges[index * 2]!, end: edges[index * 2 + 1]! }));
+/** The barrier between its openings. It starts and ends at a post. */
+export function railStretches(road: Road, side: number): Stretch[] {
+  const edges = [road.start, ...road.openings(side).flatMap(({ start, end }) => [start, end]), road.end];
+  return Array.from({ length: edges.length / 2 }, (_, index) => ({ start: edges[index * 2]!, end: edges[index * 2 + 1]! }))
+    .filter(({ start, end }) => end > start);
 }
 
 const POSTS_PER_MESH = 60;

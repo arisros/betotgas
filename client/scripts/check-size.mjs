@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const MAX_FIRST_LOAD_BYTES = 8_000_000;
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
-const bikes = fileURLToPath(new URL("../src/content/bikes", import.meta.url));
+const content = fileURLToPath(new URL("../src/content", import.meta.url));
 // Browsers that run the game read woff2, so the older woff copies are never downloaded.
 const files = readdirSync(dist, { recursive: true })
   .filter((name) => !name.endsWith(".woff") && statSync(join(dist, name)).isFile())
@@ -12,15 +12,26 @@ const files = readdirSync(dist, { recursive: true })
   .sort((a, b) => b.kilobytes - a.kilobytes);
 const sizeOf = (some) => some.reduce((sum, { kilobytes }) => sum + kilobytes, 0);
 
-// A phone starts with one detailed bike and downloads the others when somebody rides them, so only the heaviest counts.
-const filesOfBikes = readdirSync(bikes).map((file) => {
-  const models = [...readFileSync(join(bikes, file), "utf8").matchAll(/models\/(\w+)\.glb/g)].map(([, model]) => model).filter((model) => !model.endsWith("_far"));
-  return files.filter(({ name }) => models.some((model) => basename(name).startsWith(`${model}-`)));
-}).sort((a, b) => sizeOf(b) - sizeOf(a));
-const later = new Set(filesOfBikes.slice(1).flat());
+/** The files of the models that each source file in a folder names. */
+const filesNamedIn = (folder, modelName) => readdirSync(join(content, folder), { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => {
+  const models = new Set([...readFileSync(join(content, folder, entry.name), "utf8").matchAll(modelName)].map(([, model]) => model));
+  return files.filter(({ name }) => [...models].some((model) => basename(name).startsWith(`${model}-`)));
+});
+const eachPiece = (prefix) => files.filter(({ name }) => basename(name).startsWith(prefix)).map((file) => [file]);
+
+// A phone starts with one of each and downloads another when somebody picks it, so only the heaviest counts.
+const choices = [
+  filesNamedIn("bikes", /models\/(\w+)(?<!_far)\.glb/g),
+  filesNamedIn("routes", /(?:model|stall): "(\w+)"/g),
+  ...["jaket_", "helm_", "sarung_", "rambut_"].map(eachPiece),
+];
+const later = new Set(choices.flatMap((options) => {
+  const [heaviest = [], ...others] = options.sort((a, b) => sizeOf(b) - sizeOf(a));
+  return others.flat().filter((file) => !heaviest.includes(file));
+}));
 const firstLoad = files.filter((file) => !later.has(file));
 
 console.table(firstLoad.slice(0, 10));
-console.log(`Other bikes are ${sizeOf([...later])} kB, downloaded when somebody rides them`);
+console.log(`Other bikes, clothes and routes are ${sizeOf([...later])} kB, downloaded when somebody picks them`);
 console.log(`First load is ${sizeOf(firstLoad)} kB of ${MAX_FIRST_LOAD_BYTES / 1000} kB, before compression`);
 if (sizeOf(firstLoad) * 1000 > MAX_FIRST_LOAD_BYTES) process.exit(1);

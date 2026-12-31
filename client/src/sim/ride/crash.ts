@@ -58,8 +58,8 @@ export function bounceOffBarrier(state: RideState, offset = BARRIER_OFFSET): Rid
 }
 
 /** A bike that lies towards the rail takes up road that an upright one does not. */
-const lyingBarrierOffset = ({ lean, d }: RideState) =>
-  BARRIER_OFFSET - Math.max(Math.sin(lean) * Math.sign(d), 0) * LYING_REACH;
+const lyingBarrierOffset = ({ lean, s, d }: RideState, road: Road) =>
+  road.edgeAt(s, Math.sign(d)) - Math.max(Math.sin(lean) * Math.sign(d), 0) * LYING_REACH;
 
 function topple(state: RideState, seconds: number): { lean: number; leanRate: number } {
   const side = state.lean < 0 ? -1 : 1;
@@ -89,6 +89,6 @@ export function slideDown(state: RideState, road: Road, seconds: number): RideSt
     wheelie: Math.max(0, state.wheelie - 3 * seconds),
     crashSecondsLeft: Math.min(state.crashSecondsLeft, isStill ? LYING_STILL_SECONDS : Infinity) - seconds,
   };
-  const offset = lyingBarrierOffset(next);
+  const offset = lyingBarrierOffset(next, road);
   return Math.abs(next.d) > offset ? bounceOffBarrier(next, offset) : next;
 }

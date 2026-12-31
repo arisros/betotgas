@@ -5,6 +5,7 @@ import { drivenLength, Traffic, type RoadUser } from "../../sim/traffic/traffic"
 import { SharedTraffic } from "./shared-traffic";
 
 const PUNCAK = createRoad(ROUTES.get("puncak"));
+const LAWU = createRoad(ROUTES.get("lawu"));
 const FRAME_MS = 50;
 const LARGEST_MESSAGE = 1024;
 
@@ -24,11 +25,11 @@ class TestRoom {
   private readonly onTheWay: { at: number; to: Phone; text: string }[] = [];
   private dice = 1;
 
-  constructor(private readonly loss = 0) {}
+  constructor(private readonly loss = 0, private readonly road = PUNCAK) {}
 
   join(token: number, wallClock = this.now, seed = "ABC234"): Phone {
-    const traffic = new Traffic(PUNCAK, seed);
-    const shared = new SharedTraffic(traffic, PUNCAK.route.id, drivenLength(PUNCAK), token);
+    const traffic = new Traffic(this.road, seed);
+    const shared = new SharedTraffic(traffic, this.road.route.id, drivenLength(this.road), token);
     shared.restart(this.now, wallClock);
     const phone = { traffic, shared, riders: [], isAwake: true };
     this.phones.push(phone);
@@ -150,4 +151,39 @@ test("wrong data from another phone changes nothing", () => {
   expect(JSON.stringify(phone.traffic.vehicles)).toBe(before);
   phone.shared.receive(good, 0);
   expect(phone.traffic.vehicles[0]!.place).toBe(50);
+});
+
+test("friends in a room see the same bus at the same place, and one who joins late too", () => {
+  const room = new TestRoom(0.2, LAWU);
+  const [first, second] = [room.join(1), room.join(2)];
+  const user: RoadUser = { s: 800, d: -1.6, speed: 0, isDown: false };
+  first.riders = second.riders = [user];
+  const apart = (one: Phone, other: Phone) => {
+    const [a, b] = [one.traffic.bus!, other.traffic.bus!];
+    expect(a.vehicle.isOnRoad).toBe(b.vehicle.isOnRoad);
+    return Math.abs(a.s - b.s) + Math.abs(a.vehicle.d - b.vehicle.d);
+  };
+  let seen = 0;
+  for (let time = 0; time < 40; time++) {
+    room.run(1);
+    if (!first.traffic.bus!.vehicle.isOnRoad) continue;
+    seen++;
+    expect(apart(first, second)).toBeLessThan(2);
+  }
+  expect(seen).toBeGreaterThan(5);
+  const late = room.join(3);
+  late.riders = [user];
+  room.run(4);
+  expect(apart(first, late)).toBeLessThan(2);
+  expect(room.largest).toBeLessThan(LARGEST_MESSAGE);
+});
+
+test("a wrong bus from another phone changes nothing", () => {
+  const room = new TestRoom(0, LAWU);
+  const phone = room.join(5);
+  const good = { route: "lawu", born: 0, token: 1, first: 0, places: [500], speeds: [800] };
+  for (const bus of [5, [], [1, 2], [-1, 0, 0], [500, 99999, 0], [500, 0, 9999], [500, 0, NaN]]) phone.shared.receive({ ...good, bus }, 0);
+  expect(phone.traffic.bus!.vehicle.isOnRoad).toBe(false);
+  phone.shared.receive({ ...good, bus: [1000, 3000, 65] }, 0);
+  expect(phone.traffic.bus!.vehicle).toMatchObject({ isOnRoad: true, place: 103, speed: 30, d: 0.65 });
 });

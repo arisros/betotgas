@@ -46,6 +46,8 @@ To put another stall there, name its model with `stall: "lapak_sate"`. Any `lapa
 
 `gravel: [{ s: 610, d: -2.2, length: 7, width: 1.6 }]` spreads loose stones on the tarmac. Put it where trucks and rain leave it: the inside of a bend, or in front of a stall. Keep it out of the wet zone, and leave at least 0.8 m of the rider's own lane free. A test checks both.
 
+The rail opens by itself in front of plazas, lonely stops, villages and large buildings, and a bike can pull onto the forecourt. It stays along rice and tea, and in front of a building across a drop. `sim/road/roadside.ts` decides this.
+
 ## A famous building
 
 ```ts

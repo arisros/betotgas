@@ -1,3 +1,5 @@
+import { FASTEST_BUS } from "../../sim/traffic/bus";
+import { BARRIER_OFFSET } from "../../sim/road/road";
 import type { Traffic } from "../../sim/traffic/traffic";
 
 export const PLACES_MESSAGE = "traffic.places";
@@ -10,6 +12,9 @@ const SILENCE_MS = 1500;
 const SETTLING_MS = 10_000;
 const FASTEST_VEHICLE = 20;
 const OFF_ROAD = -1;
+const BUS_JUMP_DISTANCE = 5;
+/** How old the news of the bus usually is. It is fast enough for this to show. */
+const BUS_NEWS_SECONDS = 0.1;
 
 /** Whose traffic counts. The oldest wins, and the token decides between two of the same age. */
 interface Claim {
@@ -26,6 +31,8 @@ interface PlacesMessage extends Claim {
   places: number[];
   /** Centimetres per second. */
   speeds: number[];
+  /** Decimetres, centimetres per second and centimetres from the centre line, or null off the road. Missing where no bus runs. */
+  bus?: [number, number, number] | null;
 }
 
 const isWhole = (value: unknown, low: number, high: number): value is number =>
@@ -81,7 +88,14 @@ export class SharedTraffic {
       route: this.route, born: this.born, token: this.token, first,
       places: part.map(({ isOnRoad, place }) => (isOnRoad ? Math.round(place * 10) : OFF_ROAD)),
       speeds: part.map(({ speed }) => Math.round(speed * 100)),
+      ...this.busState(),
     };
+  }
+
+  private busState(): Pick<PlacesMessage, "bus"> {
+    if (!this.traffic.bus) return {};
+    const { isOnRoad, place, speed, d } = this.traffic.bus.vehicle;
+    return { bus: isOnRoad ? [Math.round(place * 10), Math.round(speed * 100), Math.round(d * 100)] : null };
   }
 
   receive(data: unknown, now: number): void {
@@ -98,16 +112,30 @@ export class SharedTraffic {
     message.places.forEach((place, index) => {
       this.traffic.correct(message.first + index, place === OFF_ROAD ? null : place / 10, message.speeds[index]! / 100);
     });
+    if (message.bus === null) this.traffic.bus?.correct(null, 0, 0, BUS_JUMP_DISTANCE);
+    else if (message.bus) {
+      const [place, speed, d] = message.bus;
+      const expected = place / 10 + (speed / 100) * BUS_NEWS_SECONDS;
+      this.traffic.bus?.correct(Math.min(expected, this.roadLength), speed / 100, d / 100, BUS_JUMP_DISTANCE);
+    }
   }
 
   private checked(data: unknown): PlacesMessage | null {
     if (typeof data !== "object" || data === null) return null;
-    const { route, born, token, first, places, speeds } = data as Record<string, unknown>;
+    const { route, born, token, first, places, speeds, bus } = data as Record<string, unknown>;
     const count = this.traffic.vehicles.length;
     if (route !== this.route || !isWhole(born, 0, Number.MAX_SAFE_INTEGER) || !isWhole(token, 0, Number.MAX_SAFE_INTEGER)) return null;
     if (!isWhole(first, 0, count - 1)) return null;
     if (!areWhole(places, OFF_ROAD, Math.ceil(this.roadLength * 10)) || !areWhole(speeds, 0, FASTEST_VEHICLE * 100)) return null;
     if (places.length !== speeds.length || first + places.length > count) return null;
-    return { route, born, token, first, places, speeds };
+    if (bus !== undefined && bus !== null && !this.isBusState(bus)) return null;
+    return { route, born, token, first, places, speeds, bus };
+  }
+
+  private isBusState(value: unknown): value is [number, number, number] {
+    if (!Array.isArray(value) || value.length !== 3) return false;
+    const [place, speed, d] = value as unknown[];
+    return isWhole(place, 0, Math.ceil(this.roadLength * 10)) && isWhole(speed, 0, FASTEST_BUS * 100) &&
+      isWhole(d, -BARRIER_OFFSET * 100, BARRIER_OFFSET * 100);
   }
 }

@@ -1,4 +1,5 @@
 import type { Road } from "../road/road";
+import { Bus, BUS_ROUTES } from "./bus";
 import { createFleet, KINDS, type Vehicle, type VehicleKind } from "./fleet";
 
 const STEP_SECONDS = 1 / 60;
@@ -62,6 +63,8 @@ function speedLimits(road: Road, comfort: number, direction: 1 | -1): Float64Arr
 /** Vehicles that keep their lane. Time only comes in through `update`, so every phone can run the same traffic. */
 export class Traffic {
   readonly vehicles: Vehicle[];
+  /** Null on the routes it does not drive. It is not one of `vehicles`. */
+  readonly bus: Bus | null;
   private readonly limits: Record<VehicleKind, Record<1 | -1, Float64Array>>;
   private leftoverSeconds = 0;
 
@@ -71,9 +74,15 @@ export class Traffic {
       [-1]: speedLimits(road, KINDS[kind].bendComfort, -1),
     }) as Record<1 | -1, Float64Array>;
     const truckLimits = limitsOf("truck");
-    this.limits = { angkot: limitsOf("angkot"), truck: truckLimits, boxTruck: truckLimits, motorbike: limitsOf("motorbike") };
+    this.limits = { angkot: limitsOf("angkot"), truck: truckLimits, boxTruck: truckLimits, motorbike: limitsOf("motorbike"), bus: limitsOf("bus") };
     this.vehicles = createFleet(road, seed);
+    this.bus = BUS_ROUTES.includes(road.route.id) ? new Bus(road, seed) : null;
     for (const vehicle of this.vehicles) vehicle.speed = this.freeSpeed(vehicle);
+  }
+
+  /** Every vehicle that can be seen and hit: the fleet, then the bus. */
+  get everyVehicle(): readonly Vehicle[] {
+    return this.bus ? [...this.vehicles, this.bus.vehicle] : this.vehicles;
   }
 
   /** Where a vehicle is drawn and can be hit, in metres along the road. */
@@ -87,10 +96,12 @@ export class Traffic {
     this.leftoverSeconds += seconds;
     while (this.leftoverSeconds >= STEP_SECONDS) {
       for (const direction of DIRECTIONS) this.drive(direction, riders);
+      this.bus?.step(STEP_SECONDS, riders, this.vehicles, letsIn);
+      for (const vehicle of this.vehicles) this.bus?.moveOver(STEP_SECONDS, vehicle, riders);
       this.leftoverSeconds -= STEP_SECONDS;
     }
     const driftLeft = Math.exp(-seconds / DRIFT_FADE_SECONDS);
-    for (const vehicle of this.vehicles) vehicle.drift *= driftLeft;
+    for (const vehicle of this.everyVehicle) vehicle.drift *= driftLeft;
     if (letsIn) for (const vehicle of this.vehicles) if (!vehicle.isOnRoad) this.enter(vehicle, riders);
   }
 
@@ -111,7 +122,7 @@ export class Traffic {
   /** The most a bike without a rider's hand on it may do behind the vehicle in front. */
   followingSpeed({ s, d }: RoadUser): number {
     let fastest = Infinity;
-    for (const vehicle of this.vehicles) {
+    for (const vehicle of this.everyVehicle) {
       if (!vehicle.isOnRoad || vehicle.direction < 0) continue;
       const { length, width } = KINDS[vehicle.kind];
       const ahead = this.shownAt(vehicle) - s;
@@ -154,6 +165,11 @@ export class Traffic {
       wanted = Math.min(wanted, acceleration * (1 - (wantedGap / gap) ** 2));
     };
     for (const other of lane) if (other !== vehicle) keepBehind(other.place - place, KINDS[other.kind].length / 2, other.speed);
+    const bus = this.bus?.vehicle;
+    if (bus?.isOnRoad && Math.abs(bus.d - vehicle.d) < (width + KINDS.bus.width) / 2) {
+      const busS = alongRoad(this.road, bus.direction, bus.place);
+      keepBehind(placeOf(this.road, direction, busS) - place, KINDS.bus.length / 2, bus.speed * direction);
+    }
     for (const rider of riders) {
       if (Math.abs(rider.d - vehicle.d) > width / 2 + (rider.isDown ? SIDE_ROOM_WHEN_DOWN : SIDE_ROOM)) continue;
       keepBehind(placeOf(this.road, direction, rider.s) - place, RIDER_HALF_LENGTH, rider.speed * direction);
@@ -168,6 +184,7 @@ export class Traffic {
       const s = alongRoad(this.road, direction, place);
       if (riders.some((rider) => Math.abs(rider.s - s) < OUT_OF_SIGHT)) continue;
       if (lane.some((other) => Math.abs(other.place - place) < ENTRY_HEADWAY)) continue;
+      if (this.bus?.vehicle.isOnRoad && Math.abs(this.bus.s - s) < ENTRY_HEADWAY) continue;
       Object.assign(vehicle, { place, drift: 0, isOnRoad: true, isBraking: false });
       vehicle.speed = this.freeSpeed(vehicle);
       return;

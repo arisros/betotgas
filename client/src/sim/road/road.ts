@@ -1,9 +1,18 @@
 import { extendRoad } from "./beyond";
+import { buildingFrontage, isLevelTowards, stopFrontages } from "./roadside";
 import type { Bank, Patch, RouteSpec, Stretch } from "./route";
 
 export const LANE_CENTER = -1.6;
 export const TARMAC_HALF_WIDTH = 3.2;
 export const BARRIER_OFFSET = 4.6;
+/** As far as a bike goes where the rail is open. The nearest warung front is about half a bike beyond. */
+export const FORECOURT_OFFSET = 5.5;
+/** Metres between the posts of the rail, which starts and ends at one. */
+export const RAIL_POST_SPACING = 4;
+/** Metres over which the edge of an opening leads out from the rail end. */
+const OPENING_FLARE = 3;
+/** A shorter piece of rail between two openings is left out. */
+const SHORTEST_RAIL = 8;
 export const FINISH_MARGIN = 25;
 
 /** The parking areas, on the left. A ride starts beside the first one and comes to rest beside the second. */
@@ -65,6 +74,10 @@ export interface Road {
   plazas: { start: Plaza; finish: Plaza };
   /** Flat land beside the road, for the stops and the plazas. */
   pads: readonly Pad[];
+  /** Where the rail is left out, in front of plazas and buildings. A side of 1 is right. */
+  openings(side: number): readonly Stretch[];
+  /** How far from the centre line a bike can go on that side. */
+  edgeAt(s: number, side: number): number;
   at(s: number): RoadPoint;
   toWorld(s: number, d: number): { x: number; y: number; z: number };
   /** How far a speed bump rises above the smooth road here, or how far a pothole drops below it. */
@@ -193,6 +206,44 @@ export function createRoad(route: RouteSpec): Road {
     Math.abs(d) > TARMAC_HALF_WIDTH ? undefined : gravel.find((patch) => fromMiddleOf(patch, s, d) < 1);
   const surfaceAt = (s: number, d: number): Surface => (gravelAt(s, d) ? "gravel" : steadySurfaceAt(s, d));
 
+  const cliffShareAt = (s: number, side: number) => {
+    const shareOf = (index: number) => CLIFF_SHARE[side > 0 ? banks[index]!.right : banks[index]!.left];
+    let share = shareOf(0);
+    for (let index = 1; index < banks.length; index++) {
+      const passed = Math.min(Math.max((s - banks[index]!.start) / BANK_BLEND + 0.5, 0), 1);
+      share += (shareOf(index) - share) * passed * passed * (3 - 2 * passed);
+    }
+    return share;
+  };
+
+  const openingsOn = (side: -1 | 1): Stretch[] => {
+    const post = (s: number, round: (value: number) => number) => round(s / RAIL_POST_SPACING) * RAIL_POST_SPACING;
+    const widen = ({ start, end }: Stretch) => ({ start: post(start, Math.floor), end: post(end, Math.ceil) });
+    const found = [
+      ...Object.values(plazas)
+        .filter((plaza) => plaza.side === side)
+        .map(({ start, end }) => ({ start: post(start, Math.round), end: post(end, Math.round) })),
+      ...stopFrontages(route, side).map(widen),
+    ];
+    for (const building of route.buildings ?? []) {
+      if (Math.sign(building.d) !== side) continue;
+      const { start, end } = widen(buildingFrontage(building));
+      for (let s = start; s < end; s += RAIL_POST_SPACING) {
+        const isLevel = [s, s + RAIL_POST_SPACING].every((at) => isLevelTowards(building, at, cliffShareAt(at, side)));
+        if (isLevel) found.push({ start: s, end: s + RAIL_POST_SPACING });
+      }
+    }
+    const joined: Stretch[] = [];
+    for (const next of found.sort((a, b) => a.start - b.start)) {
+      const last = joined.at(-1);
+      if (last && next.start - last.end < SHORTEST_RAIL) last.end = Math.max(last.end, next.end);
+      else joined.push({ ...next });
+    }
+    return joined;
+  };
+  const openings = { left: openingsOn(-1), right: openingsOn(1) };
+  const openingsAt = (side: number) => (side > 0 ? openings.right : openings.left);
+
   return {
     route,
     length,
@@ -200,6 +251,11 @@ export function createRoad(route: RouteSpec): Road {
     end,
     plazas,
     pads: [...route.stops, ...padsOf(plazas.start), ...padsOf(plazas.finish)],
+    openings: openingsAt,
+    edgeAt(s, side) {
+      const inside = openingsAt(side).reduce((most, { start, end }) => Math.max(most, Math.min(s - start, end - s)), 0);
+      return BARRIER_OFFSET + (FORECOURT_OFFSET - BARRIER_OFFSET) * Math.min(inside / OPENING_FLARE, 1);
+    },
     at,
     toWorld(s, d) {
       const point = at(s);
@@ -223,15 +279,7 @@ export function createRoad(route: RouteSpec): Road {
       const stones = gravelAt(s, d);
       return stones ? STONE_HEIGHT * (1 - fromMiddleOf(stones, s, d)) * Math.sin(s * STONES_ALONG + Math.sin(d * STONES_ACROSS)) : 0;
     },
-    cliffShareAt(s, side) {
-      const shareOf = (index: number) => CLIFF_SHARE[side > 0 ? banks[index]!.right : banks[index]!.left];
-      let share = shareOf(0);
-      for (let index = 1; index < banks.length; index++) {
-        const passed = Math.min(Math.max((s - banks[index]!.start) / BANK_BLEND + 0.5, 0), 1);
-        share += (shareOf(index) - share) * passed * passed * (3 - 2 * passed);
-      }
-      return share;
-    },
+    cliffShareAt,
     teaShareAt: (s) => shareInside(tea, s, TEA_BLEND),
     mistAt: (s) => shareInside(mist, s, MIST_BLEND),
     surfaceAt,
