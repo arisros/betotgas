@@ -1,0 +1,53 @@
+/* Beside the points, which stand under the other buttons. */
+#voice {
+  position: absolute;
+  top: calc(var(--top) + 52px);
+  right: calc(var(--right) + 134px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The camera choices of the drone take the place of the points. */
+body.is-droning[data-screen="ride"] #voice { top: calc(var(--top) + 108px); right: var(--right); }
+#mic { display: grid; place-items: center; width: 48px; padding: 0; border-radius: 24px; }
+#mic[aria-pressed="true"] { background: #2fbf5a; border-color: #2fbf5a; color: var(--paper); }
+#mic[aria-pressed="true"] .slash { display: none; }
+#mic:disabled { opacity: 0.6; }
+#voice p {
+  max-width: 170px;
+  overflow: hidden;
+  font: 600 0.95rem/1.15 var(--display);
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.75);
+  white-space: nowrap;
+}
+#voice p:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #2fbf5a;
+}
+
+/* Upright, the names stand under the points. The large map gives that place to the riders. */
+@media (max-width: 480px) {
+  #voice p { position: absolute; top: 52px; right: -134px; max-width: 140px; }
+  body.is-droning[data-screen="ride"] #voice p { right: 0; }
+  body:has(#route-map.is-large) #voice p { display: none; }
+  body.is-droning:has(#route-map.is-large) #riders { right: calc(var(--right) + 56px); }
+}
+/* On its side, the right edge is full, and the place beside the turn signals is free. */
+@media (max-height: 460px) and (min-width: 560px) {
+  #voice, body.is-droning[data-screen="ride"] #voice {
+    top: calc(var(--top) + 51px);
+    right: auto;
+    left: calc(var(--left) + 240px);
+    flex-direction: row-reverse;
+  }
+}
+@media (max-height: 460px) and (min-width: 560px) and (max-width: 799px) {
+  #voice p { max-width: 110px; }
+  body.is-droning #voice p { display: none; }
+}
