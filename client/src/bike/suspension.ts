@@ -1,3 +1,5 @@
+import type { SuspensionFit } from "../content/catalog";
+
 /** What the springs and tyres of a bike look like now. Metres, positive while pressed in. */
 export interface Travel {
   /** How far the axle is up from where it sits on a parked bike, seen from the body. */
@@ -39,7 +41,6 @@ const WHEELIE_TYRE = 0.008;
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 const soften = (value: number, most: number) => most * Math.tanh(value / most);
-const shown = (pressed: number) => soften(pressed * SHOWN_TRAVEL, pressed > 0 ? MOST_PRESSED : MOST_STRETCHED);
 const tyreUnder = (pressed: number) => clamp(PARKED_TYRE + pressed * TYRE_PER_TRAVEL, 0, MOST_TYRE);
 
 /** Turns the ride into spring and tyre movement that can be seen. Physics does not read it. */
@@ -48,7 +49,23 @@ export class Suspension {
   private squat = 0;
   private squatRate = 0;
 
-  constructor(private readonly wheelbase: number, private readonly isRigid = false) {}
+  private readonly isRigid: boolean;
+  private readonly mostPressed: number;
+  private readonly mostStretched: number;
+  private readonly droop: number;
+  private readonly mostSquat: number;
+
+  constructor(private readonly wheelbase: number, { isRigid, travel = 1 }: Pick<SuspensionFit, "isRigid" | "travel"> = {}) {
+    this.isRigid = isRigid ?? false;
+    this.mostPressed = MOST_PRESSED * travel;
+    this.mostStretched = MOST_STRETCHED * travel;
+    this.droop = DROOP * travel;
+    this.mostSquat = SQUAT * travel;
+  }
+
+  private shown(pressed: number): number {
+    return soften(pressed * SHOWN_TRAVEL, pressed > 0 ? this.mostPressed : this.mostStretched);
+  }
 
   update({ frontHeight, rearHeight, frontRoad, rearRoad, wheelie, isFallen }: Springs, seconds: number): void {
     const { travel } = this;
@@ -58,10 +75,10 @@ export class Suspension {
       return;
     }
     // The wheel stays on the road until the fork is stretched out, and touches it first on the way down.
-    const droop = isFallen ? 0 : Math.min(DROOP, this.wheelbase * Math.sin(wheelie));
-    const loaded = 1 - droop / DROOP;
+    const droop = isFallen ? 0 : Math.min(this.droop, this.wheelbase * Math.sin(wheelie));
+    const loaded = 1 - droop / this.droop;
     const steps = Math.ceil(seconds / LONGEST_STEP);
-    const wanted = isFallen ? 0 : SQUAT * Math.min(wheelie / SQUATS_FULLY_AT, 1);
+    const wanted = isFallen ? 0 : this.mostSquat * Math.min(wheelie / SQUATS_FULLY_AT, 1);
     for (let step = 0; step < steps; step++) {
       this.squatRate += ((wanted - this.squat) * SQUAT_SPRING.stiffness - this.squatRate * SQUAT_SPRING.damping) * (seconds / steps);
       this.squat += this.squatRate * (seconds / steps);
@@ -69,8 +86,8 @@ export class Suspension {
 
     const front = frontRoad - frontHeight;
     const rear = rearRoad - rearHeight;
-    const pressedFront = isFallen ? front : shown(front);
-    const pressedRear = isFallen ? rear : clamp(shown(rear) + this.squat, -MOST_STRETCHED, MOST_PRESSED);
+    const pressedFront = isFallen ? front : this.shown(front);
+    const pressedRear = isFallen ? rear : clamp(this.shown(rear) + this.squat, -this.mostStretched, this.mostPressed);
     travel.frontAxle = pressedFront * loaded - droop;
     travel.rearAxle = pressedRear;
     travel.frontTyre = isFallen ? 0 : tyreUnder(pressedFront) * loaded;

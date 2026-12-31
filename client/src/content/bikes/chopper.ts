@@ -27,7 +27,8 @@ export default {
   },
   horn: { hertz: [294, 370], brightness: 1500 },
   fit: {
-    wheelRadius: 0.345,
+    wheelRadius: 0.335,
+    frontWheelRadius: 0.36,
     rightGrip: [0.305, 1.12, -0.061],
     rightFootrest: [0.205, 0.317, -0.16],
     seatDrop: 0.13,

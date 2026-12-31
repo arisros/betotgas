@@ -147,7 +147,7 @@ export class BikeView {
     const { fit, sound, tuning } = BIKES.get(look.bike);
     this.fit = fit;
     this.wheelbase = fit.wheelbase ?? USUAL_WHEELBASE;
-    this.suspension = new Suspension(this.wheelbase, fit.suspension.isRigid);
+    this.suspension = new Suspension(this.wheelbase, fit.suspension);
     this.dashboard = new Dashboard(faceOf(look.bike, tuning.hasSteplessGearbox), { ...sound, gears: tuning.hasSteplessGearbox ? 0 : tuning.gearSpeeds.length });
     this.riderPose = restingRider(this.fit);
     const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.25 });
@@ -293,7 +293,7 @@ export class BikeView {
     this.near.visible = isNear;
     this.far.visible = !isNear;
     if (isNear) {
-      this.runningGear.roll((pose.speed * seconds) / this.fit.wheelRadius);
+      this.runningGear.roll(pose.speed * seconds);
       this.runningGear.move(travel, pose.wheelie);
     }
     this.brakeLight.emissiveIntensity = pose.isBraking ? 2.5 : 0.4;
