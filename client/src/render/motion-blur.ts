@@ -78,7 +78,8 @@ export function blurOf(velocity: THREE.Vector3, camera: THREE.PerspectiveCamera,
 
 /** Smears what passes the camera at speed. It costs nothing below the speed where it starts. */
 export class MotionBlur {
-  private readonly velocity = new THREE.Vector3();
+  /** The camera's smoothed velocity in metres per second, also kept while the blur is off. */
+  readonly velocity = new THREE.Vector3();
   private readonly move = new THREE.Vector3();
   private readonly lastPosition = new THREE.Vector3();
   private readonly size = new THREE.Vector2();
