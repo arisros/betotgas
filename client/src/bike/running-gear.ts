@@ -37,7 +37,7 @@ export class RunningGear {
   private readonly rearTyre: Tyre;
   private readonly foot = new THREE.Vector3();
 
-  constructor(bike: THREE.Object3D, { suspension }: BikeFit) {
+  constructor(bike: THREE.Object3D, private readonly fit: Pick<BikeFit, "wheelRadius" | "frontWheelRadius" | "suspension">) {
     const part = (name: string) => {
       const found = bike.getObjectByName(name);
       if (!found) throw new Error(`The bike model has no ${name}`);
@@ -50,7 +50,7 @@ export class RunningGear {
     this.rearTyre = new Tyre(this.rearWheel, this.rearWheel.position.y);
     this.materials = [...this.frontTyre.materials, ...this.rearTyre.materials];
 
-    const { rake, armPivot, armParts, shockTop, shockFoot, shockParts } = suspension;
+    const { rake, armPivot, armParts, shockTop, shockFoot, shockParts } = fit.suspension;
     this.forkUp = new THREE.Vector3(0, 1, -Math.tan(rake));
     this.slider = regroup(fork, fork.children.filter(({ name }) => SLIDING_PARTS.test(name)), new THREE.Vector3());
     this.armPivot = new THREE.Vector3(0, ...armPivot);
@@ -71,9 +71,10 @@ export class RunningGear {
     this.move({ frontAxle: 0, rearAxle: 0, frontTyre: 0, rearTyre: 0 }, 0);
   }
 
-  roll(angle: number): void {
-    this.frontWheel.rotation.x += angle;
-    this.rearWheel.rotation.x += angle;
+  roll(metres: number): void {
+    const { wheelRadius, frontWheelRadius = wheelRadius } = this.fit;
+    this.frontWheel.rotation.x += metres / frontWheelRadius;
+    this.rearWheel.rotation.x += metres / wheelRadius;
   }
 
   move({ frontAxle, rearAxle, frontTyre, rearTyre }: Omit<Travel, "frontBody" | "rearBody">, wheelie: number): void {
