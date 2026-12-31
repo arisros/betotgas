@@ -93,6 +93,15 @@ export class SpeedStreaks {
     this.isOn = hasOverlay;
   }
 
+  /** Makes the shader before the bike is fast enough to show any streak. */
+  warmUp(): void {
+    if (!this.isOn) return;
+    this.material.uniforms.strength!.value = 0;
+    this.renderer.autoClear = false;
+    this.renderer.render(this.mesh, this.camera);
+    this.renderer.autoClear = true;
+  }
+
   /** Call after the scene is drawn. */
   draw(camera: THREE.PerspectiveCamera, velocity: THREE.Vector3, seconds: number): void {
     if (!this.isOn) return;

@@ -112,13 +112,24 @@ export class MotionBlur {
     if (!this.isOn) return;
     const { amount } = blurOf(this.velocity, camera, this.blur);
     if (amount === 0) return;
+    this.smear(camera, sharp);
+  }
+
+  /** Makes what the blur needs before the bike is fast enough for it. */
+  warmUp(camera: THREE.PerspectiveCamera, sharp: THREE.Object3D): void {
+    if (!this.isOn) return;
+    this.blur.amount = 0;
+    this.smear(camera, sharp);
+  }
+
+  private smear(camera: THREE.PerspectiveCamera, sharp: THREE.Object3D): void {
     const { renderer, material, quad } = this;
     this.fit();
     renderer.copyFramebufferToTexture(this.picture);
     this.drawMask(camera, sharp);
     material.uniforms.picture!.value = this.picture;
     material.uniforms.aspect!.value = camera.aspect;
-    material.uniforms.amount!.value = amount;
+    material.uniforms.amount!.value = this.blur.amount;
     renderer.autoClear = false;
     quad.render(renderer);
     renderer.autoClear = true;

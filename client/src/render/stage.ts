@@ -51,6 +51,19 @@ export class Stage {
     listener(this.graphics.quality);
   }
 
+  /**
+   * Draws everything once, hidden and far away things too, so that no shader, texture or shape is made for the
+   * first time on the way. Whoever draws the scene elsewhere does it in `alsoDraw`.
+   */
+  warmUp(sharp: THREE.Object3D, alsoDraw: () => void): void {
+    const restore = revealAll(this.scene);
+    this.renderer.render(this.scene, this.camera);
+    alsoDraw();
+    this.motionBlur.warmUp(this.camera, sharp);
+    this.streaks.warmUp();
+    restore();
+  }
+
   /** What is in `sharp` stays clear when the rest blurs at speed. */
   render(frameSeconds: number, sharp: THREE.Object3D): void {
     this.renderer.render(this.scene, this.camera);
@@ -75,4 +88,20 @@ export class Stage {
     this.camera.far = drawDistance;
     this.camera.updateProjectionMatrix();
   }
+}
+
+/** Shows every hidden thing and keeps it from being left out of the view. Returns what puts it all back. */
+export function revealAll(root: THREE.Object3D): () => void {
+  const undo: (() => void)[] = [];
+  const reveal = (object: THREE.Object3D, isSeen: boolean) => {
+    const { visible, frustumCulled } = object;
+    // A light that was dark stays dark, because every shader is made for the number of lights.
+    const isLight = object instanceof THREE.Light;
+    object.visible = isLight ? isSeen && visible : true;
+    object.frustumCulled = false;
+    undo.push(() => Object.assign(object, { visible, frustumCulled }));
+    for (const child of object.children) reveal(child, isSeen && visible);
+  };
+  reveal(root, true);
+  return () => undo.forEach((step) => step());
 }

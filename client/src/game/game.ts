@@ -85,6 +85,8 @@ export class Game {
   /** The ride one physics step ago. */
   private rideBefore = this.ride;
   private lastFrame = performance.now();
+  /** How many things were in the scene when all of it was last drawn. */
+  private warmedThings = 0;
 
   constructor(readonly stage: Stage, readonly models: Models, readonly profile: RiderProfile) {
     this.rig = new CameraRig(stage.camera);
@@ -205,7 +207,21 @@ export class Game {
     this.atmosphere.update(camera, bike.root.position, this.road.mistAt(ride.s));
     for (const listener of this.frameListeners) listener(seconds, now);
     bike.showInMirrors(this.mirrors.update(bike.rearView));
+    // After the listeners, which switch on the lights that the shaders are made for.
+    this.warmUp();
     stage.render(frameSeconds, bike.root);
+  }
+
+  /**
+   * Draws everything once before the rider sets off, and again when something arrives late, such as traffic.
+   * Never on the road, where it would stop the picture itself.
+   */
+  private warmUp(): void {
+    const { stage, bike } = this;
+    const things = stage.scene.children.length;
+    if (this.isPlaying || things === this.warmedThings) return;
+    this.warmedThings = things;
+    stage.warmUp(bike.root, () => this.mirrors.warmUp(stage.camera));
   }
 
   /** Before the first throttle the rider holds the brakes, so the bike does not roll down a slope. */
