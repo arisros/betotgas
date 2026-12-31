@@ -1,13 +1,10 @@
 import type { RideInput } from "../sim/ride/bike";
+import { nextLever, nextThrottle } from "./lever-ramp";
 import type { Sensitivity } from "./sensitivity";
 import { nextSteer } from "./steer-ramp";
 import { SteerTouch } from "./steer-touch";
 import { ThrottleTouch } from "./throttle-touch";
 import { tiltDegrees } from "./tilt";
-
-const THROTTLE_OPEN_PER_SECOND = 4;
-const LEVER_PRESS_PER_SECOND = 2;
-const LEVER_RELEASE_PER_SECOND = 6;
 
 type HeldControl = "throttle" | "frontBrake" | "rearBrake" | "horn" | "lift" | "clutch" | "backUp";
 
@@ -22,9 +19,6 @@ const KEY_CONTROLS: Record<string, HeldControl[]> = {
   ShiftLeft: ["lift", "clutch"],
 };
 const KEY_STEER: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
-
-const approach = (value: number, target: number, change: number) =>
-  value < target ? Math.min(value + change, target) : Math.max(value - change, target);
 
 export class Controls {
   private readonly heldKeys = new Set<string>();
@@ -120,10 +114,9 @@ export class Controls {
 
   read(seconds: number): RideInput {
     const { input } = this;
-    const throttle = this.wantedThrottle();
-    input.throttle = approach(input.throttle, throttle, (throttle > input.throttle ? THROTTLE_OPEN_PER_SECOND : LEVER_RELEASE_PER_SECOND) * seconds);
-    input.frontBrake = this.lever(input.frontBrake, "frontBrake", LEVER_PRESS_PER_SECOND, seconds);
-    input.rearBrake = this.lever(input.rearBrake, "rearBrake", LEVER_PRESS_PER_SECOND, seconds);
+    input.throttle = nextThrottle(input.throttle, this.wantedThrottle(), seconds);
+    input.frontBrake = nextLever(input.frontBrake, this.isHeld("frontBrake"), seconds);
+    input.rearBrake = nextLever(input.rearBrake, this.isHeld("rearBrake"), seconds);
     input.steer = nextSteer(input.steer, {
       touch: this.steerTouch,
       tilt: this.isTiltSteering && this.tilt !== null ? this.tilt - this.straightTilt : null,
@@ -135,12 +128,6 @@ export class Controls {
     input.isBackingUp = this.isHeld("backUp");
     input.isStanding = this.isStanding;
     return { ...input };
-  }
-
-  private lever(value: number, control: HeldControl, pressPerSecond: number, seconds: number): number {
-    return this.isHeld(control)
-      ? approach(value, 1, pressPerSecond * seconds)
-      : approach(value, 0, LEVER_RELEASE_PER_SECOND * seconds);
   }
 
   private wantedThrottle(): number {
