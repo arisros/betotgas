@@ -34,8 +34,8 @@ describe("SteerTouch", () => {
 
   it("leans gently from an arrow until the finger drags", () => {
     const touch = new SteerTouch(1, 188, 114);
-    const gentle = touch.steerPerSecond;
+    const gentle = touch.steerPerSecond(0);
     touch.moveTo(160);
-    expect(touch.steerPerSecond).toBeGreaterThan(gentle);
+    expect(touch.steerPerSecond(0)).toBeGreaterThan(gentle);
   });
 });

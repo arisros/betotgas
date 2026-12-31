@@ -44,6 +44,10 @@ const LEANED_BRAKE_COST = 0.7;
 /** Spinning wheels hold the bike up, so it leans more slowly at speed. */
 const SPEED_SLOWS_LEAN = 0.25;
 const TOP_SPEED = 30;
+/** Per second, how fast a bike left alone turns back along the road. */
+export const SELF_ALIGN = 0.8;
+/** Steering at which the rider has the bars and nothing turns the bike back, so a held lean holds its radius. */
+const HANDS_ON_STEER = 0.15;
 /** Radians before full lean at which the footrest touches down. */
 const PEG_CLEARANCE = 0.04;
 const WHEELIE_MIN_SPEED = 2;
@@ -286,7 +290,9 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const leanRate = state.leanRate + (leanAcceleration + pull) * STEP_SECONDS;
   const lean = state.lean + leanRate * STEP_SECONDS;
 
-  const assistedYaw = tuning.bendAssist * point.curvature * speed - 0.8 * state.heading * clamp(speed / 5, 0, 1);
+  const handsOff = 1 - clamp(Math.abs(steer) / HANDS_ON_STEER, 0, 1);
+  const selfAlign = SELF_ALIGN * handsOff * state.heading * clamp(speed / 5, 0, 1);
+  const assistedYaw = tuning.bendAssist * point.curvature * speed - selfAlign;
   const grippingYaw = (GRAVITY * Math.tan(lean) * speed) / (speed ** 2 + 12) + assistedYaw;
   const yawRate = speed < 0 ? speed * steer * BACKING_TURN : grippingYaw * (1 - RUNS_WIDE * state.frontSlide);
   const cornering = speed * yawRate;
