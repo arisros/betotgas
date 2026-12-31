@@ -14,7 +14,8 @@
     "outfit-studio": "node scripts/outfit-studio.mjs",
     "hand-studio": "node scripts/hand-studio.mjs",
     "menu-pictures": "node scripts/menu-pictures.mjs",
-    "import-route": "node scripts/import-route.mjs"
+    "import-route": "node scripts/import-route.mjs",
+    "smooth": "node scripts/smooth.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "6.0.1",
