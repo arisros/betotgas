@@ -5,12 +5,15 @@ import { autopilotInput } from "./autopilot";
 import { startingState, step } from "./bike";
 
 const LONGEST_RIDE_STEPS = 15 * 60 * 120;
+/** A bicycle climbs slowly. */
+const LONGEST_PEDALLED_STEPS = 22 * 60 * 120;
 
 test.each(ROUTES.all.flatMap((route) => BIKES.all.map((bike) => ({ route, bike }))))(
   "the autopilot rides $bike.id to the end of $route.id without a fall", ({ route, bike }) => {
     const road = createRoad(route);
     let ride = startingState();
-    for (let count = 0; count < LONGEST_RIDE_STEPS && !ride.finished; count++) {
+    const longest = bike.tuning.isPedalled ? LONGEST_PEDALLED_STEPS : LONGEST_RIDE_STEPS;
+    for (let count = 0; count < longest && !ride.finished; count++) {
       ride = step(ride, autopilotInput(ride, road, bike.tuning), road, bike.tuning);
     }
     expect(ride.finished).toBe(true);

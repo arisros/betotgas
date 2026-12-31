@@ -130,9 +130,9 @@ test.each(EVERY_BODY)("a $build $body rider has loose arms and a straight back o
     const [relaxed, tucked] = [sit(fit, 0), sit(fit, 1)];
     expect(relaxed.reach, id).toBeLessThan(0.92);
     expect(tucked.reach, id).toBeLessThan(0.9);
-    expect(relaxed.hipLean, id).toBeLessThan(0.3);
+    expect(relaxed.hipLean, id).toBeLessThan(0.3 + (fit.leansAhead ?? 0));
     expect(tucked.hipLean, id).toBeGreaterThan(relaxed.hipLean + 0.15);
-    expect(relaxed.headAhead, id).toBeLessThan(0.06);
+    expect(relaxed.headAhead, id).toBeLessThan(0.06 + (fit.leansAhead ?? 0) * 0.1);
     for (const { hipLean, shoulderLean } of [relaxed, tucked]) expect(shoulderLean, id).toBeLessThan(hipLean);
   }
 });

@@ -21,6 +21,8 @@ const SHADOW_OF_THE_HEAD: ReadonlySet<string> = new Set(["helmet", "paint", "hai
 /** Measured from the neck of the seated body, so shorter riders see the road from lower down. */
 const SEATED_EYE = new THREE.Vector3(0, -0.015, 0.075);
 const STANDING_EYE = new THREE.Vector3(0, 0.205, -0.155);
+/** Measured from the head of a rider who leans far ahead, and far enough back to keep the bars in view. */
+const LEANING_EYE = new THREE.Vector3(0, 0.05, 0.165);
 const PRINT_PLACE = new THREE.Vector3(0, 0.385, 0.093);
 /** Less than the whole way, so the dashboard stays in view in a bend. */
 const EYE_FOLLOWS_HEAD = 0.5;
@@ -37,6 +39,12 @@ export interface RiderPose {
   standsUpright?: boolean;
   /** Metres the seat is lower than the one the body was drawn on. */
   seatDrop?: number;
+  /** Radians the seated rider leans further ahead. */
+  leansAhead?: number;
+  /** Radians both hands turn their thumbs up. */
+  gripRoll?: number;
+  /** Where the feet get lowest on turning pedals, so the hips stay still above them. */
+  lowestFoot?: { y: number; z: number };
   /** From 0 with both hands on the bars to 1 for a rider who stands upright and aims along the road. */
   aim?: number;
   /** Radians the bike leans, positive to the right. */
@@ -146,7 +154,8 @@ export class RiderView {
     this.mayWave ||= !pose.posture?.gesture?.wave;
     this.joints.solve(pose, this.mayWave);
     this.showJoints();
-    if (pose.standsUpright) this.eye.position.copy(this.neck).lerp(this.joints.position.head, pose.standing).add(SEATED_EYE);
+    if (pose.leansAhead) this.eye.position.copy(this.joints.position.head).add(LEANING_EYE);
+    else if (pose.standsUpright) this.eye.position.copy(this.neck).lerp(this.joints.position.head, pose.standing).add(SEATED_EYE);
     else this.eye.position.lerpVectors(SEATED_EYE, STANDING_EYE, pose.standing).add(this.neck);
     this.eye.position.x = this.joints.position.head.x * EYE_FOLLOWS_HEAD;
     this.hideShoulders();

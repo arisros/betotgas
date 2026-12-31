@@ -48,10 +48,15 @@ export class Suspension {
   private squat = 0;
   private squatRate = 0;
 
-  constructor(private readonly wheelbase: number) {}
+  constructor(private readonly wheelbase: number, private readonly isRigid = false) {}
 
   update({ frontHeight, rearHeight, frontRoad, rearRoad, wheelie, isFallen }: Springs, seconds: number): void {
     const { travel } = this;
+    if (this.isRigid) {
+      travel.frontBody = wheelie > 0 && !isFallen ? 0 : frontRoad - frontHeight;
+      travel.rearBody = rearRoad - rearHeight;
+      return;
+    }
     // The wheel stays on the road until the fork is stretched out, and touches it first on the way down.
     const droop = isFallen ? 0 : Math.min(DROOP, this.wheelbase * Math.sin(wheelie));
     const loaded = 1 - droop / DROOP;

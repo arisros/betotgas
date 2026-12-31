@@ -2,12 +2,15 @@ import type { BikeSpec, EngineSound } from "../content/catalog";
 import { engineLoop } from "./engine-loop";
 import { loadRecording, type EngineLoop } from "./engine-recording";
 import { mufflerInto } from "./muffler";
+import { freewheelSamples } from "./pedal-voice";
 
 /** At half the work of the usual 44100 or 48000. */
 const SAMPLE_RATE = 24_000;
-/** Friends are heard at one loop, close to the middle of the range of every bike. */
+/** Friends on an engine are heard at one loop, close to the middle of the range of every bike. */
 const LOOP_RPM = 4500;
 const MIDDLE_LAYER = 2;
+/** A friend on a bicycle is only heard from close by. */
+const FREEWHEEL_LEVEL = 0.35;
 
 export const powerOf = (samples: Float32Array) => Math.sqrt(samples.reduce((sum, sample) => sum + sample ** 2, 0) / samples.length);
 
@@ -39,12 +42,14 @@ export class FriendLoops {
   get({ id, sound }: BikeSpec): EngineLoop {
     const known = this.loops.get(id);
     if (known) return known;
-    const samples = engineLoop(sound, LOOP_RPM, true, SAMPLE_RATE);
+    const samples = sound.isPedalled
+      ? freewheelSamples(SAMPLE_RATE).map((sample) => sample * FREEWHEEL_LEVEL)
+      : engineLoop(sound, LOOP_RPM, true, SAMPLE_RATE);
     const buffer = this.context.createBuffer(1, samples.length, SAMPLE_RATE);
     buffer.copyToChannel(samples, 0);
     const loop = { rpm: LOOP_RPM, buffer };
     this.loops.set(id, loop);
-    void this.replaceWithRecording(id, sound, powerOf(samples));
+    if (!sound.isPedalled) void this.replaceWithRecording(id, sound, powerOf(samples));
     return loop;
   }
 

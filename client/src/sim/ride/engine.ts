@@ -28,6 +28,10 @@ const SHIFT_DOWN = { cruising: 0.38, fullThrottle: 0.78 };
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
+/** Whether the rider works a clutch by hand. */
+export const hasClutch = ({ hasSteplessGearbox, isPedalled }: Pick<BikeTuning, "hasSteplessGearbox" | "isPedalled">) =>
+  !hasSteplessGearbox && !isPedalled;
+
 /** Below this speed the clutch lets go, so the engine neither pulls against nor holds the wheel. */
 const clutchIsOpen = (speed: number, tuning: BikeTuning) => speed < tuning.clutchSpeed;
 
@@ -71,7 +75,7 @@ export function gearPedal(shift: number): number {
 export function nextClutch(
   clutch: number, shift: number, throttle: number, speed: number, tuning: BikeTuning, seconds: number, isHeld = false,
 ): number {
-  if (tuning.hasSteplessGearbox) return 0;
+  if (!hasClutch(tuning)) return 0;
   const isStalling = speed < STALL_SPEED && throttle === 0;
   const pullingAway = Math.min(clutch, Math.max(1 - speed / tuning.clutchSpeed, 0));
   const wanted = isHeld || isStalling || Math.abs(shift) > CLUTCH_OUT_SECONDS ? 1 : pullingAway;

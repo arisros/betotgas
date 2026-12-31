@@ -19,6 +19,8 @@ export const BONES: readonly JointName[] = [...LIMBS, "torso", "chest", ...FINGE
 export type RestJoints = Record<JointName, THREE.Vector3>;
 
 const STANDING_HIP_SHIFT = new THREE.Vector3(0, 0.2, -0.02);
+/** Off the saddle and over the pedals. */
+const PEDALLING_HIP_SHIFT = new THREE.Vector3(0, 0.3, -0.24);
 /** Over the feet. Higher than any leg is long, so the legs end up nearly straight. */
 const UPRIGHT_HIP_SHIFT = new THREE.Vector3(0, 0.32, -0.33);
 const SEATED_LEAN = THREE.MathUtils.degToRad(8);
@@ -82,6 +84,8 @@ const HEAD_STAYS_LEVEL = 0.55;
 /** On the pegs the bike leans under a rider who stays upright. */
 const STANDING_HANGS_OUT = -0.8;
 
+/** Radians the hands tip forward over the brake hoods of a racing bicycle. */
+const HOODS_TILT = -0.65;
 /** Radians the wrist drops from a shut to a wide open throttle. */
 const THROTTLE_TWIST = 0.65;
 /** The elbow sinks along with the wrist instead of sticking out. */
@@ -181,14 +185,14 @@ export class Joints {
 
   solve(pose: RiderPose, mayWave = true): void {
     const { rest, position, turn } = this;
-    const { standing, leftHand, rightHand, lean: bikeLean, look, hold = RESTING_HOLD, posture, standsUpright = false, seatDrop = 0, aim = 0 } = pose;
+    const { standing, leftHand, rightHand, lean: bikeLean, look, hold = RESTING_HOLD, posture, standsUpright = false, seatDrop = 0, aim = 0, leansAhead = 0, gripRoll = 0, lowestFoot } = pose;
     const tuck = posture?.tuck ?? 0;
     const { footDown, stride, strideLift, wave, waveSwing } = posture?.gesture ?? RESTING_GESTURE;
     const planted = eased(footDown) * (1 - standing);
     const raised = mayWave ? eased(wave) : 0;
     const lowBars = THREE.MathUtils.clamp((HIGH_BARS - (leftHand.y + rightHand.y) / 2) / (HIGH_BARS - LOW_BARS), 0, 1);
     const leanOver = ({ high, low }: typeof RELAXED_LEAN) => THREE.MathUtils.lerp(high, low, lowBars);
-    const seatedLean = posture ? THREE.MathUtils.lerp(leanOver(RELAXED_LEAN), leanOver(TUCKED_LEAN), tuck) + posture.sway : SEATED_LEAN;
+    const seatedLean = (posture ? THREE.MathUtils.lerp(leanOver(RELAXED_LEAN), leanOver(TUCKED_LEAN), tuck) + posture.sway : SEATED_LEAN) + leansAhead;
     const curl = posture ? -CHEST_OUT * (1 - standing) : 0;
     const barAngle = Math.atan2(leftHand.z - rightHand.z, rightHand.x - leftHand.x);
     const bend = THREE.MathUtils.clamp(bikeLean / FULL_LEAN, -1, 1);
@@ -196,15 +200,15 @@ export class Joints {
     const aiming = standsUpright ? eased(standing) * eased(aim) : 0;
     const torsoTurn = barAngle * TORSO_TURN_SHARE - bend * TORSO_TURN_TO_INSIDE + aiming * AIM_TURN;
 
-    position.torso.copy(rest.torso).addScaledVector(standsUpright ? UPRIGHT_HIP_SHIFT : STANDING_HIP_SHIFT, standing);
+    position.torso.copy(rest.torso).addScaledVector(standsUpright ? UPRIGHT_HIP_SHIFT : lowestFoot ? PEDALLING_HIP_SHIFT : STANDING_HIP_SHIFT, standing);
     position.torso.y -= seatDrop * (1 - standing);
     position.torso.x += toRight * HIP_TO_INSIDE - planted * HIPS_TO_PLANTED_FOOT;
     for (const side of SIDES) {
       const hand = position[`hand_${side}`];
       hand.copy(WRIST_FROM_GRIP);
       hand.x *= -outward(side);
-      const twist = side === "right" ? hold.throttle * THROTTLE_TWIST : 0;
-      hand.applyEuler(this.angles.set(twist, barAngle, 0)).add(pose[`${side}Hand`]);
+      const twist = gripRoll > 0 ? HOODS_TILT : side === "right" ? hold.throttle * THROTTLE_TWIST : 0;
+      hand.applyEuler(this.angles.set(twist, barAngle, -outward(side) * gripRoll)).add(pose[`${side}Hand`]);
       turn[`hand_${side}`].setFromEuler(this.angles);
       this.placeFingers(side, hold[`${side}Fingers`]);
       position[`foot_${side}`].copy(pose[`${side}Foot`]).y += ANKLE_HEIGHT;
@@ -229,7 +233,7 @@ export class Joints {
       position.torso.z += this.slideToBars(armLength * THREE.MathUtils.lerp(THREE.MathUtils.lerp(RELAXED_STRETCH, TUCKED_STRETCH, tuck), HANGING_STRETCH, posture.hang), posture.hang) * (1 - standing);
     }
     this.plantFoot(planted, stride, strideLift, bikeLean);
-    this.lowerHipsToReachFeet(planted);
+    this.lowerHipsToReachFeet(planted, lowestFoot);
     let extraLean = 0;
     for (let step = 0; step < REACH_STEPS; step++) {
       leanTo(lean + extraLean);
@@ -260,7 +264,7 @@ export class Joints {
 
     for (const side of SIDES) {
       this.pole.lerpVectors(SEATED_ELBOW, TUCKED_ELBOW, tuck).lerp(standsUpright ? UPRIGHT_ELBOW : STANDING_ELBOW, standing).lerp(AIM_ELBOWS[side], aiming);
-      if (side === "right") this.pole.addScaledVector(THROTTLE_ELBOW, hold.throttle * (1 - standing)).lerp(RAISED_ELBOW, raised);
+      if (side === "right" && gripRoll === 0) this.pole.addScaledVector(THROTTLE_ELBOW, hold.throttle * (1 - standing)).lerp(RAISED_ELBOW, raised);
       this.pole.x *= outward(side);
       this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
       this.pole.copy(KNEE);
@@ -324,7 +328,7 @@ export class Joints {
     turn.fingers_right.multiply(this.gestureTurn.setFromAxisAngle(ACROSS, raised * FINGERS_STRAIGHT));
   }
 
-  private lowerHipsToReachFeet(planted: number): void {
+  private lowerHipsToReachFeet(planted: number, lowestFoot: RiderPose["lowestFoot"]): void {
     const { position } = this;
     const legLength = this.legLength.upper + this.legLength.lower;
     let highestHip = Infinity;
@@ -332,8 +336,9 @@ export class Joints {
       const longestLeg = legLength * (side === "left" ? THREE.MathUtils.lerp(LONGEST_REACH, PLANTED_REACH, planted) : LONGEST_REACH);
       const thigh = this.carry(`thigh_${side}`);
       const foot = position[`foot_${side}`];
-      const sideways = Math.hypot(thigh.x - foot.x, thigh.z - foot.z);
-      const highestThigh = foot.y + Math.sqrt(Math.max(longestLeg ** 2 - sideways ** 2, 0));
+      const { y, z } = lowestFoot && !(side === "left" && planted > 0) ? { y: lowestFoot.y + ANKLE_HEIGHT, z: lowestFoot.z } : foot;
+      const sideways = Math.hypot(thigh.x - foot.x, thigh.z - z);
+      const highestThigh = y + Math.sqrt(Math.max(longestLeg ** 2 - sideways ** 2, 0));
       highestHip = Math.min(highestHip, position.torso.y + highestThigh - thigh.y);
     }
     if (highestHip >= position.torso.y) return;

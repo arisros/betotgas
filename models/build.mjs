@@ -28,6 +28,8 @@ const MAX_TRIANGLES = {
   raja_far: 2000,
   tawon: 20000,
   tawon_far: 2000,
+  sepeda: 20000,
+  sepeda_far: 2000,
   pengendara: 1400,
   warung: 4000,
   gapura: 4000,

@@ -2,7 +2,7 @@ import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../road/r
 import { brakePower, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
 import { bounceOffBarrier, fallDown, GRAVITY, slideDown, type Fall } from "./crash";
 import {
-  BITE_SECONDS, clutchKick, engineBrakingShare, isShiftingUp, kickGear, nextClutch, nextEffort, nextEngineSpeed, nextFreeEngineSpeed,
+  BITE_SECONDS, clutchKick, engineBrakingShare, hasClutch, isShiftingUp, kickGear, nextClutch, nextEffort, nextEngineSpeed, nextFreeEngineSpeed,
   nextGear, nextShift,
 } from "./engine";
 import type { BikeTuning } from "./tuning";
@@ -71,6 +71,11 @@ const EDGE_PULL = 25;
 const STEEPEST_EDGE = 0.5;
 const EDGE_REACH = 0.1;
 const STANDING_SECONDS = 0.45;
+/** Seconds of sprinting until the rider is out of breath, and of rest until they have it back. */
+const SPRINT_SECONDS = 14;
+const REST_SECONDS = 18;
+/** Share of breath below which a sprint gets weaker. */
+const PANTING = 0.25;
 const STANDING_AIR_DRAG = 1.25;
 const STANDING_VERGE_DRAG = 0.5;
 
@@ -141,6 +146,8 @@ export interface RideState {
   wheelieRate: number;
   /** 0 is seated, 1 is up on the pegs. */
   standing: number;
+  /** 1 is rested, 0 is out of breath from sprinting on a bicycle. */
+  breath: number;
   /** What put the bike down, until the rider is up again. */
   fall: Fall | null;
   /** Radians the bike on the ground has turned away from the way it slides. */
@@ -166,7 +173,7 @@ export function startingState(s = 10, d = LANE_CENTER): RideState {
     frontHeat: 0, rearHeat: 0, frontLock: 0, rearLock: 0,
     frontHeight: 0, frontHeightRate: 0, rearHeight: 0, rearHeightRate: 0,
     frontPush: 0, rearPush: 0, frontJolt: 0, rearJolt: 0,
-    wheelie: 0, wheelieRate: 0, standing: 0,
+    wheelie: 0, wheelieRate: 0, standing: 0, breath: 1,
     fall: null, spin: 0, spinRate: 0, crashSecondsLeft: 0, crashes: 0, scraping: false, barrierTouch: 0, finished: false,
   };
 }
@@ -240,10 +247,10 @@ function wheelieStep(
   const isDown = state.wheelie === 0;
   const isOpen = throttle > WHEELIE_START_THROTTLE;
   const isMoving = state.speed > WHEELIE_MIN_SPEED;
-  const canHold = !state.finished && (tuning.hasSteplessGearbox ? input.isLifting && isMoving : !isClutchIn && (isMoving || isOpen));
+  const canHold = !state.finished && (hasClutch(tuning) ? !isClutchIn && (isMoving || isOpen) : input.isLifting && isMoving);
   const kickRate = kickLift(kick, tuning);
   const spare = spareLift(state.speed, tuning);
-  const isLifted = tuning.hasSteplessGearbox ? canHold && isOpen && spare > 0 : kickRate > 0 || drive * liftShare(tuning) > GRAVITY;
+  const isLifted = hasClutch(tuning) ? kickRate > 0 || drive * liftShare(tuning) > GRAVITY : canHold && isOpen && spare > 0;
   if (isDown && !isLifted) return { wheelie: 0, wheelieRate: 0 };
   const heldRate = throttle * (tuning.wheelieRise * spare + tuning.wheelieFall) - tuning.wheelieFall;
   const targetRate = (canHold ? heldRate : -WHEELIE_DROP_RATE) - rearLever * WHEELIE_DROP_RATE;
@@ -284,7 +291,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const yawRate = speed < 0 ? speed * steer * BACKING_TURN : grippingYaw * (1 - RUNS_WIDE * state.frontSlide);
   const cornering = speed * yawRate;
 
-  const isClutchIn = !tuning.hasSteplessGearbox && !state.finished && Boolean(input.isClutchIn);
+  const isClutchIn = hasClutch(tuning) && !state.finished && Boolean(input.isClutchIn);
   const kick = state.isClutchIn && !isClutchIn && !state.finished ? clutchKick(state.engineSpeed, state.gear, speed, tuning) : 0;
   const biteSecondsLeft = isClutchIn ? BITE_SECONDS : Math.max(state.biteSecondsLeft - STEP_SECONDS, 0);
   const isBiting = !isClutchIn && biteSecondsLeft > 0;
@@ -298,7 +305,10 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
     : nextEngineSpeed(state.engineSpeed, gear, throttle, speed, point.grade, tuning, STEP_SECONDS, isBiting);
   const isShifting = !isBiting && isShiftingUp(engineSpeed, gear, speed, tuning);
   const isFreewheeling = isClutchIn || isShifting;
-  const drive = isFreewheeling ? 0 : throttle * Math.min(tuning.maxDrive, tuning.power / Math.max(speed, 1));
+  const sprinting = tuning.sprint ? throttle * state.standing : 0;
+  const breath = clamp(state.breath + (sprinting > 0 ? -sprinting / SPRINT_SECONDS : 1 / REST_SECONDS) * STEP_SECONDS, 0, 1);
+  const push = throttle * (1 + (tuning.sprint ?? 0) * state.standing * Math.min(state.breath / PANTING, 1));
+  const drive = isFreewheeling ? 0 : push * Math.min(tuning.maxDrive, tuning.power / Math.max(speed, 1));
   const { wheelie, wheelieRate } = wheelieStep(state, input, throttle, rearLever, drive, isClutchIn, kick, tuning);
   const standing = approach(state.standing, input.isStanding ? 1 : 0, STEP_SECONDS / STANDING_SECONDS);
 
@@ -380,7 +390,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
     frontPush, rearPush: rearSpring.push,
     frontJolt: nextJolt(state.frontJolt, feltPush(frontPush, tuning.wheelbase / 2)),
     rearJolt: nextJolt(state.rearJolt, feltPush(rearSpring.push, -tuning.wheelbase / 2)),
-    wheelie, wheelieRate, standing,
+    wheelie, wheelieRate, standing, breath,
     scraping: false,
     barrierTouch: Math.max(state.barrierTouch - JOLT_FADES_PER_SECOND * STEP_SECONDS, 0),
     finished: state.finished || road.progress(s) >= road.length - FINISH_MARGIN,

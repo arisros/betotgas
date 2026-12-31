@@ -51,7 +51,8 @@
 #controls > :is(#stand, #back-up) { --size: 64px; left: calc(var(--left) + 88px); }
 /* The left thumb pulls the clutch while the right one holds the throttle. */
 #controls > #clutch { --size: 72px; left: calc(var(--left) + 164px); }
-#clutch::before {
+#clutch::before,
+#stand.sprints::before {
   content: "";
   position: absolute;
   inset: -7px;
@@ -60,6 +61,8 @@
   mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
   pointer-events: none;
 }
+/* The breath that is left for a sprint. */
+#stand.sprints::before { background: conic-gradient(var(--marking) calc(var(--breath, 1) * 100%), transparent 0); }
 
 #steer-pad { position: absolute; left: 0; bottom: 0; width: 48%; height: 62%; touch-action: none; }
 #steer-pad span, #steer-pad.held::before {

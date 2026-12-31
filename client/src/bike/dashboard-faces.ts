@@ -449,6 +449,34 @@ const roundDial: Face = {
   },
 };
 
+/** The small computer on the bars of a bicycle. */
+const bikeComputer: Face = {
+  width: 0.05,
+  height: 0.078,
+  corners: [[-0.025, -0.039, 0.006], [0.025, -0.039, 0.006], [0.025, 0.039, 0.006], [-0.025, 0.039, 0.006]],
+  draw(pen, shown) {
+    pen.fillStyle = LCD;
+    pen.fillRect(8, 10, 144, 230);
+    if (shown.time) write(pen, shown.time, 80, 32, 34, LCD_INK);
+    pen.fillStyle = LCD_INK;
+    pen.fillRect(16, 52, 128, 3);
+    write(pen, String(shown.kilometresPerHour), 80, 108, 108, LCD_INK, "800");
+    write(pen, "km/h", 80, 160, 26, LCD_INK);
+    pen.fillRect(16, 178, 128, 3);
+    if (shown.gear === undefined) return;
+    write(pen, String(shown.gear), 38, 212, 56, LCD_INK, "800");
+    const step = 74 / shown.gears;
+    for (let rung = 1; rung <= shown.gears; rung++) {
+      pen.fillStyle = rung <= shown.gear ? LCD_INK : LCD_UNLIT;
+      const height = 12 + rung * 3;
+      pen.fillRect(68 + (rung - 1) * step, 232 - height, step - 2, height);
+    }
+    if (!shown.isSliding) return;
+    pen.fillStyle = AMBER;
+    pen.fillRect(8, 240, 144, 8);
+  },
+};
+
 const FACES: Readonly<Record<string, Face>> = {
   matic: dialAndLcd,
   "matic-sport": dialAroundLcd,
@@ -458,6 +486,7 @@ const FACES: Readonly<Record<string, Face>> = {
   niaga: utilityCluster,
   raja: twinDials,
   tawon: singleDial,
+  sepeda: bikeComputer,
 };
 
 export function faceOf(bike: string, hasSteplessGearbox: boolean): Face {
