@@ -449,6 +449,28 @@ const roundDial: Face = {
   },
 };
 
+/** One small screen with the speed in large digits and the lamps below it, as on a trail bike. */
+const trailScreen: Face = {
+  width: 0.112,
+  height: 0.068,
+  corners: [[-0.056, -0.034, 0.01], [0.056, -0.034, 0.01], [0.056, 0.034, 0.01], [-0.056, 0.034, 0.01]],
+  draw(pen, shown) {
+    pen.fillStyle = LCD;
+    pen.fillRect(16, 12, 326, 148);
+    drawRevs(pen, shown.revs, [26, 42, 306, 26], LCD_INK, LCD_UNLIT);
+    pen.fillStyle = LCD_INK;
+    pen.fillRect(26, 46, 306, 3);
+    write(pen, String(shown.kilometresPerHour), 164, 108, 112, LCD_INK, "800");
+    if (shown.gear !== undefined) write(pen, String(shown.gear), 300, 86, 68, LCD_INK, "800");
+    if (shown.time) write(pen, shown.time, 60, 72, 32, LCD_INK);
+    write(pen, "km/h", 300, 138, 28, LCD_INK);
+    drawFuel(pen, shown, 24, 118, 8, LCD_INK, LCD_UNLIT);
+    drawArrow(pen, 48, 190, -1, shown.isLeftLit);
+    drawLamps(pen, shown, 122, 190, 58);
+    drawArrow(pen, 310, 190, 1, shown.isRightLit);
+  },
+};
+
 /** The small computer on the bars of a bicycle. */
 const bikeComputer: Face = {
   width: 0.05,
@@ -486,6 +508,7 @@ const FACES: Readonly<Record<string, Face>> = {
   niaga: utilityCluster,
   raja: twinDials,
   tawon: singleDial,
+  trail: trailScreen,
   sepeda: bikeComputer,
 };
 

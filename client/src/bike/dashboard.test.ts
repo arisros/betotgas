@@ -4,7 +4,7 @@ import { faceGeometry, faceOf, needleAngle, tachometer } from "./dashboard-faces
 
 afterEach(() => vi.unstubAllGlobals());
 
-test.each(["matic", "matic-sport", "adventure", "ayam-jago", "raja", "niaga", "tawon", "chopper", "sepeda"])("the %s dashboard is drawn again only when something on it changes", (bike) => {
+test.each(["matic", "matic-sport", "adventure", "ayam-jago", "raja", "niaga", "tawon", "chopper", "sepeda", "trail"])("the %s dashboard is drawn again only when something on it changes", (bike) => {
   const fillText = vi.fn();
   const context = new Proxy({ fillText, canvas: {} } as Record<string, unknown>, { get: (target, name) => target[String(name)] ?? (() => {}) });
   vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
@@ -59,7 +59,7 @@ test("a scooter has another face than a bike with gears, also when the bike is n
   expect(faceOf("new-bike", false)).toBe(faceOf("adventure", false));
 });
 
-test.each(["matic", "matic-sport", "adventure", "ayam-jago", "raja", "niaga", "tawon", "chopper", "sepeda"])("the %s face keeps its size, shows no stretched edges and faces the rider", (bike) => {
+test.each(["matic", "matic-sport", "adventure", "ayam-jago", "raja", "niaga", "tawon", "chopper", "sepeda", "trail"])("the %s face keeps its size, shows no stretched edges and faces the rider", (bike) => {
   const face = faceOf(bike, false);
   const geometry = faceGeometry(face);
   geometry.computeBoundingBox();

@@ -34,7 +34,9 @@ type Point = readonly [x: number, y: number, z: number];
 
 /** Where the rider and the panels meet the model, in metres. Forward is -Z and the left side mirrors the right. */
 export interface BikeFit {
+  /** Of both wheels, or of the rear one when `frontWheelRadius` is set. */
   wheelRadius: number;
+  frontWheelRadius?: number;
   rightGrip: Point;
   rightFootrest: Point;
   /** Set on a flat floor, where a rider stands straight up, and aims along a straight road, instead of crouching on the pegs. */
@@ -77,6 +79,8 @@ export interface SuspensionFit {
   shockParts: readonly string[];
   /** Set without any springs, so the whole bike goes over a bump. */
   isRigid?: true;
+  /** How far the springs can move, as a share of a road bike's. 1 without it, and more on a trail bike. */
+  travel?: number;
 }
 
 /** Ids are lowercase letters, digits and dashes, at most 24, because other phones receive them. */

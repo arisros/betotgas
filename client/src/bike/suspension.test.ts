@@ -36,6 +36,17 @@ test("in a wheelie the front hangs down before it leaves the road, and the rear 
   expect(up.rearTyre).toBeGreaterThan(parked.rearTyre + 0.01);
 });
 
+test("long springs move further than usual over the same bump, and both wheels stay on the road", () => {
+  const bump = { frontRoad: 0.08, rearRoad: 0.08 };
+  const usual = { ...settle(bump) };
+  const long = settle(bump, 2, new Suspension(WHEELBASE, { travel: 1.6 }));
+  expect(usual.frontAxle).toBeLessThanOrEqual(0.1);
+  expect(long.frontAxle).toBeGreaterThan(0.12);
+  expect(long.rearAxle).toBeGreaterThan(0.12);
+  expect(long.frontBody + long.frontAxle + long.frontTyre).toBeCloseTo(bump.frontRoad);
+  expect(long.rearBody + long.rearAxle + long.rearTyre).toBeCloseTo(bump.rearRoad);
+});
+
 test("the rear sinks past its rest and comes back, at any frame rate", () => {
   for (const frame of [1 / 120, 1 / 30]) {
     const suspension = new Suspension(WHEELBASE);

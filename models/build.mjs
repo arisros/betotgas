@@ -24,6 +24,8 @@ const MAX_TRIANGLES = {
   ayam_jago_far: 2000,
   chopper: 20000,
   chopper_far: 2000,
+  trail: 20000,
+  trail_far: 2000,
   raja: 20000,
   raja_far: 2000,
   tawon: 20000,

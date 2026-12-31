@@ -13,11 +13,11 @@ const road = createRoad({
 const { tuning } = BIKES.get("matic");
 const coast: RideInput = { throttle: 0.1, frontBrake: 0, rearBrake: 0, steer: 0, isLifting: false, isStanding: false };
 
-function rideOver(place: number, kmh: number, { d = 0, frontBrake = 0 } = {}): RideState[] {
+function rideOver(place: number, kmh: number, { d = 0, frontBrake = 0, bike = tuning } = {}): RideState[] {
   let state: RideState = { ...startingState(place - 3, d), speed: kmh / 3.6 };
   const steps: RideState[] = [];
   while (state.s < place + 6 && steps.length < 600 && state.speed > 0.5) {
-    state = step(state, { ...coast, frontBrake }, road, tuning);
+    state = step(state, { ...coast, frontBrake }, road, bike);
     steps.push(state);
   }
   return steps;
@@ -35,6 +35,15 @@ test("a speed bump hits harder the faster the bike goes", () => {
 test("a speed bump pushes up first, and a pothole drops away first", () => {
   expect(firstPush(rideOver(100, 40))).toBe(1);
   expect(firstPush(rideOver(150, 40))).toBe(-1);
+});
+
+test("the trail bike is hit less by bumps and holes than a road bike, and dives further under the brake", () => {
+  const [trail, adventure] = [BIKES.get("trail").tuning, BIKES.get("adventure").tuning];
+  const hitOf = (place: number, bike: typeof trail) => hardest(rideOver(place, 40, { bike }));
+  expect(hitOf(100, trail)).toBeLessThan(hitOf(100, adventure) * 0.8);
+  expect(hitOf(150, trail)).toBeLessThan(hitOf(150, adventure));
+  const diveOf = (bike: typeof trail) => -Math.min(...rideOver(50, 40, { frontBrake: 0.7, bike }).map(({ frontHeight }) => frontHeight));
+  expect(diveOf(trail)).toBeGreaterThan(diveOf(adventure) * 1.4);
 });
 
 test("the front wheel is hit before the rear", () => {
