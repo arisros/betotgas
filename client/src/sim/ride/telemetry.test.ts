@@ -31,3 +31,10 @@ test("the surface follows the road", () => {
   expect(read({ s: road.route.wetZone.start + 5 }).surface).toBe("wet");
   expect(read({ d: 4 }).surface).toBe("verge");
 });
+
+test("a locked wheel is told apart from one that only slides", () => {
+  expect(read({ rearSlide: 0.6 })).toMatchObject({ frontLock: 0, rearLock: 0 });
+  const locked = { frontLock: 1, rearLock: 0.5 };
+  expect(read(locked)).toMatchObject(locked);
+  expect(read({ ...locked, crashSecondsLeft: 1 })).toMatchObject({ frontLock: 0, rearLock: 0 });
+});
