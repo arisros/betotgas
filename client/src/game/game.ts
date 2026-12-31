@@ -6,6 +6,7 @@ import type { RiderProfile } from "../content/rider-profile";
 import { Controls } from "../input/controls";
 import type { FriendPose } from "../net/friend-motion";
 import { Progress } from "../net/progress";
+import type { RosterEntry } from "../net/room";
 import { Atmosphere } from "../render/atmosphere";
 import { CameraRig } from "../render/camera-rig";
 import { Mirrors } from "../render/mirrors";
@@ -57,6 +58,13 @@ export class Game {
   readonly cameraViews: CameraView[] = [];
   /** Other riders in the room, by player id. */
   readonly friends = new Map<number, FriendOnRoad>();
+  /** Everyone in the room, this rider too. Empty alone and while the connection is gone. */
+  roster: readonly RosterEntry[] = [];
+  ownId: number | null = null;
+  /** Opens the voice of the room, or null when there is none. A new connection gets a new one. */
+  voicePass: string | null = null;
+  /** Player ids of the riders who talk now. */
+  speaking: ReadonlySet<number> = new Set();
 
   /** What a thrown rider cannot pass through. The feature that draws it keeps it up to date every frame. */
   solids: readonly Solid[] = [];

@@ -9,6 +9,10 @@ export interface GameEvents {
   /** The ride ended and the menu is back, with a message to show or an empty text. */
   leave: string;
   crash: undefined;
+  /** `game.roster`, `game.ownId` or `game.voicePass` changed. */
+  roster: undefined;
+  /** `game.speaking` changed. */
+  speaking: undefined;
 }
 
 type Listener<Value> = (value: Value) => void;

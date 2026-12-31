@@ -22,7 +22,7 @@ One ticket changes one area. Each area is a folder, so people do not meet in the
 | `client/src/content` | Loaded models and data files | Hold hand-edited GLB files |
 | `client/src/features/<name>` | One feature: its logic, markup and styles | Import another feature |
 | `client/src/game` | The ride loop, events, slots and shared styles | Import a feature |
-| `server` | Rooms, relay, static files, stored progress, the monitor (Rust, axum) | Simulate bikes |
+| `server` | Rooms, relay, voices, static files, stored progress, the monitor (Rust, axum) | Simulate bikes |
 | `models` | `.sculta` sources and the GLB build into `client/src/content/models` | |
 
 ## Adding a feature
@@ -31,7 +31,8 @@ Create `client/src/features/<name>/index.ts` with a default export that has `mou
 
 - Add elements to a place in `slots` from `game/shell.ts`, and keep the styles in the feature's own `style.css`.
 - Read `game.ride`, `game.input` and `game.friends`. Listen with `game.events.on` and `game.onFrame`.
-- Add a camera with `game.cameraViews`, a pause menu entry with `slots.pause`, a result after the finish with `slots.finish`, and a choice on the settings screen with `slots.settings` and `game/setting-rows.ts`.
+- Read who is in the room from `game.roster` and who talks from `game.speaking`, and listen for `roster` and `speaking`.
+- Add a camera with `game.cameraViews`, a pause menu entry with `slots.pause`, a lobby entry with `slots.lobby`, a result after the finish with `slots.finish`, and a choice on the settings screen with `slots.settings` and `game/setting-rows.ts`.
 - Set `isOffByDefault: true` while it is unfinished, and open the game with `?with=<name>` to try it.
 - Keep a choice on the phone with `defineSetting` from `game/settings.ts`.
 - Change the route with `chooseRoute` from `game/chosen-route.ts`, or `visitRoute` to follow a room. Both load the page again. `game/route-map.ts` draws the shape of a road.
@@ -46,6 +47,7 @@ Create `client/src/features/<name>/index.ts` with a default export that has `mou
 - Physics runs at a fixed 120 Hz.
 - `Telemetry` in `client/src/sim/ride/telemetry.ts` is what the bike is doing. Sound, effects and displays read it, and only physics changes it.
 - Bikes, routes and outfits are one file each in `client/src/content`, described by `client/src/content/catalog.ts` and `client/src/sim/road/route.ts`.
+- The voice of a room is `docs/INTERCOM.md`, and both sides test against `docs/voice-fixtures.json`.
 - The wire format is `docs/PROTOCOL.md`. Client and server both test against `docs/protocol-fixtures.json`.
 - Model names, axes and triangle budgets are in the `sculta-model` skill.
 
