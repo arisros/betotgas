@@ -2,6 +2,7 @@ import type { RideState } from "../ride/bike";
 import { fallDown, GRAVITY } from "../ride/crash";
 import { BARRIER_OFFSET, TARMAC_HALF_WIDTH, type Road } from "../road/road";
 import { randomFrom } from "./fleet";
+import { SIGNALS } from "./lights";
 import type { RoadUser } from "./traffic";
 
 export type PutuPhase = "waiting" | "crossing" | "crossed" | "fallen";
@@ -31,6 +32,7 @@ const FINISH_CLEARANCE = 240;
 const SEARCH_STEP = 15;
 const SEARCH_WINDOW = 140;
 const MAX_BEND = 0.008;
+const SIGNAL_CLEARANCE = 45;
 const ADVANCE_BEHIND = 240;
 
 const BIKE_POINTS = [-0.65, 0, 0.65];
@@ -80,19 +82,21 @@ interface Touch {
   depth: number;
 }
 
-/** Picks straighter spots along the route so riders can spot the crossing vendor from afar. */
+/** Picks straighter spots away from traffic lights so riders can spot the crossing vendor from afar. */
 function chooseCrossings(road: Road, seed: string): number[] {
   const roll = randomFrom(`${seed}/putu`);
+  const signals = SIGNALS[road.route.id] ?? [];
+  const nearSignal = (s: number) => signals.some((signal) => Math.abs(s - signal.s) < SIGNAL_CLEARANCE);
   const lastAllowed = road.length - FINISH_CLEARANCE;
   const spots: number[] = [];
   let cursor = FIRST_CROSSING_MIN + roll() * FIRST_CROSSING_SPREAD;
   while (cursor < lastAllowed) {
     let bestS = cursor;
-    let lowestBend = Math.abs(road.at(cursor).curvature);
+    let lowestBend = nearSignal(cursor) ? Infinity : Math.abs(road.at(cursor).curvature);
     if (lowestBend > MAX_BEND) {
       for (let shift = -SEARCH_WINDOW; shift <= SEARCH_WINDOW; shift += SEARCH_STEP) {
         const candidate = cursor + shift;
-        if (candidate < FIRST_CROSSING_MIN || candidate > lastAllowed) continue;
+        if (candidate < FIRST_CROSSING_MIN || candidate > lastAllowed || nearSignal(candidate)) continue;
         const bend = Math.abs(road.at(candidate).curvature);
         if (bend < lowestBend) {
           lowestBend = bend;
@@ -100,7 +104,7 @@ function chooseCrossings(road: Road, seed: string): number[] {
         }
       }
     }
-    spots.push(Math.round(bestS));
+    if (!nearSignal(bestS)) spots.push(Math.round(bestS));
     cursor = bestS + CROSSING_GAP_MIN + roll() * CROSSING_GAP_SPREAD;
   }
   return spots;
@@ -199,9 +203,9 @@ export class PutuVendor {
     return this.isActive && this.phase !== "fallen";
   }
 
-  /** True while the cart occupies the paved road surface. */
+  /** True while the cart actively crosses the paved road surface. */
   get isOnTarmac(): boolean {
-    return this.isActive && Math.abs(this.d) < TARMAC_HALF_WIDTH + PUTU_HALF_D;
+    return this.isActive && this.phase === "crossing" && Math.abs(this.d) < TARMAC_HALF_WIDTH + PUTU_HALF_D;
   }
 
   private placeAt(nextIndex: number): void {

@@ -211,7 +211,13 @@ export class Traffic {
       keepBehind(placeOf(this.road, direction, scooterS) - place, KINDS.scooter.length / 2, scooter.speed * direction);
     }
     if (this.putu.isOnTarmac && Math.abs(this.putu.d - vehicle.d) < width / 2 + PUTU_HALF_D + 0.35) {
-      keepBehind(placeOf(this.road, direction, this.putu.s) - place, PUTU_HALF_S, 0);
+      const ahead = placeOf(this.road, direction, this.putu.s) - place;
+      const gap = ahead - length / 2 - PUTU_HALF_S;
+      if (gap > 0 && (speed <= 6 || speed * speed <= 2 * gap * LIGHT_BRAKING)) {
+        const before = wanted;
+        keepBehind(ahead, PUTU_HALF_S, 0);
+        wanted = Math.max(wanted, Math.min(before, -LIGHT_BRAKING));
+      }
     }
     for (const rider of riders) {
       if (Math.abs(rider.d - vehicle.d) > width / 2 + (rider.isDown ? SIDE_ROOM_WHEN_DOWN : SIDE_ROOM)) continue;

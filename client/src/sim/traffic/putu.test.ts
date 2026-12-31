@@ -119,18 +119,26 @@ test("vendor advances to the next crossing after riders leave the current spot f
   expect(putu.d).toBe(PUTU_START_D);
 });
 
-test("traffic vehicles slow down for the crossing putu cart in their lane", () => {
+test("traffic vehicles slow down for the crossing putu cart and resume once it crosses", () => {
   const traffic = new Traffic(PUNCAK, "seed-yield");
   const spot = traffic.putu.s;
-  // Trigger crossing and move cart into left lane (d ~ -1.8)
+  // Trigger crossing and move cart into left lane
   for (let i = 0; i < 220; i++) {
     traffic.putu.step(1 / 60, [{ s: spot - 30, d: -1.6, speed: 12, isDown: false }], true);
   }
+  expect(traffic.putu.isOnTarmac).toBe(true);
   const vehicle = traffic.vehicles.find((v) => v.direction === 1 && v.isOnRoad)!;
   vehicle.d = traffic.putu.d;
-  vehicle.place = traffic.putu.s - PUNCAK.start - 14;
+  vehicle.place = traffic.putu.s - PUNCAK.start - 20;
   vehicle.speed = 10;
   const speedBefore = vehicle.speed;
   traffic.update(0.5, [], true);
   expect(vehicle.speed).toBeLessThan(speedBefore);
+
+  // Once the vendor finishes crossing to the left verge, vehicles are no longer blocked
+  for (let i = 0; i < 600; i++) {
+    traffic.putu.step(1 / 60, [{ s: spot - 30, d: -1.6, speed: 12, isDown: false }], true);
+  }
+  expect(traffic.putu.phase).toBe("crossed");
+  expect(traffic.putu.isOnTarmac).toBe(false);
 });
