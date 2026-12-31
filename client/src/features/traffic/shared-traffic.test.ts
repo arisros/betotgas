@@ -228,7 +228,7 @@ test("friends in a room see the crossing putu vendor and knocked-over cart toget
   room.run(11);
   const second = room.join(2, 11_000);
   const spot = first.traffic.putu.s;
-  first.riders = second.riders = [{ s: spot - 60, d: -1.6, speed: 12, isDown: false }];
+  first.riders = second.riders = [{ s: spot - 35, d: -1.6, speed: 12, isDown: false }];
   room.run(2.5);
   expect(first.traffic.putu.phase).toBe("crossing");
   expect(second.traffic.putu.phase).toBe("crossing");

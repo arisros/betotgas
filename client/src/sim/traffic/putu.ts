@@ -9,13 +9,16 @@ export type PutuPhase = "waiting" | "crossing" | "crossed" | "fallen";
 /** Starts on the right verge and pushes straight across to the left verge. */
 export const PUTU_START_D = 3.55;
 export const PUTU_END_D = -3.75;
-/** Walking speed while pushing the cart across the tarmac, in metres per second. */
-export const PUTU_CROSS_SPEED = 1.45;
+/** Walking speed while pushing the heavy cart across the tarmac, in metres per second. */
+export const PUTU_CROSS_SPEED = 1.15;
 /** Half-size of the cart while facing across the road: narrow along s, longer across d. */
 export const PUTU_HALF_S = 0.42;
 export const PUTU_HALF_D = 0.72;
-/** Distance ahead of a rider at which the vendor starts crossing so riders get a fair view and whistle warning. */
-export const PUTU_TRIGGER_AHEAD = 115;
+/** Target lead time before a rider arrives so the cart is right near mid-road when they get close. */
+export const PUTU_TRIGGER_LEAD_SECONDS = 3.4;
+/** Minimum and maximum ahead distance (metres) that starts the crossing across slow and fast speeds. */
+export const PUTU_TRIGGER_MIN_AHEAD = 38;
+export const PUTU_TRIGGER_AHEAD = 90;
 /** Distance within which the steam whistle can be heard. */
 export const PUTU_WHISTLE_REACH = 115;
 export const PUTU_CAKE_COUNT = 24;
@@ -228,7 +231,18 @@ export class PutuVendor {
 
     if (this.phase !== "fallen") this.steamSeconds += dt;
     if (this.phase === "waiting") {
-      if (letsAdvance && riders.some((rider) => this.anchorS - rider.s > 0 && this.anchorS - rider.s <= PUTU_TRIGGER_AHEAD)) {
+      if (
+        letsAdvance &&
+        riders.some((rider) => {
+          const ahead = this.anchorS - rider.s;
+          if (ahead <= 0) return false;
+          const triggerDistance = Math.min(
+            Math.max(rider.speed * PUTU_TRIGGER_LEAD_SECONDS, PUTU_TRIGGER_MIN_AHEAD),
+            PUTU_TRIGGER_AHEAD,
+          );
+          return ahead <= triggerDistance;
+        })
+      ) {
         this.phase = "crossing";
       }
     }

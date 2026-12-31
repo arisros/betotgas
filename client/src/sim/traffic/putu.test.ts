@@ -7,6 +7,7 @@ import {
   PUTU_END_D,
   PUTU_START_D,
   PUTU_TRIGGER_AHEAD,
+  PUTU_TRIGGER_LEAD_SECONDS,
   PutuVendor,
 } from "./putu";
 import { Traffic } from "./traffic";
@@ -21,13 +22,18 @@ test("vendor waits on the right verge and crosses from right to left as a rider 
   expect(putu.isWhistling).toBe(true);
 
   const spot = putu.s;
-  // Far rider does not trigger crossing yet
+  // Far rider does not trigger crossing yet (waits until speed-based lead distance)
   putu.step(0.5, [{ s: spot - PUTU_TRIGGER_AHEAD - 40, d: -1.6, speed: 15, isDown: false }], true);
   expect(putu.phase).toBe("waiting");
   expect(putu.d).toBe(PUTU_START_D);
 
-  // Approaching rider triggers crossing from right (+d) to left (-d)
-  putu.step(0.5, [{ s: spot - PUTU_TRIGGER_AHEAD + 10, d: -1.6, speed: 15, isDown: false }], true);
+  // Mid-distance rider at cruising speed also waits a little longer so cart meets them near mid-road
+  const cruisingLead = 15 * PUTU_TRIGGER_LEAD_SECONDS;
+  putu.step(0.5, [{ s: spot - cruisingLead - 15, d: -1.6, speed: 15, isDown: false }], true);
+  expect(putu.phase).toBe("waiting");
+
+  // Approaching rider within lead distance triggers crossing from right (+d) to left (-d)
+  putu.step(0.5, [{ s: spot - cruisingLead + 5, d: -1.6, speed: 15, isDown: false }], true);
   expect(putu.phase).toBe("crossing");
   const dAfterStart = putu.d;
   expect(dAfterStart).toBeLessThan(PUTU_START_D);
@@ -39,6 +45,21 @@ test("vendor waits on the right verge and crosses from right to left as a rider 
   expect(putu.phase).toBe("crossed");
   expect(putu.d).toBe(PUTU_END_D);
   expect(putu.isWhistling).toBe(true);
+});
+
+test("cart is still near the middle of the road when a cruising rider arrives", () => {
+  for (const speed of [12, 16, 22]) {
+    const putu = new PutuVendor(PUNCAK, `seed-mid-${speed}`);
+    const spot = putu.s;
+    let riderS = spot - 140;
+    while (riderS < spot) {
+      putu.step(1 / 60, [{ s: riderS, d: -1.6, speed, isDown: false }], true);
+      riderS += speed / 60;
+    }
+    expect(putu.phase).toBe("crossing");
+    expect(putu.d).toBeGreaterThan(-1.5);
+    expect(putu.d).toBeLessThan(1.0);
+  }
 });
 
 test("crashing into the cart tips it over, stops the whistle, and scatters flying kue putu cakes", () => {
