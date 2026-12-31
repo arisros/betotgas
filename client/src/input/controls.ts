@@ -1,13 +1,13 @@
 import type { RideInput } from "../sim/ride/bike";
-import { type Sensitivity, STEER_RESPONSE, steerFromSlide } from "./sensitivity";
+import type { Sensitivity } from "./sensitivity";
+import { nextSteer } from "./steer-ramp";
 import { SteerTouch } from "./steer-touch";
 import { ThrottleTouch } from "./throttle-touch";
-import { steerFromTilt, tiltDegrees } from "./tilt";
+import { tiltDegrees } from "./tilt";
 
 const THROTTLE_OPEN_PER_SECOND = 4;
 const LEVER_PRESS_PER_SECOND = 2;
 const LEVER_RELEASE_PER_SECOND = 6;
-const KEY_STEER_PER_SECOND = 3.5;
 
 type HeldControl = "throttle" | "frontBrake" | "rearBrake" | "horn" | "lift" | "clutch" | "backUp";
 
@@ -124,15 +124,12 @@ export class Controls {
     input.throttle = approach(input.throttle, throttle, (throttle > input.throttle ? THROTTLE_OPEN_PER_SECOND : LEVER_RELEASE_PER_SECOND) * seconds);
     input.frontBrake = this.lever(input.frontBrake, "frontBrake", LEVER_PRESS_PER_SECOND, seconds);
     input.rearBrake = this.lever(input.rearBrake, "rearBrake", LEVER_PRESS_PER_SECOND, seconds);
-    if (this.steerTouch) {
-      const { steer, steerPerSecond } = this.steerTouch;
-      input.steer = approach(input.steer, steerFromSlide(steer, this.sensitivity), steerPerSecond * seconds);
-    } else if (this.isTiltSteering && this.tilt !== null) {
-      input.steer = steerFromTilt(this.tilt - this.straightTilt, STEER_RESPONSE[this.sensitivity].fullTiltDegrees);
-    } else {
-      const target = [...this.heldKeys].reduce((sum, code) => sum + (KEY_STEER[code] ?? 0), 0);
-      input.steer = approach(input.steer, Math.min(Math.max(target, -1), 1) * 0.8, KEY_STEER_PER_SECOND * seconds);
-    }
+    input.steer = nextSteer(input.steer, {
+      touch: this.steerTouch,
+      tilt: this.isTiltSteering && this.tilt !== null ? this.tilt - this.straightTilt : null,
+      keys: [...this.heldKeys].reduce((sum, code) => sum + (KEY_STEER[code] ?? 0), 0),
+      sensitivity: this.sensitivity,
+    }, seconds);
     input.isLifting = this.isHeld("lift");
     input.isClutchIn = this.isHeld("clutch");
     input.isBackingUp = this.isHeld("backUp");
