@@ -1,9 +1,12 @@
 import { FASTEST_BUS } from "../../sim/traffic/bus";
 import { FASTEST_CONVOY, MAX_CONVOY_BIKES } from "../../sim/traffic/convoy";
 import { BARRIER_OFFSET } from "../../sim/road/road";
+import type { PutuPhase } from "../../sim/traffic/putu";
 import type { Traffic } from "../../sim/traffic/traffic";
 
 export const PLACES_MESSAGE = "traffic.places";
+
+const PUTU_PHASES: readonly PutuPhase[] = ["waiting", "crossing", "crossed", "fallen"];
 
 const VEHICLES_PER_MESSAGE = 32;
 const SEND_INTERVAL_MS = 200;
@@ -38,6 +41,8 @@ interface PlacesMessage extends Claim {
   convoy?: [number, number, number][] | null;
   /** 1 while every scooter in the convoy blinks its left turn signal. */
   convoySignal?: 0 | 1;
+  /** Crossing index, phase code (0..3), d in cm, s in dm, fall time in tenths of a second. */
+  putu?: [number, number, number, number, number];
 }
 
 const isWhole = (value: unknown, low: number, high: number): value is number =>
@@ -95,6 +100,7 @@ export class SharedTraffic {
       speeds: part.map(({ speed }) => Math.round(speed * 100)),
       ...this.busState(),
       ...this.convoyState(),
+      ...this.putuState(),
     };
   }
 
@@ -112,6 +118,20 @@ export class SharedTraffic {
         .filter(({ isOnRoad }) => isOnRoad)
         .map(({ place, speed, d }) => [Math.round(place * 10), Math.round(speed * 100), Math.round(d * 100)]),
       convoySignal: convoy.isSignalingLeft ? 1 : 0,
+    };
+  }
+
+  private putuState(): Pick<PlacesMessage, "putu"> {
+    const { putu } = this.traffic;
+    if (!putu.isActive) return {};
+    return {
+      putu: [
+        putu.index,
+        PUTU_PHASES.indexOf(putu.phase),
+        Math.round(putu.d * 100),
+        Math.round(putu.s * 10),
+        Math.min(Math.round(putu.fallSeconds * 10), 600),
+      ],
     };
   }
 
@@ -143,11 +163,15 @@ export class SharedTraffic {
       });
       this.traffic.convoy.correct(states, message.convoySignal === 1, BUS_JUMP_DISTANCE);
     }
+    if (message.putu) {
+      const [index, phaseCode, dCm, sDm, fallTenth] = message.putu;
+      this.traffic.putu.syncFromNetwork(index, PUTU_PHASES[phaseCode]!, dCm / 100, sDm / 10, fallTenth / 10);
+    }
   }
 
   private checked(data: unknown): PlacesMessage | null {
     if (typeof data !== "object" || data === null) return null;
-    const { route, born, token, first, places, speeds, bus, convoy, convoySignal } = data as Record<string, unknown>;
+    const { route, born, token, first, places, speeds, bus, convoy, convoySignal, putu } = data as Record<string, unknown>;
     const count = this.traffic.vehicles.length;
     if (route !== this.route || !isWhole(born, 0, Number.MAX_SAFE_INTEGER) || !isWhole(token, 0, Number.MAX_SAFE_INTEGER)) return null;
     if (!isWhole(first, 0, count - 1)) return null;
@@ -156,7 +180,8 @@ export class SharedTraffic {
     if (bus !== undefined && bus !== null && !this.isMovingTuple(bus, FASTEST_BUS)) return null;
     if (convoy !== undefined && convoy !== null && !this.isConvoyState(convoy)) return null;
     if (convoySignal !== undefined && convoySignal !== 0 && convoySignal !== 1) return null;
-    return { route, born, token, first, places, speeds, bus, convoy, convoySignal };
+    if (putu !== undefined && !this.isPutuState(putu)) return null;
+    return { route, born, token, first, places, speeds, bus, convoy, convoySignal, putu };
   }
 
   private isMovingTuple(value: unknown, fastest: number): value is [number, number, number] {
@@ -169,5 +194,15 @@ export class SharedTraffic {
   private isConvoyState(value: unknown): value is [number, number, number][] {
     return Array.isArray(value) && value.length >= 1 && value.length <= MAX_CONVOY_BIKES &&
       value.every((item) => this.isMovingTuple(item, FASTEST_CONVOY));
+  }
+
+  private isPutuState(value: unknown): value is [number, number, number, number, number] {
+    if (!Array.isArray(value) || value.length !== 5) return false;
+    const [index, phaseCode, dCm, sDm, fallTenth] = value as unknown[];
+    const maxIndex = Math.max(this.traffic.putu.crossings.length - 1, 0);
+    return isWhole(index, 0, maxIndex) && isWhole(phaseCode, 0, PUTU_PHASES.length - 1) &&
+      isWhole(dCm, -BARRIER_OFFSET * 100, BARRIER_OFFSET * 100) &&
+      isWhole(sDm, -1000, Math.ceil(this.roadLength * 10) + 1000) &&
+      isWhole(fallTenth, 0, 600);
   }
 }

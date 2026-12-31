@@ -3,6 +3,7 @@ import type { Telemetry } from "../sim/ride/telemetry";
 import { loadCrashRecording } from "./crash-recording";
 import { loadRecording } from "./engine-recording";
 import { EngineVoice } from "./engine-voice";
+import { PEDALLING_SAMPLE, PedalVoice } from "./pedal-voice";
 import { HORN_LEVEL, HornVoice } from "./horn-voice";
 import { KnockVoice } from "./knock-voice";
 import { SlideVoice } from "./slide-voice";
@@ -47,7 +48,7 @@ interface Voices extends Output {
 /** Every sound is synthesized, except the crickets, cars and trucks, and an exhaust and a crash once their recordings have loaded. */
 export class Sound {
   private voices: Voices | null = null;
-  private engine: EngineVoice | null = null;
+  private engine: EngineVoice | PedalVoice | null = null;
   private horn: HornVoice | null = null;
   private engineSound: EngineSound | null = null;
   private isMuted = false;
@@ -65,11 +66,12 @@ export class Sound {
     }
     if (engineSound !== this.engineSound) {
       this.engine?.stop();
-      this.engine = new EngineVoice(this.voices.context, this.voices.groups.engine, engineSound);
+      const { context, groups } = this.voices;
+      this.engine = engineSound.isPedalled ? new PedalVoice(context, groups.engine) : new EngineVoice(context, groups.engine, engineSound);
       this.horn?.stop();
       this.horn = new HornVoice(this.voices.context, this.voices.groups.others, horn);
       this.engineSound = engineSound;
-      void this.addRecording(this.engine, this.voices.context, engineSound);
+      if (this.engine instanceof EngineVoice) void this.addRecording(this.engine, context, engineSound);
     }
     this.resume();
   }
@@ -104,9 +106,11 @@ export class Sound {
     if (!this.voices) return;
     const { tyres, knocks, slide } = this.voices;
     const isSliding = !isRiding && this.isSampling("road");
-    this.engine?.update(telemetry, isRiding || this.isSampling("engine"));
+    const isSamplingEngine = !isRiding && this.isSampling("engine");
+    const isPedalled = this.engine instanceof PedalVoice;
+    this.engine?.update(isSamplingEngine && isPedalled ? { ...telemetry, ...PEDALLING_SAMPLE } : telemetry, isRiding || isSamplingEngine);
     tyres.update(isSliding ? { ...telemetry, ...SLIDING } : telemetry, isRiding || isSliding);
-    knocks.update(telemetry, isRiding);
+    knocks.update(telemetry, isRiding, !isPedalled);
     slide.update(telemetry, isRiding);
     this.horn?.update(isHonking || this.isSampling("others") ? HORN_LEVEL : 0);
   }

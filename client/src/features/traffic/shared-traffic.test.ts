@@ -221,3 +221,34 @@ test("friends in a room see the same convoy and its left turn signal, and wrong 
   expect(phone.traffic.convoy.isSignalingLeft).toBe(true);
   expect(phone.traffic.convoy.vehicles[0]).toMatchObject({ isOnRoad: true, place: 201, speed: 10, d: 0.95 });
 });
+
+test("friends in a room see the crossing putu vendor and knocked-over cart together", () => {
+  const room = new TestRoom(0, PUNCAK);
+  const first = room.join(1, 0);
+  room.run(11);
+  const second = room.join(2, 11_000);
+  const spot = first.traffic.putu.s;
+  first.riders = second.riders = [{ s: spot - 35, d: -1.6, speed: 12, isDown: false }];
+  room.run(2.5);
+  expect(first.traffic.putu.phase).toBe("crossing");
+  expect(second.traffic.putu.phase).toBe("crossing");
+  expect(Math.abs(first.traffic.putu.d - second.traffic.putu.d)).toBeLessThan(0.5);
+
+  first.traffic.putu.hit(16, 0);
+  room.run(1);
+  expect(second.traffic.putu.phase).toBe("fallen");
+  expect(second.traffic.putu.cakes.length).toBeGreaterThan(0);
+  expect(room.largest).toBeLessThan(LARGEST_MESSAGE);
+});
+
+test("a malformed putu payload from another phone is ignored", () => {
+  const room = new TestRoom(0, PUNCAK);
+  const phone = room.join(5);
+  const good = { route: "puncak", born: 0, token: 1, first: 0, places: [500], speeds: [800] };
+  const initialD = phone.traffic.putu.d;
+  for (const putu of [null, 5, [], [0, 9, 0, 0, 0], [-1, 1, 0, 0, 0], [0, 1, 9999, 0, 0], [0, 1, 0, 0, -1]]) {
+    phone.shared.receive({ ...good, putu }, 0);
+  }
+  expect(phone.traffic.putu.phase).toBe("waiting");
+  expect(phone.traffic.putu.d).toBe(initialD);
+});

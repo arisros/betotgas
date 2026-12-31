@@ -6,6 +6,7 @@ import type { RiderProfile } from "../content/rider-profile";
 import { Poise } from "../rider/poise";
 import { RiderView, type RiderPose } from "../rider/rider-view";
 import type { Fall } from "../sim/ride/crash";
+import { hasClutch } from "../sim/ride/engine";
 import type { Solid } from "../sim/ride/ragdoll";
 import type { Rub } from "../sim/ride/rub";
 import type { Telemetry } from "../sim/ride/telemetry";
@@ -20,13 +21,16 @@ import { Lights } from "./lights";
 import { mergeParts } from "./merge-parts";
 import { createMirrorGlass } from "./mirror-glass";
 import { Rubs } from "./rubs";
+import { Pedals } from "./pedals";
 import { RunningGear } from "./running-gear";
 import { Suspension } from "./suspension";
 import { Tank } from "./tank";
 import { TextPanel } from "./text-panel";
 import { Thrown } from "./thrown";
 
-const WHEELBASE = 1.32;
+const USUAL_WHEELBASE = 1.32;
+/** Radians a bicycle rocks to each side while its rider sprints. */
+const SPRINT_ROCK = 0.085;
 const FAR_DISTANCE = 45;
 /** Beyond this the instruments of a friend are too small to read. */
 const READABLE_DISTANCE = 6;
@@ -123,7 +127,9 @@ export class BikeView {
   private readonly far: THREE.Object3D;
   private readonly fork: THREE.Object3D;
   private readonly runningGear: RunningGear;
-  private readonly suspension = new Suspension(WHEELBASE);
+  private readonly suspension: Suspension;
+  private readonly wheelbase: number;
+  private readonly pedals: Pedals | null;
   private readonly ownMaterials: THREE.Material[] = [];
   private readonly brakeLight: THREE.MeshStandardMaterial;
   private readonly tag: THREE.Sprite | null;
@@ -140,6 +146,8 @@ export class BikeView {
     const { color, name } = look;
     const { fit, sound, tuning } = BIKES.get(look.bike);
     this.fit = fit;
+    this.wheelbase = fit.wheelbase ?? USUAL_WHEELBASE;
+    this.suspension = new Suspension(this.wheelbase, fit.suspension.isRigid);
     this.dashboard = new Dashboard(faceOf(look.bike, tuning.hasSteplessGearbox), { ...sound, gears: tuning.hasSteplessGearbox ? 0 : tuning.gearSpeeds.length });
     this.riderPose = restingRider(this.fit);
     const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.25 });
@@ -167,11 +175,12 @@ export class BikeView {
     this.far = personalize(bikeModels.far);
     this.lights = new Lights(this.near);
     this.ownMaterials.push(...this.lights.materials);
-    this.controls = new ControlParts(this.near, tuning.hasSteplessGearbox);
+    this.controls = new ControlParts(this.near, !hasClutch(tuning));
     this.riderPose.hold = this.controls.hold;
     this.riderPose.posture = this.poise.posture;
     this.runningGear = new RunningGear(this.near, this.fit);
     this.fork = this.runningGear.fork;
+    this.pedals = fit.pedals ? new Pedals(this.near, fit.pedals, sound) : null;
     this.ownMaterials.push(...this.runningGear.materials);
 
     if (!isFriend) {
@@ -197,14 +206,14 @@ export class BikeView {
     this.plate.show(look.plate || name || "BETOT");
 
     const bike = new THREE.Group();
-    bike.position.set(0, -wheelRadius, -WHEELBASE / 2);
+    bike.position.set(0, -wheelRadius, -this.wheelbase / 2);
     bike.add(
       facingForward(this.near, this.far, this.lights.beam), this.rider.root, this.plate.mesh, this.dashboard.mesh,
       this.rearViewPoint,
     );
     this.thrown = new Thrown(this.rider, bike);
-    this.rubs = new Rubs(this.root, this.leaning, this.fit, WHEELBASE / 2, this.thrown);
-    this.pitching.position.set(0, wheelRadius, WHEELBASE / 2);
+    this.rubs = new Rubs(this.root, this.leaning, this.fit, this.wheelbase / 2, this.thrown);
+    this.pitching.position.set(0, wheelRadius, this.wheelbase / 2);
     this.pitching.add(bike);
     this.leaning.add(this.pitching);
 
@@ -230,13 +239,13 @@ export class BikeView {
     this.leaning.rotation.z = -lean;
     this.suspension.update({
       frontHeight: pose.frontHeight, rearHeight: pose.rearHeight,
-      frontRoad: road.bumpHeight(pose.s + WHEELBASE / 2, pose.d), rearRoad: road.bumpHeight(pose.s - WHEELBASE / 2, pose.d),
+      frontRoad: road.bumpHeight(pose.s + this.wheelbase / 2, pose.d), rearRoad: road.bumpHeight(pose.s - this.wheelbase / 2, pose.d),
       wheelie: pose.wheelie, isFallen: pose.isFallen,
     }, seconds);
     const { travel } = this.suspension;
     const frontHeight = pose.frontHeight + travel.frontBody;
     const rearHeight = pose.rearHeight + travel.rearBody;
-    this.leaning.rotation.x = (frontHeight - rearHeight) / WHEELBASE;
+    this.leaning.rotation.x = (frontHeight - rearHeight) / this.wheelbase;
     this.leaning.position.y = (frontHeight + rearHeight) / 2 +Math.abs(this.leftoverLean / FALLEN_LEAN) * 0.15;
 
     this.pitching.rotation.x = pose.wheelie;
@@ -251,6 +260,10 @@ export class BikeView {
     this.riderPose.aim = this.handsFree.share;
     this.riderPose.look = lookIntoBend(road, pose.s, pose.heading, pose.speed);
     const { engineLoad, clutch, frontBrake, rearBrake } = pose.controls ?? friendControls;
+    const isPedalling = pose.controls ? engineLoad > 0 : !pose.isBraking;
+    this.pedals?.turn(pose.isFallen ? 0 : pose.speed, isPedalling, pose.engineSpeed, seconds);
+    this.pedals?.carryFeet(this.riderPose);
+    if (this.pedals && !this.isCockpit && !pose.isFallen) this.leaning.rotation.z += this.pedals.tip * pose.standing * SPRINT_ROCK;
     this.poise.update({
       speed: pose.speed, throttle: engineLoad, brake: Math.max(frontBrake, rearBrake * 0.5),
       jolt: Math.max(pose.frontJolt ?? 0, pose.rearJolt ?? 0),
@@ -320,7 +333,7 @@ export class BikeView {
   }
 
   rearWheelPosition(target: THREE.Vector3): THREE.Vector3 {
-    return target.set(0, 0, WHEELBASE / 2).applyMatrix4(this.root.matrixWorld);
+    return target.set(0, 0, this.wheelbase / 2).applyMatrix4(this.root.matrixWorld);
   }
 
   /** Where the bike and its rider rub over the road or the barrier. Call once a frame, after `update`. */

@@ -1,0 +1,110 @@
+# Indonesian kue putu pushcart with steaming bamboo tubes and vendor.
+# Z up, front facing -Y (pushed from +Y toward -Y). Origin on ground under cart centre.
+# Groups: cart (tips over on crash), putu_stock (hidden once cakes scatter), vendor (jumps back on crash).
+
+def wood(m) = m | mat("wood", color=(0.48, 0.29, 0.14), roughness=0.85)
+def trim(m) = m | mat("trim", color=(0.11, 0.42, 0.19), roughness=0.65)
+def dark(m) = m | mat("dark", color=(0.08, 0.08, 0.09), roughness=0.85)
+def metal(m) = m | mat("metal", color=(0.72, 0.74, 0.76), metallic=0.65, roughness=0.35)
+def glass(m) = m | mat("glass", color=(0.76, 0.88, 0.90), roughness=0.15, alpha=0.38)
+def putu(m) = m | mat("putu", color=(0.24, 0.68, 0.24), roughness=0.8)
+def coconut(m) = m | mat("coconut", color=(0.95, 0.93, 0.86), roughness=0.85)
+def bamboo(m) = m | mat("bamboo", color=(0.78, 0.64, 0.34), roughness=0.75)
+def shirt(m) = m | mat("shirt", color=(0.18, 0.38, 0.56), roughness=0.88)
+def skin(m) = m | mat("skin", color=(0.50, 0.31, 0.20), roughness=0.8)
+
+def limb(points, sizes) = sweep(ellipse2d(1.0, 1.0, segs=6), points, scales=sizes, cap="flat") | smooth(60)
+def trunk(rows) = loft([(z, [(w*cos(k*pi/4), y+t*sin(k*pi/4)) for k in range(8)]) for (z, w, t, y) in rows]) | smooth(60)
+
+# --- Cart group ---
+# Main wooden cabinet body sits cleanly above the wheels so side sign boards (z 0.55..1.05) stay 100% unobstructed.
+cart_body = (
+  [box(0.72, 1.36, 0.62, at=(0, 0, 0.77))]
+  + [box(0.76, 1.40, 0.05, at=(0, 0, 1.10))]
+  + [box(0.045, 0.44, 0.045, at=(s*0.30, 0.88, 0.98)) for s in [-1, 1]]
+  + [box(0.64, 0.04, 0.04, at=(0, 1.08, 0.98))]
+  + [box(0.04, 0.04, 0.48, at=(s*0.33, y, 1.34)) for s in [-1, 1] for y in [-0.64, 0.02]]
+  + [box(0.74, 0.74, 0.04, at=(0, -0.31, 1.60))]
+  + [box(0.035, 0.035, 0.36, at=(0.32, -0.64, 1.76))]
+) | wood() | group("cart")
+
+# Green painted trim rails, roof canopy lip and lantern shade
+cart_trim = (
+  [box(0.75, 1.39, 0.045, at=(0, 0, 0.47))]
+  + [box(0.75, 1.39, 0.045, at=(0, 0, 1.07))]
+  + [box(0.78, 0.78, 0.05, at=(0, -0.31, 1.635))]
+  + [cone(0.11, 0.03, 0.08, segs=10, at=(0.32, -0.64, 1.90))]
+) | trim() | group("cart")
+
+# Glass showcase panels at front half
+cart_glass = (
+  [box(0.015, 0.62, 0.44, at=(s*0.33, -0.31, 1.34)) for s in [-1, 1]]
+  + [box(0.62, 0.015, 0.44, at=(0, -0.64, 1.34))]
+) | glass() | group("cart")
+
+# Two pushcart spoke wheels tucked cleanly under z=0.55 + front caster wheel
+wheel_tyres = (
+  [torus(0.24, 0.028, segs=12, rings=5) | rot(0, 90, 0) | move(s*0.39, 0.02, 0.268) for s in [-1, 1]]
+  + [cyl(0.10, 0.06, segs=10, axis="x", at=(0, -0.54, 0.10))]
+) | dark() | group("cart")
+
+wheel_metal = (
+  [cyl(0.04, 0.08, segs=8, axis="x", at=(s*0.39, 0.02, 0.268)) for s in [-1, 1]]
+  + [cyl(0.02, 0.84, segs=6, axis="x", at=(0, 0.02, 0.268))]
+  + [box(0.015, 0.45, 0.016) | rot(a, 0, 0) | move(s*0.39, 0.02, 0.268) for s in [-1, 1] for a in [0, 60, 120]]
+  + [box(0.04, 0.04, 0.22, at=(s*0.33, 0.02, 0.37)) for s in [-1, 1]]
+  + [box(0.04, 0.04, 0.36, at=(0, -0.54, 0.28))]
+  # Steaming kettle (dandang) + steam whistle spout on rear counter
+  + [cyl(0.19, 0.26, segs=10, at=(0, 0.36, 1.24))]
+  + [cyl(0.20, 0.03, segs=10, at=(0, 0.36, 1.375))]
+  + [cyl(0.028, 0.14, segs=6, at=(-0.11, 0.36, 1.45))]
+  + [cone(0.042, 0.018, 0.05, segs=6, at=(-0.11, 0.36, 1.54))]
+) | metal() | group("cart")
+
+# Bamboo steamer tubes standing on kettle + ingredient box
+cart_bamboo = (
+  [cyl(0.026, 0.14, segs=6, at=(x, y, 1.45)) for (x, y) in [(0.04, 0.29), (0.11, 0.37), (0.03, 0.44), (-0.03, 0.37)]]
+  + [box(0.22, 0.20, 0.14, at=(-0.16, 0.13, 1.19))]
+) | bamboo() | group("cart")
+
+lantern_bulb = sphere(0.045, segs=6, rings=5, at=(0.32, -0.64, 1.83)) | coconut() | group("cart")
+
+# --- Putu stock on display tray (hidden once cakes scatter on crash) ---
+putu_tray = (
+  [cyl(0.026, 0.075, segs=6, at=(-0.15 + i*0.10, -0.45 + j*0.095, 1.175)) for i in range(4) for j in range(3)]
+) | putu() | group("putu_stock")
+
+putu_coconut = (
+  [cyl(0.028, 0.02, segs=6, at=(-0.15 + i*0.10, -0.45 + j*0.095, 1.22)) for i in range(4) for j in range(3)]
+  + [box(0.46, 0.34, 0.02, at=(0, -0.36, 1.135))]
+) | coconut() | group("putu_stock")
+
+# --- Vendor group (pushing from +Y facing -Y) ---
+vendor_legs = [
+  m | move(0, 1.40, 0) for m in (
+    [limb([(s*0.09, 0.0, 0.86), (s*0.10, -0.02, 0.45), (s*0.10, 0.02, 0.05)], [0.095, 0.075, 0.06]) for s in [1, -1]]
+    + [box(0.10, 0.24, 0.08, at=(s*0.10, -0.04, 0.04)) for s in [1, -1]]
+  )
+] | dark() | group("vendor")
+
+vendor_shirt = [
+  m | move(0, 1.40, 0) for m in [
+    trunk([(0.80, 0.18, 0.13, 0), (1.04, 0.18, 0.13, -0.02), (1.30, 0.21, 0.13, -0.04), (1.42, 0.10, 0.08, -0.04)]),
+    limb([(0.19, -0.03, 1.30), (0.27, -0.17, 1.13), (0.29, -0.33, 0.99)], [0.058, 0.048, 0.038]),
+    limb([(-0.19, -0.03, 1.30), (-0.27, -0.17, 1.13), (-0.29, -0.33, 0.99)], [0.058, 0.048, 0.038]),
+  ]
+] | shirt() | group("vendor")
+
+vendor_skin = [
+  m | move(0, 1.40, 0) for m in [
+    ellipsoid(0.044, 0.044, 0.046, segs=6, rings=4, at=(0.29, -0.33, 0.99)),
+    ellipsoid(0.044, 0.044, 0.046, segs=6, rings=4, at=(-0.29, -0.33, 0.99)),
+    cyl(0.05, 0.12, segs=6, at=(0, -0.04, 1.45)),
+    ellipsoid(0.098, 0.105, 0.125, segs=8, rings=6, at=(0, -0.05, 1.59)),
+  ]
+] | skin() | group("vendor")
+
+# Traditional black peci cap
+vendor_peci = [
+  box(0.17, 0.21, 0.085, at=(0, 1.35, 1.70)) | bevel(all, 0.02, segs=1)
+] | dark() | group("vendor")

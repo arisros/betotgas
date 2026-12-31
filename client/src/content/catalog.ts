@@ -19,6 +19,8 @@ export interface EngineSound {
   intake: number;
   valves: number;
   beltWhine: number;
+  /** Set on a bicycle, which is heard by its chain, freewheel and gears. The rpm are then those of the cranks. */
+  isPedalled?: true;
 }
 
 export interface HornSound {
@@ -39,10 +41,25 @@ export interface BikeFit {
   standsUpright?: boolean;
   /** Metres the seat is lower than the usual 0.77, as on a chopper. */
   seatDrop?: number;
+  /** Radians the seated rider leans further ahead than on a motorbike, to reach the bars of a racing bicycle. */
+  leansAhead?: number;
+  /** Radians the hands turn their thumbs up, on the hoods of a racing bicycle. */
+  gripRoll?: number;
+  /** Metres between the axles of the model, when it is not the usual 1.32. */
+  wheelbase?: number;
+  /** On a bicycle, where the feet go round instead of resting. */
+  pedals?: PedalFit;
   /** Set `turnsWithBars` when the model's instruments sit on the handlebar instead of the body. */
   dashboard: { position: Point; tilt: number; turnsWithBars?: boolean };
   plate: { position: Point; tilt: number };
   suspension: SuspensionFit;
+}
+
+/** The middle of the cranks, how long they are, and how far the middle of each pedal is to the side. */
+export interface PedalFit {
+  cranks: readonly [y: number, z: number];
+  length: number;
+  side: number;
 }
 
 type SidePoint = readonly [y: number, z: number];
@@ -58,6 +75,8 @@ export interface SuspensionFit {
   shockTop: SidePoint;
   shockFoot: SidePoint;
   shockParts: readonly string[];
+  /** Set without any springs, so the whole bike goes over a bump. */
+  isRigid?: true;
 }
 
 /** Ids are lowercase letters, digits and dashes, at most 24, because other phones receive them. */

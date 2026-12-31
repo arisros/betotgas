@@ -11,6 +11,10 @@ export interface BikeTuning {
   gearSpeeds: readonly number[];
   /** A scooter gearbox slides between its shortest and longest gear instead of shifting. */
   hasSteplessGearbox: boolean;
+  /** Set on a bicycle, which has gears but no clutch. */
+  isPedalled?: true;
+  /** Share of extra push from a rider who stands on the pedals, until they are out of breath. */
+  sprint?: number;
   /** Idle divided by the limiter, which ties engine speed to road speed in a gear. */
   idleShare: number;
   /** Below this road speed the clutch opens. */

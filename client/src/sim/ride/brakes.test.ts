@@ -10,6 +10,8 @@ const [anyRoute] = ROUTES.all;
 const realRoad = createRoad(anyRoute!);
 const WET_GRIP = realRoad.gripAt(realRoad.route.wetZone.start + 1, 0);
 const LONGEST_RIDE_SECONDS = 900;
+/** A bicycle climbs slowly. */
+const LONGEST_PEDALLED_SECONDS = 1300;
 const HOT = { frontHeat: 1, rearHeat: 1 };
 const coast: RideInput = { throttle: 0, frontBrake: 0, rearBrake: 0, steer: 0, isLifting: false, isStanding: false };
 const kmh = (value: number) => value / 3.6;
@@ -140,7 +142,7 @@ test.each(RIDES)("a careful rider finishes $route.id on $id, with gentle levers,
   for (const isOnButtons of [false, true]) for (const heat of [{}, HOT]) for (const topSpeed of [16, 25]) {
     let state: RideState = { ...startingState(), ...heat };
     let input = coast;
-    for (let seconds = 0; !state.finished && seconds < LONGEST_RIDE_SECONDS; seconds += STEP_SECONDS) {
+    for (let seconds = 0; !state.finished && seconds < (tuning.isPedalled ? LONGEST_PEDALLED_SECONDS : LONGEST_RIDE_SECONDS); seconds += STEP_SECONDS) {
       const wanted = autopilotInput(state, road, tuning, topSpeed);
       input = isOnButtons ? pressButtons(wanted, input) : wanted;
       state = step(state, input, road, tuning);
