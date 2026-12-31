@@ -1,0 +1,39 @@
+name: screenshots
+
+# A file of its own, so that a label or the nightly run never starts the other jobs or the image.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "0 18 * * *"
+
+permissions:
+  contents: read
+
+# Another label gets a group of its own, so that it cannot cancel a running set.
+concurrency:
+  group: screenshots-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'full screenshots' && github.run_id || 'run' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  screenshots:
+    if: github.event.action != 'labeled' || github.event.label.name == 'full screenshots'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6] }
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v7
+        # The merge commit and the tip of main under it, to see what the pull request changes.
+        with: { fetch-depth: 2 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run screenshots
+        env:
+          SHARD: "${{ matrix.part }}/${{ strategy.job-total }}"
+          SINCE: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full screenshots') && 'HEAD^1' || '' }}
+      - uses: actions/upload-artifact@v7
+        with: { name: "screenshots-${{ matrix.part }}", path: client/screenshots, retention-days: 14 }

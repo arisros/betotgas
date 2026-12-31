@@ -1,15 +1,29 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { pickScenes } from "./pick-scenes.mjs";
 
 const [outDir = "screenshots", ...onlyNames] = process.argv.slice(2);
 const FRAME_MS = 100;
 const SETTLE_FRAMES = 6;
 /** SHARD=2/3 takes the second of three equal parts of the scenes. */
 const [part, parts] = (process.env.SHARD ?? "1/1").split("/").map(Number);
-const scenes = JSON.parse(readFileSync(new URL("./scenes.json", import.meta.url), "utf8"))
-  .filter(({ name }) => onlyNames.length === 0 || onlyNames.includes(name))
-  .filter((_, index) => index % parts === part - 1);
+/** SINCE=origin/main takes only the scenes that the commits since then need. Names on the command line win. */
+const since = onlyNames.length === 0 ? process.env.SINCE : undefined;
+const all = JSON.parse(readFileSync(new URL("./scenes.json", import.meta.url), "utf8"));
+let chosen = all.filter(({ name }) => onlyNames.length === 0 || onlyNames.includes(name));
+if (since) {
+  // Without rename detection a moved file counts at its old place too.
+  const diff = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", since, "HEAD", "--"], { encoding: "utf8" });
+  const picks = pickScenes(diff.split("\0").filter(Boolean), all);
+  console.log(`Taking ${picks.length} of ${all.length} scenes:`);
+  for (const { scene, why } of picks) console.log(`  ${scene.name}: ${why}`);
+  chosen = picks.map(({ scene }) => scene);
+} else {
+  console.log(`Taking ${chosen.length} of ${all.length} scenes, without picking by changed files.`);
+}
+const scenes = chosen.filter((_, index) => index % parts === part - 1);
 
 mkdirSync(outDir, { recursive: true });
 const vite = await createServer({ server: { host: "127.0.0.1", port: 0, watch: null, hmr: false }, logLevel: "error" });
