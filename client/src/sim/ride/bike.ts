@@ -41,8 +41,10 @@ const RUNS_WIDE = 0.4;
 const LEAN_GRIP_SHARE = 0.97;
 /** A leaned bike sits up and tucks its front when the front brake bites. */
 const LEANED_BRAKE_COST = 0.7;
+/** Scales every bike's own `leanResponse` alike, so a thumb is answered sooner and the bikes keep their differences. */
+const LEAN_QUICKNESS = 1.4;
 /** Spinning wheels hold the bike up, so it leans more slowly at speed. */
-const SPEED_SLOWS_LEAN = 0.25;
+const SPEED_SLOWS_LEAN = 0.4;
 const TOP_SPEED = 30;
 /** Per second, how fast a bike left alone turns back along the road. */
 export const SELF_ALIGN = 0.8;
@@ -284,7 +286,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
 
   const leanLimit = Math.min(tuning.maxLean, Math.atan(steadyGrip * LEAN_GRIP_SHARE));
   const targetLean = steer * leanLimit * clamp(speed / 4, 0, 1) * (1 - 0.6 * clamp(state.wheelie / 0.4, 0, 1));
-  const leanResponse = tuning.leanResponse * (1 - SPEED_SLOWS_LEAN * clamp(speed / TOP_SPEED, 0, 1));
+  const leanResponse = tuning.leanResponse * LEAN_QUICKNESS * (1 - SPEED_SLOWS_LEAN * clamp(speed / TOP_SPEED, 0, 1));
   const leanAcceleration = leanResponse ** 2 * (targetLean - state.lean) - 1.9 * leanResponse * state.leanRate;
   const pull = frontIsUp ? 0 : edgePull(road, state.s + tuning.wheelbase / 2, state.d, speed);
   const leanRate = state.leanRate + (leanAcceleration + pull) * STEP_SECONDS;

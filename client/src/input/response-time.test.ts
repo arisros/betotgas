@@ -152,12 +152,24 @@ test.each(BIKES.all)("$id answers the thumbs", ({ id, tuning }) => {
   for (const [name, source] of Object.entries(STEERING)) {
     for (const speed of [40, 80]) {
       const result = steering(tuning, speed, source());
+      expect(result.most).toBeLessThan(1000);
+      // Quicker must not mean twitchy at speed: no lean past the target and at most about 170° of roll a second.
+      expect(result.overshoot).toBeLessThan(0.02);
+      if (speed === 80) expect(result.peakRate).toBeLessThan(3);
       table.push({ bike: id, control: `${name} ${speed}`, ...result, settled: +result.settled.toFixed(2), peakRate: +result.peakRate.toFixed(2), overshoot: +result.overshoot.toFixed(3) });
     }
   }
   const throttle = pedals(tuning, 20, { isThrottle: true });
   const brake = pedals(tuning, 50, { isBraking: true });
   table.push({ bike: id, control: "throttle 20", ...throttle }, { bike: id, control: "brake 50", ...brake });
-  expect(throttle.first).toBeLessThan(Infinity);
-  expect(brake.first).toBeLessThan(Infinity);
+  expect(throttle.most).toBeLessThanOrEqual(150);
+  expect(brake.first).toBeLessThanOrEqual(150);
+  expect(brake.most).toBeLessThanOrEqual(250);
+});
+
+test("each bike still leans at its own pace", () => {
+  const most = (id: string) => steering(BIKES.get(id).tuning, 40, { touch: slid() }).most;
+  expect(most("matic-sport")).toBeLessThan(most("matic"));
+  expect(most("matic")).toBeLessThan(most("adventure"));
+  expect(most("adventure")).toBeLessThan(most("chopper"));
 });

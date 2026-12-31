@@ -3,8 +3,10 @@ import type { SteerTouch } from "./steer-touch";
 import { steerFromTilt } from "./tilt";
 
 const KEY_STEER_PER_SECOND = 3.5;
-/** How long tilt takes to follow the phone, long enough to iron out a shaking hand. */
-const TILT_SMOOTHING_SECONDS = 0.06;
+/** How long tilt takes to follow the phone: long enough to iron out a shaking hand, and short for a real turn. */
+const TILT_SMOOTHING_SECONDS = { shake: 0.06, turn: 0.02 };
+/** A difference in steering larger than a shaking hand makes. */
+const TILT_TURN = 0.15;
 
 export interface SteerSource {
   touch: Pick<SteerTouch, "steer" | "steerPerSecond"> | null;
@@ -23,7 +25,8 @@ export function nextSteer(steer: number, { touch, tilt, keys, sensitivity }: Ste
   if (touch) return approach(steer, steerFromSlide(touch.steer, sensitivity), touch.steerPerSecond(steer) * seconds);
   if (tilt !== null) {
     const wanted = steerFromTilt(tilt, STEER_RESPONSE[sensitivity].fullTiltDegrees);
-    return steer + (wanted - steer) * (1 - Math.exp(-seconds / TILT_SMOOTHING_SECONDS));
+    const smoothing = Math.abs(wanted - steer) > TILT_TURN ? TILT_SMOOTHING_SECONDS.turn : TILT_SMOOTHING_SECONDS.shake;
+    return steer + (wanted - steer) * (1 - Math.exp(-seconds / smoothing));
   }
   return approach(steer, Math.min(Math.max(keys, -1), 1) * 0.8, KEY_STEER_PER_SECOND * seconds);
 }
