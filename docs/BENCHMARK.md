@@ -51,7 +51,7 @@ On a phone, which is what counts:
 1. Run `npm run phone -- "?route=pujon&with=frame-meter&ride-itself=25"` in `client` and scan the code. After a merge, open the game with the same query.
 2. Close other apps, turn battery saving off, start at full brightness and let a warm phone cool down.
 3. Type a name, ride alone, and leave the screen on until the finish.
-4. Take a screenshot of the result. Do it twice before the change and twice after, and note the phone and browser.
+4. At the finish, tap the screen for the summary and take a screenshot of the result. Do it twice before the change and twice after, and note the phone and browser.
 
 In a desktop Chrome, to compare two builds (not phone performance):
 

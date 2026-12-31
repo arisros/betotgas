@@ -15,7 +15,7 @@ function report({ frames, seconds, typical, p95, p99, late, long, programs, text
     `late ${late}, over 50 ms ${long}`,
     `made while riding: ${programs} shaders, ${textures} textures, ${geometries} shapes`,
     `quality changes: ${qualityChanges}`,
-    ...worst.slice(0, 5).map((frame) => `${Math.round(frame.ms)} ms at ${Math.round(frame.s)} m`),
+    `worst: ${worst.slice(0, 3).map((frame) => `${Math.round(frame.ms)} ms at ${Math.round(frame.s)} m`).join(", ")}`,
   ].join("\n");
 }
 
