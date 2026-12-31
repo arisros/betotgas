@@ -1,6 +1,6 @@
 import { INTO_FORK } from "../road/fork";
 import { LANE_CENTER, type Road } from "../road/road";
-import type { RideInput, RideState } from "./bike";
+import { type RideInput, type RideState, SELF_ALIGN } from "./bike";
 import { brakePower } from "./brakes";
 import { GRAVITY } from "./crash";
 import type { BikeTuning } from "./tuning";
@@ -22,14 +22,26 @@ const PULL_OVER_SPEED = 13;
 /** Metres before a fork where the autopilot moves towards it, and how far past what it takes to turn in. */
 const FORK_LEAD = 60;
 const FORK_MARGIN = 0.5;
+/** A careful rider leans less while braking or on gravel, where there is less grip to spare. */
+const BRAKING_STEER = 0.5;
+const GRAVEL_STEER = 0.35;
+/** Metres ahead of and behind the middle of the bike where gravel already counts. */
+const GRAVEL_REACH = 2;
+
+const atMost = (steer: number, most: number) => Math.min(Math.max(steer, -most), most);
 
 function steerTowards(d: number, state: RideState, road: Road, tuning: BikeTuning): number {
   const lookAhead = 6 + state.speed * 0.7;
   const wantedHeading = Math.atan2(d - state.d, lookAhead);
   const wantedYaw =
     road.at(road.advance(state.s, state.speed * 0.3, d)).curvature * state.speed * (1 - tuning.bendAssist) +
-    (wantedHeading - state.heading) * 1.8;
-  return Math.atan((wantedYaw * state.speed) / GRAVITY) / tuning.maxLean;
+    (wantedHeading - state.heading) * 1.8 -
+    // A bike with a rider on the bars does not turn back along the road by itself.
+    state.heading * SELF_ALIGN * Math.min(state.speed / 5, 1);
+  const steer = Math.atan((wantedYaw * state.speed) / GRAVITY) / tuning.maxLean;
+  const isOnGravel = [-GRAVEL_REACH, 0, GRAVEL_REACH]
+    .some((ahead) => road.surfaceAt(road.advance(state.s, ahead, state.d), state.d) === "gravel");
+  return isOnGravel ? atMost(steer, GRAVEL_STEER) : steer;
 }
 
 /** Where a finished rider stops. Spot 0 is beside the name of the place, and the others lie around it in turn. */
@@ -47,9 +59,10 @@ export function arrivalInput(state: RideState, road: Road, tuning: BikeTuning, s
   const fullBraking = tuning.frontBrake * frontPower + tuning.rearBrake * 0.5 * brakePower(state.rearHeat);
   const brake = needed > GENTLE_BRAKING ? Math.min(needed / fullBraking, HARDEST_BRAKE / frontPower, 1) : 0;
   const d = state.speed > PULL_OVER_SPEED || left > PULL_OVER_DISTANCE ? LANE_CENTER : PARKED_D;
+  const steer = steerTowards(d, state, road, tuning);
   return {
     throttle: brake === 0 && state.speed < ROLLING_SPEED ? 0.6 : 0, frontBrake: brake, rearBrake: brake * 0.5,
-    steer: steerTowards(d, state, road, tuning), isLifting: false, isStanding: false,
+    steer: brake > 0 ? atMost(steer, BRAKING_STEER) : steer, isLifting: false, isStanding: false,
   };
 }
 
