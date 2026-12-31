@@ -77,6 +77,7 @@ const MAX_TRIANGLES = {
   pikap_babi: 2500,
   motor_warga: 2500,
   motor_ibu: 2500,
+  gerobak_putu: 2500,
   bus: 3000,
   spbu: 9000,
   rest_area: 9000,
