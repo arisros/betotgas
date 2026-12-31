@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { NAME_LAYER } from "../bike/bike-view";
 import { Graphics,type GraphicsLevel, type Quality } from "./graphics";
 import { MotionBlur } from "./motion-blur";
+import { SpeedStreaks } from "./speed-streaks";
 
 /** Owns the canvas and the scene, and lowers the graphics when the phone is slow. */
 export class Stage {
@@ -10,6 +11,7 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private readonly graphics = new Graphics();
   private readonly motionBlur: MotionBlur;
+  private readonly streaks: SpeedStreaks;
   private readonly qualityListeners: ((quality: Quality) => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
@@ -21,6 +23,8 @@ export class Stage {
     this.camera.layers.enable(NAME_LAYER);
     this.motionBlur = new MotionBlur(this.renderer);
     this.onQuality((quality) => this.motionBlur.setQuality(quality));
+    this.streaks = new SpeedStreaks(this.renderer);
+    this.onQuality((quality) => this.streaks.setQuality(quality));
     this.resize();
     // An iPhone sends its resize event before the page has its new size.
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -51,6 +55,8 @@ export class Stage {
   render(frameSeconds: number, sharp: THREE.Object3D): void {
     this.renderer.render(this.scene, this.camera);
     this.motionBlur.draw(this.camera, sharp, frameSeconds);
+    // After the blur, so that the streaks stay crisp.
+    this.streaks.draw(this.camera, this.motionBlur.velocity, frameSeconds);
     if (this.graphics.measure(frameSeconds)) this.applyQuality();
   }
 
