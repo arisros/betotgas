@@ -10,6 +10,7 @@ mod rooms;
 mod socket;
 mod store;
 mod visit;
+mod voice;
 
 use std::{
     path::Path,
@@ -19,10 +20,10 @@ use std::{
 
 use axum::{
     Extension, Json, Router,
-    extract::{Request, State},
+    extract::{DefaultBodyLimit, Request, State},
     http::{HeaderName, HeaderValue, header},
     middleware::from_fn,
-    routing::get,
+    routing::{get, post},
 };
 pub use caller::CallerHeaders;
 pub use monitor::{Monitor, monitor_page};
@@ -35,6 +36,7 @@ use tower_http::{
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
 };
+pub use voice::open_voice;
 
 const SNAPSHOT_INTERVAL: Duration = Duration::from_millis(100);
 const ONE_YEAR_CACHE: &str = "public, max-age=31536000, immutable";
@@ -43,6 +45,12 @@ const ONE_YEAR_CACHE: &str = "public, max-age=31536000, immutable";
 pub struct SharedRooms(Arc<Mutex<Rooms>>);
 
 impl SharedRooms {
+    /// Riders of a room can also talk to each other.
+    #[must_use]
+    pub fn with_voice(voice: squadline::Voice) -> Self {
+        Self(Arc::new(Mutex::new(Rooms::with_voice(voice))))
+    }
+
     fn lock(&self) -> MutexGuard<'_, Rooms> {
         self.0.lock().expect("no code panics while holding rooms")
     }
@@ -72,6 +80,10 @@ pub fn app(
         )
         .route("/ws/visit", get(visit::open))
         .route("/ws/{code}", get(socket::open))
+        .route(
+            "/api/voice",
+            post(voice::join).layer(DefaultBodyLimit::max(voice::MAX_OFFER_BYTES)),
+        )
         .nest("/api", progress::routes(progress))
         .nest("/assets", hashed_assets)
         .fallback_service(pages)

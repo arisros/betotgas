@@ -9,7 +9,7 @@ A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds
 | From | Message | Meaning |
 |---|---|---|
 | Client | `{"type":"join","version":3,"route":"bukit-kopi","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}` | Must be the first frame, within 5 seconds |
-| Server | `{"type":"welcome","id":3,"route":"bukit-kopi"}` | Your player id, 0 to 9, and the route of the first rider in the room |
+| Server | `{"type":"welcome","id":3,"route":"bukit-kopi","voice":"5f0c..."}` | Your player id, 0 to 9, the route of the first rider in the room, and a pass for its voice. `voice` is missing when the server has none, see `docs/INTERCOM.md` |
 | Server | `{"type":"roster","players":[{"id":3,"name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}]}` | Full list, sent on every change |
 | Client | `{"type":"message","name":"photo.countdown","data":{"seconds":3}}` | Any small data for the same feature on the other phones |
 | Server | `{"type":"message","from":3,"name":"photo.countdown","data":{"seconds":3}}` | The same message, sent to everyone except the sender |
