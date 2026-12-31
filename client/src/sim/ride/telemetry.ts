@@ -22,7 +22,7 @@ export interface Telemetry {
   /** 0 is full grip and 1 is a lost tyre. */
   frontSlip: number;
   rearSlip: number;
-  /** 0 while a wheel turns with the road and 1 when its brake holds it still. */
+  /** 0 while a wheel turns with the road or the bike stands, rising to 1 as its brake locks it on the move. */
   frontLock: number;
   rearLock: number;
   /** How much of its grip the harder working tyre uses, which warns before it slides. */
