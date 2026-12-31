@@ -54,6 +54,7 @@ body.is-flying #controls > #route-map { opacity: 1; }
 #route-map .edge { stroke: rgb(23 28 31 / 0.7); stroke-width: 6; }
 #route-map .road { stroke: var(--paper); stroke-width: 2.6; }
 #route-map .ridden { stroke: var(--marking); stroke-width: 2.6; stroke-dasharray: 1; stroke-dashoffset: 1; }
+#route-map .fork { stroke: var(--paper); stroke-width: 1.8; opacity: 0.8; }
 #route-map circle { stroke: var(--asphalt); stroke-width: 1.4; }
 #route-map .landmark { fill: var(--paper); }
 #route-map .friend { fill: #62b6f0; }

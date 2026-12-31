@@ -5,11 +5,18 @@ import { defineSetting } from "../../game/settings";
 import { build, find, slots } from "../../game/shell";
 import { bestScoresFrom, improvedBy } from "./best";
 import { FlowScore } from "./flow";
+import type { Road } from "../../sim/road/road";
 
 const PROGRESS_PART = "points";
 const visibility = defineSetting("points", ["shown", "hidden"]);
 const written = new Intl.NumberFormat("id-ID");
 const multiplierText = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Metres ridden for each metre of progress. */
+function metresPerProgress({ route, isOnFork, forkPlace }: Road, s: number): number {
+  if (!route.fork || !isOnFork(s)) return 1;
+  return (forkPlace(route.fork.rejoin) - forkPlace(route.fork.at)) / (route.fork.rejoin - route.fork.at);
+}
 
 export default {
   mount(game) {
@@ -45,7 +52,8 @@ export default {
     });
     game.onFrame((seconds) => {
       if (game.screen !== "ride") return;
-      score.update(game.ride, seconds);
+      const { s } = game.ride;
+      score.update({ ...game.ride, s: game.road.progress(s) }, seconds, metresPerProgress(game.road, s));
       pointsText.textContent = written.format(score.points);
       multiplier.textContent = `×${multiplierText.format(score.multiplier)}`;
       bar.style.transform = `scaleX(${score.flow.toFixed(3)})`;

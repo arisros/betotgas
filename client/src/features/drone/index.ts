@@ -1,8 +1,12 @@
 import { MathUtils } from "three";
 import "./style.css";
 import type { Feature } from "../../game/feature";
+import { settingRow } from "../../game/setting-rows";
+import { defineSetting } from "../../game/settings";
 import { build, find, icon, showNotice, slots } from "../../game/shell";
 import { Drone, type FilmedBike, type Sticks } from "./drone";
+
+const visibility = defineSetting("drone-button", ["shown", "hidden"]);
 
 const MODES = ["follow", "orbit", "free"] as const;
 type Mode = (typeof MODES)[number];
@@ -97,6 +101,11 @@ export default {
       updateAutopilot();
     };
     show(null);
+    slots.settings.view.append(settingRow("Tombol drone", visibility, [["shown", "Tampil"], ["hidden", "Sembunyi"]]));
+    visibility.watch((value) => {
+      button.hidden = value === "hidden";
+      if (button.hidden) show(null);
+    });
 
     button.addEventListener("click", () => show(mode ? null : lastMode));
     game.onKey("KeyV", () => show(mode ? null : lastMode));

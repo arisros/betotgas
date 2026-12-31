@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Road } from "../sim/road/road";
+import { clearOfFork } from "./fork-view";
 import { facingRoad } from "./props";
 import { createJunctions } from "./junctions";
 import type { Terrain } from "./terrain";
@@ -65,10 +66,16 @@ function settlement(road: Road, terrain: Terrain, shapes: Shapes): void {
   }
 }
 
+/** Whether something beside the road would stand in the way of the fork. */
+const isOnFork = (road: Road, s: number, d: number) => {
+  const { x, z } = road.toWorld(s, d);
+  return clearOfFork(road).isOnOtherRoad(x, z, 2);
+};
+
 /** A wall or hedge that follows the road, in pieces short enough for the bends. */
 function fence(road: Road, place: Place, from: number, to: number, d: number, height: number, hex: number, cap?: number): void {
   for (let s = from; s < to; s += 3) {
-    if (isAtJunction(road, s + 1.5, Math.sign(d), 2)) continue;
+    if (isAtJunction(road, s + 1.5, Math.sign(d), 2) || isOnFork(road, s + 1.5, d)) continue;
     const shapes = place(s + 1.5, d);
     shapes.box(3.1, height + 0.6, 0.35, 0, height / 2 - 0.3, 0, hex);
     if (cap !== undefined) shapes.box(3.1, 0.14, 0.5, 0, height + 0.05, 0, cap);
@@ -98,7 +105,7 @@ function intoTown(road: Road, place: Place): void {
   for (let s = 4020; s < 4640; s += 12) {
     for (const side of [-1, 1]) {
       // The side lanes stay open, and nothing stands before the stalls.
-      if (isAtJunction(road, s, side, 6) || road.route.stops.some((stop) => stop.side === side && Math.abs(stop.s - s) < 10)) continue;
+      if (isAtJunction(road, s, side, 6) || isOnFork(road, s, side * 7.4) || road.route.stops.some((stop) => stop.side === side && Math.abs(stop.s - s) < 10)) continue;
       roadTree(place(s, side * 7.4), 0.85 + next() * 0.3);
     }
   }
@@ -112,7 +119,7 @@ function intoTown(road: Road, place: Place): void {
   for (let s = 4650; s < 6420; s += 27) {
     for (const side of [-1, 1]) {
       const at = s + next() * 8;
-      if (isKeptClear(road, at, side) || (side < 0 && at > 4670 && at < 4850)) continue;
+      if (isKeptClear(road, at, side) || isOnFork(road, at, side * 10.2) || (side < 0 && at > 4670 && at < 4850)) continue;
       roadTree(place(at, side * 10.2), 0.7 + next() * 0.4);
     }
   }

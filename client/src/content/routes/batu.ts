@@ -1,11 +1,8 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/batu";
+import klemuk from "./shapes/batu_klemuk";
 import skyline from "./shapes/batu_skyline";
 
-/**
- * The Songgoriti fork (Jalan Rajekwesi, "Klemuk") leaves this road at metre 100. It goes down to Jalan Arumdalu and
- * comes back at metre 4841.
- */
 const route: RouteSpec = {
   id: "batu",
   name: "Pujon–Batu",
@@ -27,6 +24,17 @@ const route: RouteSpec = {
   guidePosts: true,
   mist: [{ start: 1200, end: 1800 }],
   speedBumps: [],
+  // The shortcut down through Songgoriti: narrow, and steep enough to cook the brakes.
+  fork: {
+    ...klemuk,
+    name: "Klemuk",
+    at: 99,
+    rejoin: 4841,
+    side: -1,
+    halfWidth: 2.4,
+    // A warung to let the brakes cool, halfway down.
+    stops: [{ s: 1450, side: -1, stall: "lapak_susu" }],
+  },
   wetZone: { start: 2500, end: 2800 },
   forest: [{ start: 900, end: 1150 }],
   landmarks: [

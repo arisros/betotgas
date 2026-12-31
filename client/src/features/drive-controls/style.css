@@ -88,7 +88,7 @@
   transform: rotate(-45deg);
 }
 #steer-pad span::after { left: auto; right: 24px; transform: rotate(135deg); }
-#steer-pad.held span { visibility: hidden; }
+#steer-pad:is(.held, .is-learned) span { visibility: hidden; }
 #steer-pad.held::before { content: ""; top: calc(var(--height) - 30px); left: calc(var(--origin) - 96px); }
 #steer-pad.held::after {
   content: "";

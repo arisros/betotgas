@@ -3,6 +3,8 @@ import type { Models } from "../content/models";
 import type { Rub } from "../sim/ride/rub";
 import type { Road } from "../sim/road/road";
 import { createCrossTraffic, type CrossTraffic } from "./cross-traffic";
+import { createFork } from "./fork";
+import { clearOfFork } from "./fork-view";
 import { Friction } from "./friction";
 import { createGravel } from "./gravel";
 import { GrillSmoke } from "./grill-smoke";
@@ -50,8 +52,10 @@ export class World {
     this.paragliders = new Paragliders(road);
     this.grillSmoke = new GrillSmoke(road);
     this.crossTraffic = createCrossTraffic(road);
+    const clearance = clearOfFork(road);
     this.scenery.add(
-      terrain.mesh, createRoadSurface(road), createPotholes(road), createGravel(road), plantRoadside(road, terrain), createProps(road, models),
+      terrain.mesh, createRoadSurface(road, { clearance }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
+      createProps(road, models), ...createFork(road, terrain, models),
       createPlazas(road, models), plantTea(road, terrain),createPowerLine(road), createWater(road), createTown(road, terrain), createSights(road, terrain),
     );
     splitLargeMeshes(this.scenery);

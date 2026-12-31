@@ -1,3 +1,4 @@
+import { INTO_FORK } from "../road/fork";
 import { LANE_CENTER, type Road } from "../road/road";
 import type { RideInput, RideState } from "./bike";
 import { brakePower } from "./brakes";
@@ -18,12 +19,15 @@ const GENTLE_BRAKING = 1.6;
 const HARDEST_BRAKE = 0.7;
 /** Faster than this the bike brakes upright first and pulls over later. */
 const PULL_OVER_SPEED = 13;
+/** Metres before a fork where the autopilot moves towards it, and how far past what it takes to turn in. */
+const FORK_LEAD = 60;
+const FORK_MARGIN = 0.5;
 
 function steerTowards(d: number, state: RideState, road: Road, tuning: BikeTuning): number {
   const lookAhead = 6 + state.speed * 0.7;
   const wantedHeading = Math.atan2(d - state.d, lookAhead);
   const wantedYaw =
-    road.at(state.s + state.speed * 0.3).curvature * state.speed * (1 - tuning.bendAssist) +
+    road.at(road.advance(state.s, state.speed * 0.3, d)).curvature * state.speed * (1 - tuning.bendAssist) +
     (wantedHeading - state.heading) * 1.8;
   return Math.atan((wantedYaw * state.speed) / GRAVITY) / tuning.maxLean;
 }
@@ -49,12 +53,16 @@ export function arrivalInput(state: RideState, road: Road, tuning: BikeTuning, s
   };
 }
 
-export function autopilotInput(state: RideState, road: Road, tuning: BikeTuning, topSpeed = 16): RideInput {
-  const steer = steerTowards(LANE_CENTER, state, road, tuning);
+/** `takesFork` rides into the fork of the road instead of past it. */
+export function autopilotInput(state: RideState, road: Road, tuning: BikeTuning, topSpeed = 16, takesFork = false): RideInput {
+  const { fork } = road.route;
+  const isTurningIn = takesFork && fork !== undefined && state.s > fork.at - FORK_LEAD && state.s < fork.at;
+  const d = isTurningIn ? LANE_CENTER + fork.side * (INTO_FORK + FORK_MARGIN) : LANE_CENTER;
+  const steer = steerTowards(d, state, road, tuning);
 
   let wantedSpeed = topSpeed;
   for (let ahead = 0; ahead < 60; ahead += 5) {
-    const bend = Math.abs(road.at(state.s + ahead).curvature);
+    const bend = Math.abs(road.at(road.advance(state.s, ahead, d)).curvature);
     const bendSpeed = Math.sqrt(COMFORTABLE_CORNERING / Math.max(bend, 1e-4));
     wantedSpeed = Math.min(wantedSpeed, Math.sqrt(bendSpeed ** 2 + 2 * 2.5 * ahead));
   }

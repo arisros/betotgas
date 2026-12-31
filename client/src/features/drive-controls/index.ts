@@ -1,6 +1,7 @@
 import "./style.css";
 import type { Feature } from "../../game/feature";
 import { build, find, icon, slots } from "../../game/shell";
+import { retireSteeringHint } from "./steering-hint";
 import { addSteeringSettings } from "./steering-settings";
 
 const ICONS = {
@@ -54,5 +55,6 @@ export default {
     game.onKey("KeyF", toggleStanding);
 
     addSteeringSettings(controls, find(pad, "span"));
+    retireSteeringHint(pad, controls);
   },
 } satisfies Feature;

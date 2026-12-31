@@ -31,14 +31,15 @@ interface FriendMarks {
 export default {
   mount(game) {
     const { road } = game;
-    const { path, place } = createRouteMap(road, SIZE, MARGIN);
+    const { path, forkPath, place } = createRouteMap(road, SIZE, MARGIN);
     const map = build(`
       <div id="route-map">
         <button type="button" aria-label="Peta">
           <span class="ahead"><b></b><output></output></span>
           <span class="convoy" hidden><i class="own"></i></span>
           <svg viewBox="0 0 ${SIZE} ${SIZE}" aria-hidden="true">
-            <path class="edge" d="${path}"/><path class="road" d="${path}"/><path class="ridden" d="${path}" pathLength="1"/>
+            <path class="edge" d="${path}"/><path class="edge" d="${forkPath}"/><path class="road" d="${path}"/>
+            <path class="fork" d="${forkPath}"/><path class="ridden" d="${path}" pathLength="1"/>
             <g></g>
           </svg>
         </button>
@@ -86,13 +87,19 @@ export default {
       if (!game.isPlaying || map.hidden) return;
       const { s } = game.ride;
       const isLarge = mapSize.value === "large";
-      const ahead = whatIsAhead(road, road.length - FINISH_MARGIN, s);
+      const along = road.progress(s);
+      const { fork } = road.route;
+      const onFork = fork !== undefined && road.isOnFork(s);
+      const ahead = onFork
+        ? { name: `Jalan ${fork.name}`, metres: road.forkPlace(fork.rejoin) - s }
+        : whatIsAhead(road, road.length - FINISH_MARGIN, along);
       name.textContent = ahead.name;
       distance.textContent = distanceText(ahead.metres);
       convoy.hidden = game.friends.size === 0;
       if (isLarge) {
         move(rider, place(s));
-        ridden.style.strokeDashoffset = String(1 - Math.min(s / road.length, 1));
+        // On the fork the line of the main road stays filled up to where the fork left it.
+        ridden.style.strokeDashoffset = String(1 - Math.min((onFork ? fork.at : along) / road.length, 1));
       }
 
       for (const [id, { onMap, onLine }] of friends) {

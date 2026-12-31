@@ -50,15 +50,16 @@ export class FlowScore {
     return 1 + this.flow * (HIGHEST_MULTIPLIER - 1);
   }
 
-  update(ride: Riding, seconds: number): void {
+  /** `metresPerS` is below 1 on a shortcut, where `s` counts the longer way it cuts off. */
+  update(ride: Riding, seconds: number, metresPerS = 1): void {
     if (ride.crashSecondsLeft > 0) this.flow = 0;
     const metres = ride.s - this.furthest;
     this.furthest = Math.max(this.furthest, ride.s);
     if (ride.crashSecondsLeft > 0) return;
     const rough = roughness(ride);
     this.flow = clamp(this.flow - rough * FLOW_LOST_PER_SECOND * seconds);
-    if (metres <= 0 || metres > LONGEST_FRAME_METRES) return;
+    if (metres <= 0 || metres > LONGEST_FRAME_METRES / metresPerS) return;
     if (ride.speed > SLOWEST_FLOW) this.flow = clamp(this.flow + ((1 - rough) * metres) / METRES_TO_FULL_FLOW);
-    this.exactPoints += metres * this.multiplier;
+    this.exactPoints += metres * metresPerS * this.multiplier;
   }
 }

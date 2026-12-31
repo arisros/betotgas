@@ -2,6 +2,7 @@ import { DoubleSide, Raycaster, Vector3, type MeshLambertMaterial } from "three"
 import { describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../content/catalog";
 import { createRoad } from "../sim/road/road";
+import { clearOfFork } from "./fork-view";
 import { bankAt, bankHeight, createTerrain } from "./terrain";
 
 // A route with tea paints its texture on a canvas, which only a browser has. No test reads the pixels.
@@ -25,10 +26,12 @@ describe.each(ROUTES.all)("groundAt on $id", (route) => {
   const terrain = createTerrain(road);
 
   it("is never below the road or its banks", () => {
+    const clearance = clearOfFork(road);
     for (let s = 3; s < road.length - 3; s += 11) {
       for (const d of [-19, -9, 0, 7, 13, 24]) {
         const { x, y, z } = road.toWorld(s, d);
-        const drawn = y + (d === 0 ? 0 : bankAt(road, s, d));
+        // Beside the mouths of a fork the banks give way to it.
+        const drawn = d === 0 ? y : Math.min(y + bankAt(road, s, d), clearance.ceiling(x, z));
         expect(terrain.groundAt(x, z), `s ${s}, d ${d}`).toBeGreaterThan(drawn - 1);
       }
       const { x, y, z } = road.toWorld(s, 0);

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { FORK_START } from "../sim/road/fork";
 import type { Road } from "../sim/road/road";
 
 /** Wings circle above every building with this model. */
@@ -9,6 +10,14 @@ const WINGS = [
   { cloth: [0x1f6fb8, 0xf1ede0], radius: 50, height: 40, speed: 9.5, start: 2.2 },
   { cloth: [0x2f9a56, 0xf0b323], radius: 66, height: 54, speed: 10, start: 4.1 },
 ] as const;
+/**
+ * Places where wings circle with no model of a launch hill. Gunung Banyak, where they take off over Songgoriti, is
+ * 270 m left of the Klemuk fork at its metre 1141 (OpenStreetMap). The haze hides that far, so they fly on the same
+ * side but much nearer. The second place is put by hand, out over the valley, clear of the mist, for the main road.
+ */
+const LAUNCHES: Readonly<Record<string, readonly { s: number; d: number; height: number }[]>> = {
+  batu: [{ s: FORK_START + 1120, d: -45, height: -4 }, { s: 3290, d: -40, height: -4 }],
+};
 const BANK = 0.32;
 const BOB_METRES = 2.5;
 const ARC_RADIUS = 6;
@@ -59,7 +68,10 @@ export class Paragliders {
   private seconds = 0;
 
   constructor(road: Road) {
-    const hills = (road.route.buildings ?? []).filter(({ model }) => model === LAUNCH_HILL);
+    const hills = [
+      ...(road.route.buildings ?? []).filter(({ model }) => model === LAUNCH_HILL),
+      ...(LAUNCHES[road.route.id] ?? []),
+    ];
     if (hills.length === 0) return;
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const wings = WINGS.map((wing) => ({ wing, geometry: wingGeometry(wing.cloth) }));

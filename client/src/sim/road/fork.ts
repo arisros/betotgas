@@ -13,6 +13,11 @@ export const INTO_FORK = 0.8;
 const MOUTH_LENGTH = 25;
 /** Metres over which the fork turns into the direction of the road it comes back to. */
 const TURN_IN_LENGTH = 120;
+/** Metres from the middle of the road within which the fork lies level with it, and over which it then leaves it. */
+const LEVEL_WITH_ROAD = 9;
+const LEAVING_ROAD = 16;
+/** Metres along either way from a mouth where that can matter. */
+const NEAR_MOUTH = 200;
 /** Metres over which a bank changes. */
 const BANK_BLEND = 20;
 
@@ -51,7 +56,24 @@ function fitted(road: Road, { segments, slope, at, rejoin }: Fork): Tracks {
     y[s] = y[s]! + off.y * share;
     z[s] = z[s]! + off.z * share;
   }
+  level(road, { x, y, z }, at, 0);
+  level(road, { x, y, z }, rejoin, last);
   return measured({ x, y, z }, from, to);
+}
+
+/** Where the two ways lie side by side they share their tarmac, so the fork takes the height of the road there. */
+function level(road: Road, { x, y, z }: Pick<Tracks, "x" | "y" | "z">, mouth: number, end: number): void {
+  const beside = Array.from({ length: 2 * NEAR_MOUTH + 1 }, (_, index) => road.at(mouth - NEAR_MOUTH + index));
+  const step = end === 0 ? 1 : -1;
+  for (let s = end, walked = 0; walked <= NEAR_MOUTH && s >= 0 && s < x.length; s += step, walked++) {
+    let nearest = beside[0]!;
+    let gap = Infinity;
+    for (const point of beside) {
+      const distance = Math.hypot(point.x - x[s]!, point.z - z[s]!);
+      if (distance < gap) [nearest, gap] = [point, distance];
+    }
+    y[s] = y[s]! + (nearest.y - y[s]!) * (1 - eased((gap - LEVEL_WITH_ROAD) / LEAVING_ROAD));
+  }
 }
 
 /** A point for each metre along the line, with its heading, curvature and grade. */

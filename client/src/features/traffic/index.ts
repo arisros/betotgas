@@ -16,6 +16,8 @@ const ASLEEP_MS = 1000;
 const TOKENS = 2 ** 31;
 const AUTOPILOT_BRAKING = 8;
 const PARKED_BESIDE = -2.7;
+/** A rider on the fork counts as this far beside the road, so nothing there yields or honks, but traffic stays around. */
+const AWAY_ON_THE_FORK = 100;
 
 /** Drivers go past a bike that stands on the verge after the finish. */
 const isParked = ({ s, d, speed, isDown }: RoadUser, finish: number) => s > finish && d < PARKED_BESIDE && speed < 0.5 && !isDown;
@@ -30,7 +32,8 @@ function ridersOf({ ride, screen, friends, road }: Game): RoadUser[] {
     if (flags & RideFlag.paused) continue;
     riders.push({ s, d, speed: speed * Math.cos(heading), isDown: (flags & RideFlag.crashed) !== 0 });
   }
-  return riders.filter((rider) => !isParked(rider, road.length));
+  return riders.filter((rider) => !isParked(rider, road.length)).map((rider) =>
+    road.isOnFork(rider.s) ? { ...rider, s: road.progress(rider.s), d: AWAY_ON_THE_FORK } : rider);
 }
 
 function mount(game: Game): void {
@@ -55,7 +58,7 @@ function mount(game: Game): void {
   /** The horn and lights of the bus while it comes up behind this rider or a friend. */
   const signalBus = (seconds: number) => {
     const bus = traffic.bus;
-    const isWarning = bus !== null && bus.vehicle.isOnRoad && game.screen === "ride" &&
+    const isWarning = bus !== null && bus.vehicle.isOnRoad && game.screen === "ride" && !road.isOnFork(game.ride.s) &&
       ridersOf(game).some((rider) => warns(bus.s, rider.s));
     warningSeconds = isWarning ? warningSeconds + seconds : 0;
     const { isHonking, isFlashing } = busSignals(warningSeconds);
@@ -115,7 +118,7 @@ function mount(game: Game): void {
       contacts.reset();
       return;
     }
-    if (game.autopilotSpeed !== null && game.ride.crashSecondsLeft <= 0) {
+    if (game.autopilotSpeed !== null && game.ride.crashSecondsLeft <= 0 && !road.isOnFork(game.ride.s)) {
       const { ride } = game;
       const fastest = Math.max(traffic.followingSpeed({ ...ride, isDown: false }), ride.speed - AUTOPILOT_BRAKING * seconds);
       if (fastest < ride.speed) game.ride = { ...ride, speed: fastest };

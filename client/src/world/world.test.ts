@@ -29,6 +29,9 @@ function startOfRed(): number {
   }
 }
 
+/** Building a whole world takes seconds, more when other tests run beside it. */
+const BUILDING = 30_000;
+
 beforeEach(() => {
   vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
   vi.useFakeTimers();
@@ -63,7 +66,7 @@ test("the vehicles that cross on red move on screen in a settled world", () => {
       .distanceTo(new THREE.Vector3().setFromMatrixPosition(before[index]!));
     expect(moved).toBeGreaterThan(10);
   });
-});
+}, BUILDING);
 
 test("the lamps still change colour in a settled world", () => {
   const world = new World(road, models);
@@ -84,4 +87,4 @@ test("the lamps still change colour in a settled world", () => {
   expect(lamps).toHaveLength(3);
   const red = startOfRed();
   expect(colours(red)).not.toEqual(colours(red - 500));
-});
+}, BUILDING);

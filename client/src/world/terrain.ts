@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road, type RoadPoint,
+  BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
 import type { Stretch } from "../sim/road/route";
 import { buildingLand } from "./building-land";
+import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
 import { junctionsOf, townOf } from "./town-stretch";
 import { waterLand } from "./water-land";
 
@@ -191,23 +192,32 @@ function stretchesOf(packed: Float64Array): SampleStretch[] {
 }
 
 export function createTerrain(road: Road): Terrain {
-  const samples: (RoadPoint & { leftCliff: number; rightCliff: number; leftFlat: number; rightFlat: number; tea: number })[] = [];
-  for (let s = road.start; s <= road.end; s += ROAD_SAMPLE_SPACING) {
-    samples.push({
-      ...road.at(s), leftCliff: road.cliffShareAt(s, -1), rightCliff: road.cliffShareAt(s, 1), tea: road.teaShareAt(s),
-      leftFlat: road.flatShareAt(s, -1), rightFlat: road.flatShareAt(s, 1),
+  const samplesOf = (way: Road) =>
+    Array.from({ length: Math.floor((way.end - way.start) / ROAD_SAMPLE_SPACING) + 1 }, (_, index) => {
+      const s = way.start + index * ROAD_SAMPLE_SPACING;
+      return {
+        ...way.at(s), way, s, leftCliff: way.cliffShareAt(s, -1), rightCliff: way.cliffShareAt(s, 1), tea: way.teaShareAt(s),
+        leftFlat: way.flatShareAt(s, -1), rightFlat: way.flatShareAt(s, 1),
+      };
     });
-  }
+  const ofRoad = samplesOf(road);
+  const branch = forkView(road);
+  const samples = branch ? [...ofRoad, ...samplesOf(branch)] : ofRoad;
 
   // Every point of the land reads every sample, so they lie side by side as plain numbers.
   const packed = Float64Array.from(samples.flatMap(({ x, y, z, heading, leftCliff, rightCliff, leftFlat, rightFlat }) =>
     [x, y, z, Math.cos(heading), Math.sin(heading), leftCliff, rightCliff - leftCliff, leftFlat, rightFlat - leftFlat]));
-  const stretches = stretchesOf(packed);
+  // The two ways are grouped apart, since the end of one is nowhere near the start of the other.
+  const ofRoadNumbers = ofRoad.length * PACKED_NUMBERS;
+  const stretches = [
+    ...stretchesOf(packed.subarray(0, ofRoadNumbers)),
+    ...stretchesOf(packed.subarray(ofRoadNumbers)).map((s) => ({ ...s, from: s.from + ofRoadNumbers, to: s.to + ofRoadNumbers })),
+  ];
   const land = buildingLand(road);
   const lake = waterLand(road);
   const town = townOf(road);
-  const townShare = (sample: number) =>
-    town ? smoothstep(road.start + sample * ROAD_SAMPLE_SPACING, town.start - 60, town.start + 60) : 0;
+  const townShare = ({ way, s }: (typeof samples)[number]) =>
+    town && way === road ? smoothstep(s, town.start - 60, town.start + 60) : 0;
   const surfaceAt = (x: number, z: number) => {
     let nearest = Infinity;
     let nearestSample = 0;
@@ -244,7 +254,7 @@ export function createTerrain(road: Road): Terrain {
       }
     }
     const { tea } = samples[nearestSample]!;
-    const built = townShare(nearestSample) * (1 - smoothstep(Math.sqrt(nearest), ...TOWN_REACH));
+    const built = townShare(samples[nearestSample]!) * (1 - smoothstep(Math.sqrt(nearest), ...TOWN_REACH));
     const distance = Math.sqrt(nearest);
     const wild = smoothstep(distance, 20, 95);
     const garden = land.gardenAt(x, z);
@@ -274,9 +284,12 @@ export function createTerrain(road: Road): Terrain {
     return nearest;
   };
 
+  const clearances = new Map<Road, Clearance>([[road, clearOfFork(road)]]);
+  if (branch) clearances.set(branch, clearOfRoad(road));
+
   const groundAt = (x: number, z: number) => {
     let height = Math.max(surfaceAt(x, z).height, hillAt(x, z), lake && lake.outside(x, z) <= 0 ? lake.level : -Infinity);
-    const readSample = (sample: (typeof samples)[number], index: number) => {
+    const readSample = (sample: (typeof samples)[number]) => {
       const right = x - sample.x;
       const forward = z - sample.z;
       if (right ** 2 + forward ** 2 > (BANK_REACH + ROAD_SAMPLE_SPACING) ** 2) return;
@@ -285,13 +298,14 @@ export function createTerrain(road: Road): Terrain {
       // Beside a bend the samples fan out, so each one covers more ground on the outside.
       const reach = (ROAD_SAMPLE_SPACING / 2) * (1 + Math.abs(d * sample.curvature)) + 0.5;
       if (Math.abs(d) > BANK_REACH || Math.abs(along) > reach) return;
-      const s = road.start + index * ROAD_SAMPLE_SPACING + along;
-      const bank = bankAt(road, s, d);
-      height = Math.max(height, road.at(s).y + (Math.abs(d) < BARRIER_OFFSET ? 0 : bank));
+      const s = sample.s + along;
+      const bank = bankAt(sample.way, s, d);
+      const { y } = sample.way.at(s);
+      height = Math.max(height, Math.abs(d) < BARRIER_OFFSET ? y : Math.min(y + bank, clearances.get(sample.way)!.ceiling(x, z)));
     };
     for (const { middle, radius, from, to } of stretches) {
       if (Math.hypot(x - middle[0]!, z - middle[2]!) > radius + BANK_REACH + ROAD_SAMPLE_SPACING) continue;
-      for (let index = from / PACKED_NUMBERS; index < to / PACKED_NUMBERS; index++) readSample(samples[index]!, index);
+      for (let index = from / PACKED_NUMBERS; index < to / PACKED_NUMBERS; index++) readSample(samples[index]!);
     }
     return height;
   };
@@ -728,10 +742,15 @@ function vergeMaterial(): THREE.MeshLambertMaterial {
 
 const BANK_OFFSETS = [TARMAC_HALF_WIDTH, 4.6, 5.8, 6.6, 7.5, 8.7, 10, 12, 14, 16.5, 19, 22, 25];
 
-function bankGeometry(road: Road, side: -1 | 1): THREE.BufferGeometry {
+function bankGeometry(road: Road, side: -1 | 1, clearance?: Clearance): THREE.BufferGeometry {
   const rockShares: number[] = [];
   const fromLeft = side > 0 ? BANK_OFFSETS : BANK_OFFSETS.map((offset) => -offset).reverse();
-  const heightAt = (s: number, d: number) => bankAt(road, s, d);
+  const heightAt = (s: number, d: number) => {
+    const bank = bankAt(road, s, d);
+    if (!clearance) return bank;
+    const { x, y, z } = road.toWorld(s, d);
+    return Math.min(bank, clearance.ceiling(x, z) - y);
+  };
   const geometry = ribbon(road, fromLeft.map((d) => ({ d, y: 0 })), road.start, road.end, 2, {
     height: heightAt,
     color: (s, d) => {
@@ -748,7 +767,14 @@ function bankGeometry(road: Road, side: -1 | 1): THREE.BufferGeometry {
   return geometry;
 }
 
-export function createRoadSurface(road: Road): THREE.Group {
+export interface SurfaceOptions {
+  /** What the other way of a fork needs left free. */
+  clearance?: Clearance;
+  /** Without it, a narrow road has no line down its middle. */
+  hasCentreLine?: boolean;
+}
+
+export function createRoadSurface(road: Road, { clearance, hasCentreLine = true }: SurfaceOptions = {}): THREE.Group {
   const { speedBumps, wetZone } = road.route;
   const group = new THREE.Group();
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
@@ -776,7 +802,7 @@ export function createRoadSurface(road: Road): THREE.Group {
   add(ribbon(road, lanes, wetZone.end, road.end, 2, surface), dry);
 
   const verge = vergeMaterial();
-  for (const side of [1, -1] as const) add(bankGeometry(road, side), verge);
+  for (const side of [1, -1] as const) add(bankGeometry(road, side, clearance), verge);
 
   // Drawn before other see-through things, so rain and spray stay in front of the road.
   const flat = { transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true };
@@ -790,7 +816,7 @@ export function createRoadSurface(road: Road): THREE.Group {
     lines.push(ribbon(road, strip(side * EDGE_LINE_OFFSET, LINE_WIDTH, 0.012), road.start, road.end, 2, worn));
   }
   const { spacing, dash } = CENTER_LINE;
-  for (let s = Math.ceil(road.start / spacing) * spacing; s + dash < road.end; s += spacing) {
+  for (let s = Math.ceil(road.start / spacing) * spacing; hasCentreLine && s + dash < road.end; s += spacing) {
     lines.push(ribbon(road, strip(0, LINE_WIDTH, 0.012), s, s + dash, 1.5, worn));
   }
   add(mergeGeometries(lines), paint).renderOrder = -1;
@@ -803,9 +829,9 @@ export function createRoadSurface(road: Road): THREE.Group {
       d: side * (RAIL_OFFSET - bulge),
       y: THREE.MathUtils.lerp(RAIL_BOTTOM, RAIL_TOP, share),
     }));
-    for (const { start, end } of railStretches(road, side)) add(ribbon(road, profile, start, end, 2), rail);
+    for (const { start, end } of railStretches(road, side, clearance)) add(ribbon(road, profile, start, end, 2), rail);
   }
-  group.add(createRailPosts(road, new THREE.MeshStandardMaterial({ ...zinc, color: 0x8f908d })));
+  group.add(createRailPosts(road, new THREE.MeshStandardMaterial({ ...zinc, color: 0x8f908d }), clearance));
 
   const yellow = new THREE.MeshLambertMaterial({ color: 0xf2b714 });
   const black = new THREE.MeshLambertMaterial({ color: 0x1b1c1e });
@@ -825,12 +851,13 @@ export function createRoadSurface(road: Road): THREE.Group {
 }
 
 /** The barrier between its openings. It starts and ends at a post. */
-export function railStretches(road: Road, side: number): Stretch[] {
+export function railStretches(road: Road, side: number, clearance?: Clearance): Stretch[] {
   const town = townOf(road);
   // The rail is not drawn across a side street. The bike is still held to the road there.
   const gaps: Stretch[] = [];
   const wanted = [
     ...road.openings(side),
+    ...(clearance ? inTheWay(road, side, clearance) : []),
     ...junctionsOf(road).filter((at) => at.sides.includes(side as -1 | 1)).map(({ s, half }) => ({ start: s - half - 1, end: s + half + 1 })),
   ].sort((a, b) => a.start - b.start);
   for (const { start, end } of wanted) {
@@ -853,13 +880,24 @@ export function railStretches(road: Road, side: number): Stretch[] {
   return offTown.filter(({ start, end }) => end > start);
 }
 
+/** Where the rail would stand on the other way of a fork. */
+function inTheWay(road: Road, side: number, clearance: Clearance): Stretch[] {
+  const gaps: Stretch[] = [];
+  const first = Math.ceil(road.start / RAIL_PANEL) * RAIL_PANEL;
+  for (let s = first; s <= road.end; s += RAIL_PANEL) {
+    const { x, z } = road.toWorld(s, side * RAIL_OFFSET);
+    if (clearance.isOnOtherRoad(x, z, 1)) gaps.push({ start: s - RAIL_PANEL, end: s + RAIL_PANEL });
+  }
+  return gaps;
+}
+
 const POSTS_PER_MESH = 60;
 
 /** Posts in short stretches of road, so the ones out of view are skipped. */
-function createRailPosts(road: Road, material: THREE.Material): THREE.Group {
+function createRailPosts(road: Road, material: THREE.Material, clearance?: Clearance): THREE.Group {
   const group = new THREE.Group();
   const post = new THREE.BoxGeometry(0.1, 0.9, 0.1);
-  const places = [-1, 1].flatMap((side) => railStretches(road, side).flatMap(({ start, end }) => {
+  const places = [-1, 1].flatMap((side) => railStretches(road, side, clearance).flatMap(({ start, end }) => {
     const first = Math.ceil(start / RAIL_PANEL);
     return Array.from({ length: Math.floor(end / RAIL_PANEL) - first + 1 }, (_, index) => ({ side, s: (first + index) * RAIL_PANEL }));
   }));
