@@ -4,7 +4,7 @@ import { preview } from "vite";
 /** Rides a whole route by itself in a desktop Chrome and prints what every frame cost. Build the client first. */
 const options = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")));
 const { route = "puncak", speed = "25", slow = "4", graphics = "auto", view = "chase" } = options;
-const LONGEST_RIDE_MS = 30 * 60_000;
+const LONGEST_RIDE_MS = 90 * 60_000;
 
 const server = await preview({ preview: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 const browser = await chromium.launch({ channel: "chrome", args: ["--enable-gpu", "--use-angle=metal", "--autoplay-policy=no-user-gesture-required"] });

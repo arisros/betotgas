@@ -48,7 +48,7 @@ Scored on 30 December 2026 by the first author, from these scenes and without a 
 
 On a phone, which is what counts:
 
-1. Run `npm run phone -- "?route=puncak&with=frame-meter&ride-itself=25"` in `client` and scan the code. After a merge, open the game with the same query.
+1. Run `npm run phone -- "?route=pujon&with=frame-meter&ride-itself=25"` in `client` and scan the code. After a merge, open the game with the same query.
 2. Close other apps, turn battery saving off, start at full brightness and let a warm phone cool down.
 3. Type a name, ride alone, and leave the screen on until the finish.
 4. Take a screenshot of the result. Do it twice before the change and twice after, and note the phone and browser.
@@ -56,10 +56,10 @@ On a phone, which is what counts:
 In a desktop Chrome, to compare two builds (not phone performance):
 
 ```sh
-cd client && npm run build && npm run smooth -- --route=puncak --speed=30
+cd client && npm run build && npm run smooth -- --route=pujon --speed=30
 ```
 
-`--slow=4` (the default) makes the CPU four times slower, `--graphics=realistic` holds one level, and `--view=cockpit` rides with the mirrors. Run both builds one after the other with nothing else busy, more than once.
+A Pujon ride takes about 12 minutes and a Puncak ride more than twice that. `--slow=4` (the default) makes the CPU four times slower, `--graphics=realistic` holds one level, and `--view=cockpit` rides with the mirrors. Run both builds one after the other with nothing else busy, more than once.
 
 ## Limits that come first
 
