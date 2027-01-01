@@ -725,3 +725,22 @@ proptest! {
         world.run(50);
     }
 }
+
+#[test]
+fn data_goes_both_ways_and_lost_data_does_not_hold_up_the_rest() {
+    let mut world = World::with(&["a", "b"]);
+    world.loss = 0.2;
+    for number in 0..100 {
+        world.rider("a").send_data(&[1, number]);
+        let now = world.now;
+        world.engine.send_data("r", "b", &[2, number], now);
+        world.run(100);
+    }
+    let from_a = std::mem::take(&mut world.engine.data);
+    assert!(from_a.iter().all(|data| data.member == "a"));
+    let to_b = std::mem::take(&mut world.rider("b").data);
+    for arrived in [from_a.len(), to_b.len()] {
+        assert!((60..100).contains(&arrived), "{arrived} of 100");
+    }
+    assert!(world.rider("a").data.is_empty());
+}

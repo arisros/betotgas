@@ -1,20 +1,23 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use axum::extract::ws::Message;
 use serde::Serialize;
-use squadline::Voice;
+use squadline::{Data, Voice};
 use tokio::sync::mpsc;
 
 use crate::protocol::{
     Join, Profile, RejectReason, RelayedState, RoomMessage, RosterEntry, ServerMessage,
-    encode_snapshot,
+    encode_snapshot, is_newer_state,
 };
 use crate::talks::Seat;
-use crate::voice::VoicePass;
+use crate::voice::{VoicePass, ride_lane_of, room_of_ride_lane};
 
 pub const MAX_PLAYERS: usize = 10;
 const MAX_ROOMS: usize = 200;
 pub const OUTBOX_MESSAGES: usize = 32;
+/// A phone gets its snapshots on every way that it used this recently.
+const WAY_IS_IN_USE: Duration = Duration::from_secs(1);
 
 struct Player {
     connection: u64,
@@ -23,6 +26,36 @@ struct Player {
     outbox: mpsc::Sender<Message>,
     state: Option<RelayedState>,
     voice: Option<VoicePass>,
+    socket_used_at: Option<Instant>,
+    lane_used_at: Option<Instant>,
+}
+
+/// How a ride state came in.
+#[derive(Clone, Copy)]
+enum Way {
+    Socket,
+    Lane,
+}
+
+impl Player {
+    fn take_state(&mut self, state: RelayedState, way: Way) -> bool {
+        let used_at = match way {
+            Way::Socket => &mut self.socket_used_at,
+            Way::Lane => &mut self.lane_used_at,
+        };
+        *used_at = Some(Instant::now());
+        let is_news = self
+            .state
+            .is_none_or(|latest| is_newer_state(&state, &latest));
+        if is_news {
+            self.state = Some(state);
+        }
+        is_news
+    }
+}
+
+fn is_in_use(used_at: Option<Instant>) -> bool {
+    used_at.is_some_and(|used_at| used_at.elapsed() < WAY_IS_IN_USE)
 }
 
 /// A player id can change hands, so one connection is told from the next by its number.
@@ -115,9 +148,7 @@ impl Rooms {
             ..Room::default()
         });
         if let Some(lost) = room.take_lost_connection(&phone) {
-            if let (Some(voice), Some(pass)) = (&self.voice, lost.voice) {
-                voice.leave(code, &pass.member);
-            }
+            hang_up(self.voice.as_ref(), code, lost.voice);
             // The others start afresh with this rider, since a reloaded page counts its states from zero.
             room.broadcast_roster();
         }
@@ -144,6 +175,8 @@ impl Rooms {
             outbox,
             state: None,
             voice,
+            socket_used_at: None,
+            lane_used_at: None,
         });
         room.has_new_state = true;
         room.broadcast_roster();
@@ -161,9 +194,11 @@ impl Rooms {
             return;
         }
         let rider = room.players[usize::from(place.id)].take();
-        if let (Some(voice), Some(pass)) = (&self.voice, rider.and_then(|rider| rider.voice)) {
-            voice.leave(code, &pass.member);
-        }
+        hang_up(
+            self.voice.as_ref(),
+            code,
+            rider.and_then(|rider| rider.voice),
+        );
         if room.players.iter().all(Option::is_none) {
             self.rooms.remove(code);
         } else {
@@ -176,8 +211,21 @@ impl Rooms {
             && room.holds(place)
             && let Some(player) = &mut room.players[usize::from(place.id)]
         {
-            player.state = Some(state);
-            room.has_new_state = true;
+            room.has_new_state |= player.take_state(state, Way::Socket);
+        }
+    }
+
+    /// The same as [`Self::update_state`], for a state that came over the ride lane.
+    pub fn update_state_from_lane(&mut self, lane: &str, member: &str, state: RelayedState) {
+        let Some(room) = room_of_ride_lane(lane).and_then(|code| self.rooms.get_mut(code)) else {
+            return;
+        };
+        let player = room.players.iter_mut().flatten().find(|player| {
+            let pass = player.voice.as_ref();
+            pass.is_some_and(|pass| pass.member == member)
+        });
+        if let Some(player) = player {
+            room.has_new_state |= player.take_state(state, Way::Lane);
         }
     }
 
@@ -198,7 +246,10 @@ impl Rooms {
     }
 
     pub fn broadcast_snapshots(&mut self, server_milliseconds: u32) {
-        for room in self.rooms.values_mut().filter(|room| room.has_new_state) {
+        for (code, room) in &mut self.rooms {
+            if !room.has_new_state {
+                continue;
+            }
             room.has_new_state = false;
             let states: Vec<_> = room
                 .players
@@ -209,10 +260,21 @@ impl Rooms {
             if states.is_empty() {
                 continue;
             }
-            let snapshot = Message::binary(encode_snapshot(server_milliseconds, &states));
+            let bytes = encode_snapshot(server_milliseconds, &states);
+            let snapshot = Message::binary(bytes.clone());
             for player in room.players.iter().flatten() {
-                // A phone that cannot keep up skips snapshots, since the next one replaces it.
-                let _ = player.outbox.try_send(snapshot.clone());
+                let has_lane = is_in_use(player.lane_used_at);
+                if has_lane && let (Some(voice), Some(pass)) = (&self.voice, &player.voice) {
+                    voice.send(Data {
+                        room: ride_lane_of(code),
+                        member: pass.member.clone(),
+                        bytes: bytes.clone(),
+                    });
+                }
+                if !has_lane || is_in_use(player.socket_used_at) {
+                    // A phone that cannot keep up skips snapshots, since the next one replaces it.
+                    let _ = player.outbox.try_send(snapshot.clone());
+                }
             }
         }
     }
@@ -250,6 +312,13 @@ impl Rooms {
             by_riders.then_with(|| a.code.cmp(&b.code))
         });
         rooms
+    }
+}
+
+fn hang_up(voice: Option<&Voice>, code: &str, pass: Option<VoicePass>) {
+    if let (Some(voice), Some(pass)) = (voice, pass) {
+        voice.leave(code, &pass.member);
+        voice.leave(&ride_lane_of(code), &pass.member);
     }
 }
 
@@ -358,6 +427,23 @@ mod tests {
             rooms.join("ABC234", rider("D"), outbox),
             Err(RejectReason::Full)
         );
+    }
+
+    #[test]
+    fn a_state_that_was_overtaken_is_ignored() {
+        let mut rooms = Rooms::default();
+        let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        let place = rooms.join("ABC234", rider("A"), outbox).unwrap();
+        let latest = |rooms: &Rooms| rooms.rooms["ABC234"].players[0].as_ref().unwrap().state;
+        let state = |sequence: u16| {
+            let mut state = [0; 19];
+            state[1..3].copy_from_slice(&sequence.to_le_bytes());
+            state
+        };
+        for (sequence, expected) in [(65_534, 65_534), (65_533, 65_534), (1, 1), (65_535, 1)] {
+            rooms.update_state("ABC234", place, state(sequence));
+            assert_eq!(latest(&rooms), Some(state(expected)));
+        }
     }
 
     #[test]
