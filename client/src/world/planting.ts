@@ -5,6 +5,7 @@ import type { Clearance } from "./fork-view";
 import { createPlants, moveWind, type Plant, type PlantKind } from "./foliage";
 import { bankAt, lawnShareAt, type Terrain } from "./terrain";
 import { riverLand } from "./river-land";
+import { isInPaddy } from "./paddy-land";
 import { isAtJunction, isInTown, isValleyView } from "./town-stretch";
 import { waterLand } from "./water-land";
 
@@ -197,6 +198,7 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         if (!isLow && isValleyView(road, s, side) && random() > TALL_PLANTS_BEFORE_VALLEY) continue;
         const isAtGate = Math.abs(s - 28) < 1.5 || Math.abs(s - road.length + FINISH_MARGIN) < 1.5;
         if (isOnPad || (isAtGate && distance < 7)) continue;
+        if (isInPaddy(road, s, side, distance)) continue;
         if (isInWaterView(road, s, side * distance, isLow, random)) continue;
         const river = riverLand(road);
         if (river?.isTaken(s, side * distance, isLow ? 0.3 : leafReach)) continue;
