@@ -1,4 +1,5 @@
 import type { RouteSpec } from "../../sim/road/route";
+import { shop } from "../shops";
 
 export default {
   id: "bukit-kopi",
@@ -11,6 +12,11 @@ export default {
     [80, 0], [80, -110], [50, 0], [70, 75], [30, 0], [100, 0],
   ],
   slope: { average: -0.035, waves: [{ height: 0.035, length: 47 }, { height: 0.015, length: 19 }] },
+  buildings: [
+    // Shops of the roadside.
+    shop("indomart", 123, 1), shop("mbg", 447, 1), shop("pecel", 792, 1),
+    shop("padang", 1092, 1),
+  ],
   speedBumps: [335, 905],
   potholes: [
     { s: 158, d: -2.3, length: 0.8, width: 0.6, depth: 0.05 },
