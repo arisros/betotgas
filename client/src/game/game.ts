@@ -61,6 +61,8 @@ export class Game {
   /** Everyone in the room, this rider too. Empty alone and while the connection is gone. */
   roster: readonly RosterEntry[] = [];
   ownId: number | null = null;
+  /** Takes everyone in the room to another route. Null for a rider who does not lead a room. */
+  changeRoomRoute: ((routeId: string) => void) | null = null;
   /** Opens the voice of the room, or null when there is none. A new connection gets a new one. */
   voicePass: string | null = null;
   /** Player ids of the riders who talk now. */
@@ -173,6 +175,18 @@ export class Game {
     this.bike.dispose();
     this.bikeSpec = BIKES.get(this.profile.bike);
     this.bike = this.createBike();
+    this.events.emit("profile", undefined);
+  }
+
+  /** Call when `models.looks` has the bike. On the road the rider starts again from where they are, standing still. */
+  switchBike(choice: Pick<RiderProfile, "bike" | "color">): void {
+    Object.assign(this.profile, choice);
+    if (this.isPlaying) {
+      const { s, d, crashes, crashSecondsLeft } = this.ride;
+      this.ride = { ...startingState(s, crashSecondsLeft > 0 ? LANE_CENTER : d), crashes };
+      this.rideBefore = this.ride;
+    }
+    this.rebuildBike();
   }
 
   run(): void {
