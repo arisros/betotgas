@@ -15,8 +15,10 @@ const EVENT_TEXT = {
   probe: (path) => `ngintip ${path}`,
   bait: (path) => `ngambil password umpan dari ${path}`,
   attack: (address) => `PAKAI password umpan yang dikasih ke ${address}`,
+  voice: (call) => callText(JSON.parse(call)),
+  voice_failed: () => "gagal nyambung ke obrolan",
 };
-const TROUBLE = new Set(["reject", "error", "probe", "bait", "attack"]);
+const TROUBLE = new Set(["reject", "error", "probe", "bait", "attack", "voice_failed"]);
 const BODIES = { male: "Cowok", female: "Cewek" };
 
 const find = (id) => document.getElementById(id);
@@ -67,6 +69,47 @@ function visitorRow({ name, rider, body, latency_ms, address, device, arrived_at
   );
 }
 
+const measured = (value, unit) => (value === null ? "" : `${value}${unit}`);
+
+function callText({ transport, seconds, spoken_seconds, delay_ms, lost_from, lost_to }) {
+  const parts = [
+    `selesai ngobrol ${duration(seconds)}${transport ? ` lewat ${transport}` : ""}`,
+    `ngomong ${duration(spoken_seconds)}`,
+    delay_ms !== null && `delay ${delay_ms} ms`,
+    lost_from !== null && `hilang dari dia ${lost_from}%`,
+    lost_to !== null && `hilang ke dia ${lost_to}%`,
+  ];
+  return parts.filter(Boolean).join(", ");
+}
+
+function talkRow({ rider, room, transport, seconds, spoken_seconds, is_speaking, delay_ms, lost_from, lost_to, device, ...place }) {
+  const made = row(
+    rider,
+    room,
+    seconds === null ? "Lagi nyoba" : duration(seconds),
+    is_speaking ? `${duration(spoken_seconds)}, lagi ngomong` : duration(spoken_seconds),
+    transport ?? "",
+    measured(delay_ms, " ms"),
+    measured(lost_from, "%"),
+    measured(lost_to, "%"),
+    device,
+    placeOf(place),
+  );
+  if (is_speaking) made.className = "is-speaking";
+  return made;
+}
+
+let voiceBefore = null;
+function showVoice(voice) {
+  fill("talks", voice?.talks.map(talkRow) ?? []);
+  const at = performance.now();
+  const bytes = voice ? voice.bytes_in + voice.bytes_out : 0;
+  const rate = voiceBefore ? Math.max(0, ((bytes - voiceBefore.bytes) * 8) / (at - voiceBefore.at)) : 0;
+  voiceBefore = { at, bytes };
+  const total = `${voice?.talks.length} orang, ${Math.round(rate)} kbit/s, ${voice?.dropped} paket dibuang.`;
+  find("voice-total").textContent = !voice ? "Server ini nggak punya obrolan." : voice.talks.length ? total : "Belum ada yang ngobrol.";
+}
+
 function intruderRow({ address, hits, last_path, last_at, device, took_bait, used_bait, bait_given_to, ...place }) {
   const doing = used_bait ? `Pakai umpan (dari ${bait_given_to})` : took_bait ? "Ngambil umpan" : "Ngintip";
   const made = row(address, doing, hits, last_path, moment.format(last_at * 1000), placeOf(place), device);
@@ -93,7 +136,8 @@ function eventItem({ at, name, detail, visitor, rider, device, city, address }) 
   return item;
 }
 
-function showLive({ now, counts, rooms, visitors, events, intruders }) {
+function showLive({ now, counts, rooms, visitors, events, intruders, voice }) {
+  showVoice(voice);
   // A phone with an older version of the game rides in a room without reporting a visit.
   const inRooms = Math.max(counts.in_rooms, rooms.reduce((sum, { riders }) => sum + riders.length, 0));
   find("playing").textContent = counts.alone + inRooms;

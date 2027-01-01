@@ -29,6 +29,7 @@ sequenceDiagram
 - The microphone is off until the rider presses the button, and closes 3 seconds after they stop.
 - The server decrypts a voice to forward it, and never stores it.
 - A pass belongs to one connection to a room. It ends when the rider leaves.
+- The monitor shows who is connected, for how long, how long they spoke, and the delay and loss of the connection. It keeps that for 14 days, and never what was said.
 
 ## Running it
 

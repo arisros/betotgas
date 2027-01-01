@@ -9,6 +9,7 @@ use crate::protocol::{
     Join, Profile, RejectReason, RelayedState, RoomMessage, RosterEntry, ServerMessage,
     encode_snapshot,
 };
+use crate::talks::Seat;
 use crate::voice::VoicePass;
 
 pub const MAX_PLAYERS: usize = 10;
@@ -63,12 +64,14 @@ impl Rooms {
         self.voice.as_ref()
     }
 
-    /// The room and the voice member that a pass belongs to, as long as its rider is there.
-    pub fn voice_member(&self, token: &str) -> Option<(String, String)> {
+    /// The seat that a pass belongs to and the name of its rider, as long as the rider is there.
+    pub fn voice_member(&self, token: &str) -> Option<(Seat, String)> {
         self.rooms.iter().find_map(|(code, room)| {
-            let mut passes = room.players.iter().flatten().flat_map(|rider| &rider.voice);
-            let pass = passes.find(|pass| pass.token == token)?;
-            Some((code.clone(), pass.member.clone()))
+            room.players.iter().flatten().find_map(|player| {
+                let pass = player.voice.as_ref().filter(|pass| pass.token == token)?;
+                let seat = (code.clone(), pass.member.clone());
+                Some((seat, player.profile.name.clone()))
+            })
         })
     }
 

@@ -12,6 +12,7 @@ use str0m::net::{Protocol, Receive, TcpType};
 use str0m::rtp::{ExtensionValues, RtpPacket, RtpWrite};
 use str0m::{Candidate, Event as RtcEvent, Input, Output, Rtc};
 
+use crate::call::{Call, Meter};
 use crate::control::{CHANNEL, FromMember, MAX_MESSAGE, ToMember, VERSION};
 use crate::line::Line;
 use crate::{Config, Event, JoinError, Reason, Stats};
@@ -19,6 +20,8 @@ use crate::{Config, Event, JoinError, Reason, Stats};
 const VOICE_LEVEL: i8 = -50;
 const LONGEST_SILENT_PACKET: usize = 3;
 const TICK: Duration = Duration::from_millis(100);
+/// As often as phones report what they received.
+const MEASURE: Duration = Duration::from_secs(5);
 const MAX_ADDRESSES: usize = 8;
 const MAX_NAME: usize = 128;
 
@@ -61,6 +64,7 @@ struct Session {
     ufrag: String,
     addresses: Vec<(Protocol, SocketAddr)>,
     allowance: Allowance,
+    meter: Meter,
 }
 
 struct Allowance {
@@ -120,6 +124,14 @@ impl Engine {
         }
     }
 
+    pub fn calls(&self, now: Instant) -> HashMap<(String, String), Call> {
+        let calls = self.sessions.values().map(|session| {
+            let who = (session.room.clone(), session.member.clone());
+            (who, session.meter.now(now))
+        });
+        calls.collect()
+    }
+
     /// When to call [`Engine::wake`]. Nothing to wait for while nobody is here.
     pub fn wake_at(&self) -> Option<Instant> {
         (!self.sessions.is_empty()).then(|| self.wake_at.min(self.tick_at))
@@ -151,7 +163,7 @@ impl Engine {
             .or_default()
             .insert(member.to_owned(), id);
         self.sessions.insert(id, session);
-        self.apply(events);
+        self.apply(events, now);
         self.wake_at = now;
         self.settle(now);
         Ok(answer)
@@ -169,6 +181,7 @@ impl Engine {
             .set_rtp_mode(true)
             .clear_codecs()
             .enable_opus(true, false)
+            .set_stats_interval(Some(MEASURE))
             .build(now);
         let udp = Candidate::host(self.udp, "udp").map_err(|_| JoinError::BadAddress)?;
         rtc.add_local_candidate(udp);
@@ -220,6 +233,7 @@ impl Engine {
                 left: f64::from(self.config.max_packets),
                 at: now,
             },
+            meter: Meter::default(),
         };
         Ok((session, answer))
     }
@@ -345,7 +359,7 @@ impl Engine {
         if now >= self.tick_at {
             self.tick_at = now + TICK;
             let events = self.rooms.tick(now - self.start);
-            self.apply(events);
+            self.apply(events, now);
             let idle = self.config.idle;
             let is_gone = |session: &Session| now - session.heard_at >= idle;
             for id in self
@@ -403,6 +417,7 @@ impl Engine {
         match event {
             RtcEvent::Connected if !session.is_connected => {
                 session.is_connected = true;
+                session.meter.connected(now);
                 self.events.push(Event::Joined {
                     room: session.room.clone(),
                     member: session.member.clone(),
@@ -423,11 +438,11 @@ impl Engine {
                     let events = self
                         .rooms
                         .mute(&session.room, &session.member, &member, is_muted);
-                    self.apply(events);
+                    self.apply(events, now);
                 }
             }
             RtcEvent::RtpPacket(packet) => self.forward(id, &packet, now),
-            _ => {}
+            other => session.meter.read(&other),
         }
     }
 
@@ -472,7 +487,7 @@ impl Engine {
         };
         if is_voice {
             let events = self.rooms.heard(&room, &speaker, now - self.start);
-            self.apply(events);
+            self.apply(events, now);
         }
         let Some(ids) = self.ids.get(&room) else {
             return;
@@ -523,7 +538,7 @@ impl Engine {
         }
     }
 
-    fn apply(&mut self, events: Vec<squadline_core::Event>) {
+    fn apply(&mut self, events: Vec<squadline_core::Event>, now: Instant) {
         for squadline_core::Event { room, change } in events {
             let Some(ids) = self.ids.get(&room) else {
                 continue;
@@ -549,6 +564,10 @@ impl Engine {
                                 is_speaking,
                             },
                         );
+                    }
+                    if let Some(session) = ids.get(&member).and_then(|id| self.sessions.get_mut(id))
+                    {
+                        session.meter.speaks(is_speaking, now);
                     }
                     self.events.push(Event::Speaking {
                         room,
@@ -593,7 +612,7 @@ impl Engine {
     fn remove(&mut self, id: u64, reason: Reason, now: Instant) {
         if let Some((room, member)) = self.forget(id, reason, now) {
             let events = self.rooms.leave(&room, &member);
-            self.apply(events);
+            self.apply(events, now);
         }
     }
 
@@ -626,14 +645,22 @@ impl Engine {
             }
         }
         let (room, member) = (session.room, session.member);
-        if session.is_connected {
-            self.events.push(Event::Left {
-                room: room.clone(),
-                member: member.clone(),
+        let who = (room.clone(), member.clone());
+        self.events.push(if session.is_connected {
+            Event::Left {
+                room,
+                member,
                 reason,
-            });
-        }
-        Some((room, member))
+                call: session.meter.whole_call(now),
+            }
+        } else {
+            Event::Failed {
+                room,
+                member,
+                reason,
+            }
+        });
+        Some(who)
     }
 }
 
