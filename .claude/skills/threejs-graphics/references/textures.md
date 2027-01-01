@@ -160,3 +160,9 @@ TSL sampling: `texture(map)` uses `uv()` plus the texture's own offset/repeat/ro
 - `loader.load(url, onLoad, onProgress, onError)` → `manager.onProgress = (url, loaded, total) => console.log(url, loaded, total)`: TextureLoader's `onProgress` parameter is unsupported and never fires.
 - `mesh.material.map = texture; // after the mesh has rendered` → `mesh.material.map = texture; mesh.material.needsUpdate = true;`: WebGLRenderer builds a material's shader for the maps it has at its first render, so a `map` added later stays invisible until the shader is rebuilt, which `needsUpdate` forces.
 - `cubeCamera.update(renderer, scene)` → `mesh.visible = false; cubeCamera.update(renderer, scene); mesh.visible = true;`: while visible, the reflective mesh is drawn into the cube map that its own `envMap` reads.
+
+## See Also
+
+- `materials.md` — material properties, blending, and physical materials beyond texture slots.
+- `loaders.md` — loading managers, glTF models, and the loader family generally.
+- `asset-pipeline.md` — encoding a model's textures to KTX2, WebP or AVIF with gltf-transform.

@@ -209,3 +209,9 @@ Selective bloom needs no layer trick here: add `emissive` (from `three/tsl`) to 
 - `import { bloom } from "three/tsl"` → `import { bloom } from "three/addons/tsl/display/BloomNode.js"`: three/tsl exports pass, mrt and renderOutput; the effect nodes live in the addons.
 - `new THREE.PostProcessing(renderer)` → `new THREE.RenderPipeline(renderer)`: renamed from PostProcessing in r183; the old name survives only as a deprecated alias that warns.
 - `aoPass.distanceFallOff.value = 2` → `aoPass.radius.value = 0.2`: distanceExponent and distanceFallOff are deprecated in r186 and no longer change the AO, so tune radius and scale instead.
+
+## See Also
+
+- `fundamentals.md` — renderer creation, sizing, color spaces and the animation loop.
+- `shaders.md` — GLSL ShaderMaterial authoring and the TSL node language for custom effects.
+- `textures.md` — render targets and using a post-processed image as a texture.

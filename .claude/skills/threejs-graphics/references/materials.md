@@ -138,7 +138,7 @@ mesh.material.roughness = 0.8;
 
 ## WebGPU and TSL
 
-MeshStandardMaterial and the other built-in classes run under WebGPURenderer unchanged - the renderer converts them to node materials automatically; ShaderMaterial, RawShaderMaterial, MeshDepthMaterial and MeshDistanceMaterial have no node equivalent and log `Material "..." is not compatible`. For custom shading use the node material classes from `three/webgpu` with TSL nodes from `three/tsl`; they target WebGPURenderer.
+MeshStandardMaterial and the other built-in classes run under WebGPURenderer unchanged - the renderer converts them to node materials automatically; ShaderMaterial, RawShaderMaterial, MeshDepthMaterial and MeshDistanceMaterial have no node equivalent and log `Material "..." is not compatible`. For custom shading use the node material classes from `three/webgpu` with TSL nodes from `three/tsl`; they target WebGPURenderer (`fundamentals.md` names the WebGLRenderer exception).
 
 ```javascript
 import * as THREE from "three/webgpu";
@@ -191,3 +191,9 @@ shell.positionNode = positionLocal.add(normalLocal.mul(sin(positionLocal.y.mul(6
 - `new THREE.MeshPhysicalMaterial({ iridescence: 1, iridescenceThicknessRange: [100, 400] })` → `new THREE.MeshPhysicalMaterial({ iridescence: 1, iridescenceThicknessMinimum: 100, iridescenceThicknessMaximum: 400 })`: the two-element array was deprecated in r187 and warns.
 - `const m = new THREE.MeshStandardNodeMaterial(); m.colorNode = color(0xff0000);` → `const m = new THREE.MeshBasicNodeMaterial(); m.colorNode = color(0xff0000);`: MeshStandardNodeMaterial is lit and renders black without lights or an environment, so an unlit effect uses MeshBasicNodeMaterial.
 - `new THREE.ShaderMaterial({ extensions: { derivatives: true }, fragmentShader })` → `new THREE.ShaderMaterial({ fragmentShader })`: the WebGL1 extension flags do nothing, because GLSL ES 3.00 has `dFdx`, `gl_FragDepth` and `textureLod` built in.
+
+## See Also
+
+- `textures.md` - loading, color spaces, filters and channels in depth
+- `shaders.md` - GLSL authoring, shader chunks and debugging under WebGLRenderer
+- `lighting.md` - lights, shadows and how they interact with materials

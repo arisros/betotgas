@@ -226,3 +226,9 @@ Colored shadows: with `renderer.shadowMap.transmitted = true`, casters write col
 - `new ContactShadows({ opacity: 0.5 });` → `new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ transparent: true, map: blobTexture }));`: three.js has no ContactShadows class (it is a drei component); fake the contact shadow with a radial-gradient plane.
 - `import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";` → `import { HDRLoader } from "three/addons/loaders/HDRLoader.js";`: RGBELoader was renamed HDRLoader in r180, and addons must be imported from three/addons/ for the import map to resolve.
 - `material.envMapIntensity = 0.5;` → `scene.environmentIntensity = 0.5;`: envMapIntensity scales only a material's own envMap, not scene.environment.
+
+## See Also
+
+- threejs-materials — how materials respond to light (roughness, metalness, material.envMap).
+- threejs-shaders — custom GLSL effects, extending lit built-in materials with onBeforeCompile, and lit node materials in TSL.
+- threejs-fundamentals — renderer setup, tone mapping and exposure for physically scaled lights and HDR environments.

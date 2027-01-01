@@ -33,6 +33,6 @@ Betot Gas uses no outside models or textures. Add a row here before adding any o
 | Places and names of the landmarks in `client/src/content/routes/batu.ts`, the turning to Jalan Rajekwesi, the city limit of Batu, and the places on Alun-Alun Batu (ferris wheel, Masjid Agung An-Nur, Tugu Buah Apel) in `client/src/world/town.ts` | © OpenStreetMap contributors | <https://www.openstreetmap.org/copyright> | ODbL 1.0 | Measured along the road. The gate, the gift shop, the stalls, the town and everything on the square are our own models, placed by hand |
 | Hills round Payung, `client/src/content/routes/shapes/batu_skyline.ts` | NASA SRTM | <https://www.earthdata.nasa.gov/data/instruments/srtm> | Public domain | Height angles computed from one place on the road |
 | Road heights, `client/src/content/routes/shapes` | NASA SRTM | <https://www.earthdata.nasa.gov/data/instruments/srtm> | Public domain | Sampled along the road and smoothed |
-| Three.js reference notes, `.claude/skills/threejs-graphics/references` | CloudAI-X | <https://github.com/CloudAI-X/threejs-skills> | MIT | Frontmatter and cross links removed |
+| Three.js reference notes, `.claude/skills/threejs-graphics/references` | CloudAI-X | <https://github.com/CloudAI-X/threejs-skills> | MIT | Frontmatter removed, cross links pointed at the local files |
 
 Libraries: [Three.js](https://threejs.org) (MIT). Models are built with [Sculta](https://github.com/wrong-nebula/sculta).

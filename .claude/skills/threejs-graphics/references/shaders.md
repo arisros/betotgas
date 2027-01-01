@@ -206,3 +206,9 @@ Rewrite GLSL functions as `Fn`s instead of pasting shader strings: `glslFn` runs
 - `new THREE.ShaderMaterial({ transparent: true, opacity: 0.5 })` → `new THREE.ShaderMaterial({ transparent: true, uniforms: { opacity: { value: 0.5 } } })`: ShaderMaterial never uploads material.opacity, so declare uniform float opacity and write it to the alpha channel.
 - `blending: THREE.MultiplyBlending` → `blending: THREE.MultiplyBlending, premultipliedAlpha: true`: MultiplyBlending and SubtractiveBlending set no blend function and log an error unless premultiplied alpha is on, and a ShaderMaterial with alpha below 1 must then premultiply its own output with #include <premultiplied_alpha_fragment>.
 - `gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);` → `gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);`: on an InstancedMesh three.js declares instanceMatrix but the shader must apply it, or every instance draws at the mesh's own transform.
+
+## See Also
+
+- `materials.md` — built-in materials and their texture maps, when a standard material already does the job
+- `textures.md` — loading textures, color spaces and UV channels for maps sampled in shaders
+- `postprocessing.md` — full-screen passes (bloom, outline) instead of per-object shaders
