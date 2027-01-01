@@ -7,7 +7,7 @@ import type { BikeTuning } from "./tuning";
 export interface Telemetry {
   /** Metres per second, forwards or backwards. */
   speed: number;
-  /** 0 is idle and 1 is the limiter. */
+  /** 0 is idle and 1 is the limiter. An electric motor turns with the wheel, so 0 is a standstill. */
   engineSpeed: number;
   /** How hard the engine pulls. */
   engineLoad: number;

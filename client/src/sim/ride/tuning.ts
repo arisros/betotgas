@@ -13,6 +13,8 @@ export interface BikeTuning {
   hasSteplessGearbox: boolean;
   /** Set on a bicycle, which has gears but no clutch. */
   isPedalled?: true;
+  /** Set on a bike with an electric motor, which turns with the wheel. Its one gear is the road speed at which the motor is spent. */
+  isElectric?: true;
   /** Share of extra push from a rider who stands on the pedals, until they are out of breath. */
   sprint?: number;
   /** Idle divided by the limiter, which ties engine speed to road speed in a gear. */

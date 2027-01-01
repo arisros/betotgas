@@ -69,3 +69,15 @@ test.each(["matic", "matic-sport", "adventure", "ayam-jago", "raja", "niaga", "t
   expect(geometry.getAttribute("normal").getZ(0)).toBe(1);
   for (const share of geometry.getAttribute("uv").array) expect(share).toBeCloseTo(Math.min(Math.max(share, 0), 1));
 });
+
+test("an electric bike shows its charge, and neither revs nor a gear", () => {
+  const face = faceOf("matic", true);
+  const draw = vi.spyOn(face, "draw").mockImplementation(() => {});
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ canvas: {}, fillRect() {} }) }) });
+  new Dashboard(face, { idleRpm: 0, limiterRpm: 6000, gears: 0, isElectric: true }).show({
+    kilometresPerHour: 0, engineSpeed: 0, gear: 1, fuel: 0.5,
+    isLeftLit: false, isRightLit: false, isHighBeam: false, isFuelLow: false, hasStalled: false, isSliding: false,
+  });
+  expect(draw.mock.calls[0]![1]).toMatchObject({ revs: undefined, gear: undefined, fuelSteps: 3, isElectric: true });
+  draw.mockRestore();
+});

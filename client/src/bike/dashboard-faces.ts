@@ -25,6 +25,8 @@ export interface EngineScale {
   limiterRpm: number;
   /** 0 on a scooter, which shows no gear. */
   gears: number;
+  /** Set without a rev counter and with a battery instead of fuel. */
+  isElectric?: true;
 }
 
 /** One bar for every 500 rpm up to the limiter. `engineSpeed` is 0 at idle and 1 at the limiter. */
@@ -42,6 +44,7 @@ export interface Shown {
   gear?: number;
   gears: number;
   fuelSteps?: number;
+  isElectric?: true;
   isFuelLow: boolean;
   time?: string;
   isLeftLit: boolean;
@@ -127,14 +130,28 @@ function drawRevs(pen: Pen, revs: Shown["revs"], [x, bottom, width, height]: rea
   }
 }
 
-function drawFuel(pen: Pen, { fuelSteps, isFuelLow }: Shown, x: number, y: number, stepWidth: number, ink = INK, unlit = UNLIT): void {
-  if (fuelSteps === undefined) return;
-  const lit = isFuelLow ? RED : ink;
-  pen.fillStyle = lit;
+function drawPump(pen: Pen, x: number, y: number, ink: string, unlit: string): void {
+  pen.fillStyle = ink;
   pen.fillRect(x, y, 17, 28);
   pen.fillRect(x + 19, y + 6, 4, 18);
   pen.fillStyle = unlit;
   pen.fillRect(x + 3, y + 4, 11, 8);
+}
+
+function drawBattery(pen: Pen, x: number, y: number, ink: string, unlit: string): void {
+  pen.fillStyle = ink;
+  pen.fillRect(x, y + 4, 22, 24);
+  pen.fillRect(x + 7, y, 8, 4);
+  pen.fillStyle = unlit;
+  pen.beginPath();
+  for (const [along, down] of [[13, 7], [5, 18], [10, 18], [8, 26], [17, 14], [12, 14]] as const) pen.lineTo(x + along, y + down);
+  pen.fill();
+}
+
+function drawFuel(pen: Pen, { fuelSteps, isFuelLow, isElectric }: Shown, x: number, y: number, stepWidth: number, ink = INK, unlit = UNLIT): void {
+  if (fuelSteps === undefined) return;
+  const lit = isFuelLow ? RED : ink;
+  (isElectric ? drawBattery : drawPump)(pen, x, y, lit, unlit);
   for (let step = 0; step < FUEL_STEPS; step++) {
     pen.fillStyle = step < fuelSteps ? lit : unlit;
     pen.fillRect(x + 32 + step * stepWidth, y + 2, stepWidth - 4, 24);

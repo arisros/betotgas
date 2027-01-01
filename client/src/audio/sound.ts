@@ -74,7 +74,7 @@ export class Sound {
     if (engineSound !== this.engineSound) {
       this.engine?.stop();
       const { context, groups } = this.voices;
-      this.engine = engineSound.isPedalled ? new PedalVoice(context, groups.engine) : new EngineVoice(context, groups.engine, engineSound);
+      this.engine = createEngine(context, groups.engine, engineSound);
       this.horn?.stop();
       this.horn = new HornVoice(this.voices.context, this.voices.groups.others, horn);
       this.engineSound = engineSound;
@@ -161,6 +161,12 @@ export class Sound {
     master.gain.value = this.isMuted ? 0 : MASTER_LEVEL * gainOf(this.masterVolume);
     for (const group of SOUND_GROUPS) groups[group].gain.value = gainOf(this.volumes[group]);
   }
+}
+
+/** Null for an electric motor, which makes no sound. */
+function createEngine(context: AudioContext, destination: AudioNode, sound: EngineSound): EngineVoice | PedalVoice | null {
+  if (sound.isElectric) return null;
+  return sound.isPedalled ? new PedalVoice(context, destination) : new EngineVoice(context, destination, sound);
 }
 
 /** An iPhone on silent mutes web audio unless the page says it plays media. */

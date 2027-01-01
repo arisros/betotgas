@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { BIKES } from "../content/catalog";
+import { BIKES, type EngineSound } from "../content/catalog";
 import { output, Sound, SOUND_GROUPS } from "./sound";
 
 class FakeNode {
@@ -94,4 +94,19 @@ test("a sample plays one group and ends by itself", () => {
   expect(SOUND_GROUPS.filter((group) => output!.isSampling(group))).toEqual(["nature"]);
   FakeContext.latest.currentTime = 2;
   expect(output!.isSampling("nature")).toBe(false);
+});
+
+test("an electric bike has nothing on the channel of the engine", () => {
+  const { sound: petrol, horn } = BIKES.get("matic");
+  const enginesOf = (engine: EngineSound) => {
+    startOnPhone({});
+    const connect = vi.spyOn(FakeNode.prototype, "connect");
+    const sound = new Sound();
+    sound.start({ sound: engine, horn });
+    const engines = connect.mock.calls.filter(([target]) => target === (output!.groups.engine as unknown)).length;
+    connect.mockRestore();
+    return engines;
+  };
+  expect(enginesOf(petrol)).toBeGreaterThan(0);
+  expect(enginesOf({ ...petrol, isElectric: true })).toBe(0);
 });

@@ -74,3 +74,17 @@ test("a friend's bicycle ticks as it rolls by and is silent when it stops", () =
   expect(levelAt(8)).toBeGreaterThan(0);
   expect(levelAt(0)).toBe(0);
 });
+
+test("a friend on an electric bike passes by without an engine", () => {
+  const matic = BIKES.get("matic");
+  const voices = new FriendVoices(context, speaker());
+  const road = { at: () => ({ heading: 0 }), toWorld: (s: number, d: number) => ({ x: d, y: 0, z: -s }) } as never;
+  const friend = { s: 5, d: 0, speed: 8, engine: 0.5, bike: matic.id, isHonking: false, isDown: false };
+  const pass = () => voices.update({ s: 0, d: 0, heading: 0, speed: 8 } as never, road, new Map([[1, friend]]) as never);
+  const find = vi.spyOn(BIKES, "get").mockReturnValue({ ...matic, sound: { ...matic.sound, isElectric: true } });
+  pass();
+  expect([started.length, voices.crowd]).toEqual([0, 0]);
+  find.mockRestore();
+  pass();
+  expect(started.length).toBeGreaterThan(0);
+});

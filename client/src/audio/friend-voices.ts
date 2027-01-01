@@ -214,6 +214,7 @@ export class FriendVoices {
   }
 
   private playEngine(id: number, friend: FriendBike, spec: BikeSpec, pan: number, distance: number, share: number, pitch: number): void {
+    if (spec.sound.isElectric) return releaseFrom(this.engines, id);
     let engine = this.engines.get(id);
     if (distance > (engine ? RELEASE_DISTANCE : EARSHOT) || (engine && engine.spec !== spec)) return releaseFrom(this.engines, id);
     const closeness = closenessOf(distance);
