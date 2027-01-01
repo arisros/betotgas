@@ -1,10 +1,11 @@
 # Credits
 
-The outside model files are the bus and the roadside shops. Add a row here before adding any outside work.
+The outside model files are the bus, the Raja 135 and the roadside shops. Add a row here before adding any outside work.
 
 | Asset | Author | Source | Licence | Changes |
 |---|---|---|---|---|
 | The bus, `client/src/content/models/bus.glb` | seenkonkgrng | [Bus jb5 Low Poly](https://sketchfab.com/3d-models/bus-jb5-low-poly-fae01c4c820c4a7b958c3de2b3b011ab) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Resized and turned, recoloured blue, and the maker names, badges and number plate painted out. The name on it is our own |
+| The Raja 135, `client/src/content/models/raja.glb` and `raja_far.glb` | haryaabima_visualgarage | [YAMAHA RX KING 2 STROKE](https://sketchfab.com/3d-models/yamaha-rx-king-2-stroke-haryaabima-visualgarage-fa9bad342a264ff4bd9974bce2e9521d) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Resized and thinned out, maker names and badges removed, wheels, chain, mirrors and tail lamps rebuilt, graphics cut out as plain shapes. The far model is rebuilt from its parts. The name on it is our own |
 | Warung nasi padang, `client/src/content/models/toko_padang.glb` | seenkonkgrng | [Warung nasi padang](https://sketchfab.com/3d-models/warung-nasi-padang-093f2dd15c3646a59c9a806b74998a7c) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Resized, simplified, textures other than the banner replaced by plain colours |
 | Minimart, `client/src/content/models/toko_indomart.glb` | Pojan | [minimarket - indomaret](https://sketchfab.com/3d-models/minimarket-indomaret-2f45dc4d4d8e4099ae9f141408a6fc60) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Neighbouring buildings and every photo removed, signs redrawn by us under the name Indomart, resized and simplified |
 | MBG kitchen and village co-op, `client/src/content/models/toko_mbg.glb` | seenkonkgrng | [Dapur MBG-KOPDES](https://sketchfab.com/3d-models/dapur-mbg-kopdes-21a6d37885be4a098a1a1fbd8b0d3e2e) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Resized, most textures replaced by plain colours |

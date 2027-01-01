@@ -28,8 +28,6 @@ const MAX_TRIANGLES = {
   kilat_far: 2000,
   trail: 20000,
   trail_far: 2000,
-  raja: 20000,
-  raja_far: 2000,
   tawon: 20000,
   tawon_far: 2000,
   sepeda: 20000,
