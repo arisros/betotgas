@@ -3,10 +3,16 @@ import type { RouteSpec } from "../sim/road/route";
 import { AIRS, type Air } from "./air";
 import { Glow } from "./glow";
 import type { Quality } from "./graphics";
-import { Sky, sunGlowGlsl } from "./sky";
+import { CLEAR_GLOW, Sky, sunGlowGlsl } from "./sky";
 
-const FOG_SHARE_OF_DRAW_DISTANCE = 0.62;
-const FOG_START = 14;
+/** Where the haze of rain ends, as a share of the draw distance, and where it starts. */
+const RAIN_FOG_SHARE = 0.62;
+const RAIN_FOG_START = 14;
+/** A clear day only hazes the far end, and just enough to hide what appears at the draw distance. */
+const CLEAR_FOG_SHARE = 0.95;
+const CLEAR_FOG_START = 100;
+/** The part of the draw distance that stays nearly clear when that is short. */
+const CLEAR_START_SHARE = 0.4;
 
 const MIST_START = 4;
 const MIST_END = 85;
@@ -19,10 +25,15 @@ const AIR_THINS_OVER = 24;
 /** Thin air must still hide the edge of the draw distance, so this stays above the fog's share of it. */
 const THINNEST_AIR = 0.65;
 const THICKEST_AIR = 2.5;
+/** A clear day has much the same air at every height. */
+const THINNEST_CLEAR_AIR = 0.95;
+const THICKEST_CLEAR_AIR = 1.15;
+/** Mist or rain at this strength or more looks the same as it would without the clear view. */
+const FULL_WEATHER = 0.5;
 
 /** The colour of the air, then the height of the road. A plain object, because three.js gives each material a copy of its own classes. */
 const air = { x: 0, y: 0, z: 0, w: 0 };
-/** How much of the sun gets through the mist. */
+/** How much of the sun's glow is in the air, then how far the weather is from a clear day. */
 const airSun = { x: 1, y: 0 };
 
 /**
@@ -50,7 +61,9 @@ function replaceFog(ofRoute: Air): void {
       float fogClimb = fogRay.y / ${AIR_THINS_OVER.toFixed(1)};
       float fogThickness = exp((air.w - cameraPosition.y) / ${AIR_THINS_OVER.toFixed(1)})
         * (abs(fogClimb) < 0.01 ? 1.0 : (1.0 - exp(-fogClimb)) / fogClimb);
-      fogThickness = clamp(fogThickness, ${THINNEST_AIR.toFixed(2)}, ${THICKEST_AIR.toFixed(2)});
+      fogThickness = clamp(fogThickness,
+        mix(${THINNEST_CLEAR_AIR.toFixed(2)}, ${THINNEST_AIR.toFixed(2)}, airSun.y),
+        mix(${THICKEST_CLEAR_AIR.toFixed(2)}, ${THICKEST_AIR.toFixed(2)}, airSun.y));
       vFog.rgb = air.rgb + airSun.x * sunGlow(fogRay / fogLength);
       vFog.a = smoothstep(fogNear, fogFar, fogLength * fogThickness);
     #endif`;
@@ -72,7 +85,7 @@ export class Atmosphere {
   private readonly fog: THREE.Fog;
   private readonly sky: Sky;
   private readonly glow: Glow;
-  private clearFogEnd: number;
+  private drawDistance = SKY_DRAW_DISTANCE;
 
   constructor(
     scene: THREE.Scene, { air = "dusk", mountain, skyline }: Pick<RouteSpec, "air" | "mountain" | "skyline">,
@@ -81,9 +94,8 @@ export class Atmosphere {
     this.air = AIRS[air];
     const { haze, sunlight, sunStrength, fromSky, fromGround, skylight } = this.air;
     this.sun = new THREE.DirectionalLight(sunlight, sunStrength);
-    this.fog = new THREE.Fog(haze, FOG_START);
+    this.fog = new THREE.Fog(haze, RAIN_FOG_START);
     this.sky = new Sky(this.air, mountain, this.fog.color, skyline);
-    this.clearFogEnd = this.fog.far;
     replaceFog(this.air);
     scene.environment = reflectionsOf(new Sky(this.air));
     scene.environmentIntensity = 0.55;
@@ -97,7 +109,7 @@ export class Atmosphere {
 
   setQuality({ shadowSize, shadowReach, drawDistance, hasGlow }: Quality): void {
     this.glow.setEnabled(hasGlow);
-    this.clearFogEnd = drawDistance * FOG_SHARE_OF_DRAW_DISTANCE;
+    this.drawDistance = drawDistance;
     this.sky.scale.setScalar(drawDistance / SKY_DRAW_DISTANCE);
     this.sun.castShadow = shadowSize > 0;
     // Only the fastest step has no shadows, so it also goes without clouds.
@@ -118,14 +130,19 @@ export class Atmosphere {
   /** `mist` goes from 0 in clear air to 1. */
   update(camera: THREE.Vector3, bike: THREE.Vector3, mist: number): void {
     const { lerp } = THREE.MathUtils;
-    this.fog.color.lerpColors(this.air.haze, this.air.mist, mist);
-    this.fog.near = lerp(FOG_START, MIST_START, mist);
-    this.fog.far = lerp(this.clearFogEnd, MIST_END, mist);
+    const { fog, drawDistance } = this;
+    const { haze, clear } = this.air;
+    const weather = Math.min(Math.max(mist, this.glow.wetness) / FULL_WEATHER, 1);
+    // First the air of rain and mist, then as much of the clear day as the weather leaves.
+    fog.color.lerpColors(haze, this.air.mist, mist).lerp(clear.distance, 1 - weather);
+    const clearStart = Math.min(CLEAR_FOG_START, drawDistance * CLEAR_START_SHARE);
+    fog.near = lerp(clearStart, lerp(RAIN_FOG_START, MIST_START, mist), weather);
+    fog.far = lerp(drawDistance * CLEAR_FOG_SHARE, lerp(drawDistance * RAIN_FOG_SHARE, MIST_END, mist), weather);
     this.sun.intensity = lerp(this.air.sunStrength, SUNLIGHT_IN_MIST, mist);
     const { r, g, b } = this.fog.color;
     Object.assign(air, { x: r, y: g, z: b, w: bike.y });
-    airSun.x = 1 - mist;
-    this.sky.update(mist, performance.now() / 1000);
+    Object.assign(airSun, { x: (1 - mist) * lerp(CLEAR_GLOW, 1, weather), y: weather });
+    this.sky.update(mist, performance.now() / 1000, weather);
     this.glow.setMist(mist);
     this.sky.position.copy(camera);
     this.sun.target.position.copy(bike);

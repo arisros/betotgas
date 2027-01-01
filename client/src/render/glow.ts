@@ -77,6 +77,7 @@ export class Glow {
   private thingsSeen = -1;
   private count = 0;
   private mist = 0;
+  private rainStrength = 0;
   private isOn = true;
   private readonly matrix = new THREE.Matrix4();
   private readonly instance = new THREE.Matrix4();
@@ -112,6 +113,11 @@ export class Glow {
     return this.count;
   }
 
+  /** How hard it rained in the last picture, from 0 to 1. */
+  get wetness(): number {
+    return this.rainStrength;
+  }
+
   setEnabled(isOn: boolean): void {
     this.isOn = isOn;
     this.mesh.visible = isOn;
@@ -123,11 +129,12 @@ export class Glow {
   }
 
   gather(camera: THREE.Camera): void {
-    if (!this.isOn) return;
+    // The air needs to know about rain even when nothing glows.
     this.look();
     const { rain, scene, mesh } = this;
-    const wetness = rain && this.isShown(rain) ? rain.material.opacity / FULL_RAIN : 0;
-    const weather = Math.min(Math.max(this.mist, wetness), 1);
+    this.rainStrength = rain && this.isShown(rain) ? Math.min(rain.material.opacity / FULL_RAIN, 1) : 0;
+    if (!this.isOn) return;
+    const weather = Math.min(Math.max(this.mist, this.rainStrength), 1);
     const { amount, grow, fadeFrom } = mesh.material.uniforms;
     amount!.value = this.dim * GLOW_IN_CLEAR_AIR * (1 - weather) + GLOW_FROM_WEATHER * weather + 0.1;
     grow!.value = 1 + GROWTH_FROM_WEATHER * weather;
