@@ -39,6 +39,18 @@ const GETS_UP_PER_SECOND = 8;
 const HANDS_OFF: Controls = { engineLoad: 0, clutch: 0, gearPedal: 0, frontBrake: 0, rearBrake: 0 };
 const FRIEND_BRAKES: Controls = { ...HANDS_OFF, frontBrake: 0.7, rearBrake: 0.7 };
 const SLIDE_LAMP_FROM = 0.1;
+const TAIL_BLOOM = 0.25;
+const BRAKE_BLOOM = 0.7;
+
+/** The bloom behind a tail lamp, dim until the brake is on. */
+function brakeBloom(lamp: THREE.Mesh): THREE.Object3D {
+  lamp.geometry.computeBoundingBox();
+  const { min, max } = lamp.geometry.boundingBox!;
+  const marker = new THREE.Object3D();
+  marker.userData.glow = { points: [(min.x + max.x) / 2, (min.y + max.y) / 2, min.z - 0.03, 0, 0, -1], color: 0xff1408, width: 0.8, height: 0.8, strength: TAIL_BLOOM };
+  lamp.add(marker);
+  return marker;
+}
 /** Kept apart from the scene, because a name is unreadable in a mirror. */
 export const NAME_LAYER = 1;
 
@@ -132,6 +144,7 @@ export class BikeView {
   private readonly pedals: Pedals | null;
   private readonly ownMaterials: THREE.Material[] = [];
   private readonly brakeLight: THREE.MeshStandardMaterial;
+  private readonly brakeBlooms: THREE.Object3D[] = [];
   private readonly tag: THREE.Sprite | null;
   private readonly mirrorGlass: THREE.MeshBasicMaterial | null = null;
   /** Looks back from behind the tail, so the bike itself is out of the picture. */
@@ -167,6 +180,11 @@ export class BikeView {
         if (node.material.name === "fabric") node.material = fabric;
         if (node.material.name === "brake") node.material = this.brakeLight;
       });
+      const lamps: THREE.Mesh[] = [];
+      copy.traverse((node) => {
+        if (node instanceof THREE.Mesh && node.material === this.brakeLight) lamps.push(node);
+      });
+      this.brakeBlooms.push(...lamps.map(brakeBloom));
       return copy;
     };
 
@@ -297,6 +315,7 @@ export class BikeView {
       this.runningGear.move(travel, pose.wheelie);
     }
     this.brakeLight.emissiveIntensity = pose.isBraking ? 2.5 : 0.4;
+    for (const bloom of this.brakeBlooms) bloom.userData.glow.strength = pose.isBraking ? BRAKE_BLOOM : TAIL_BLOOM;
   }
 
   showFromCockpit(isCockpit: boolean): void {

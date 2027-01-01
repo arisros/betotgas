@@ -33,6 +33,10 @@ const ROOFS = [0x8c2f22, 0xa4492c, 0x6e2a20, 0x44546a, 0x5a3b2e];
 const BIKES = [0x1d2f55, 0x8a1c16, 0x20242a, 0xc7c3b8, 0x1f4d33, 0xd07a12];
 const SHIRTS = [0xc2392b, 0x2c5aa0, 0xe8e4d8, 0x2f7d4f, 0xd9a520, 0x6b4c9a, 0x33373d];
 const GLASS = 0x2b3640;
+const LIT_GLASS = 0xffc46b;
+const LAMP_GLASS = 0xfff1b8;
+/** The share of windows with somebody up behind them. */
+const LIT_SHARE = 0.22;
 const STEEL = 0x5d646b;
 
 const unitBox = new THREE.BoxGeometry().toNonIndexed();
@@ -42,6 +46,13 @@ export class Shapes {
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly signs: THREE.BufferGeometry[] = [];
   private readonly color = new THREE.Color();
+  /** What gives light of its own, drawn without shading. */
+  private readonly lit: THREE.BufferGeometry[] = [];
+  private readonly windowBlooms: number[] = [];
+  private readonly lampBlooms: number[] = [];
+  private readonly boardBlooms: number[] = [];
+  /** Its own numbers, so that lighting a window moves nothing else in the town. */
+  private readonly whoIsUp = random(71);
   readonly frame = new THREE.Matrix4();
 
   /** Where the next shapes stand: a point on the ground, with their front (+Z) turned by `turn`. */
@@ -50,14 +61,14 @@ export class Shapes {
     return this;
   }
 
-  add(shape: THREE.BufferGeometry, hex: number): void {
+  add(shape: THREE.BufferGeometry, hex: number, into = this.parts): void {
     const part = shape.index ? shape.toNonIndexed() : shape.clone();
     part.deleteAttribute("uv");
     this.color.setHex(hex);
     const colors = new Float32Array(part.getAttribute("position").count * 3);
     for (let at = 0; at < colors.length; at += 3) this.color.toArray(colors, at);
     part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    this.parts.push(part.applyMatrix4(this.frame));
+    into.push(part.applyMatrix4(this.frame));
   }
 
   box(width: number, height: number, depth: number, x: number, y: number, z: number, hex: number): void {
@@ -74,6 +85,43 @@ export class Shapes {
     this.add(new THREE.PlaneGeometry(width, height).translate(x, y, z), hex);
   }
 
+  /** A pane that may have a light behind it. */
+  window(width: number, height: number, x: number, y: number, z: number): void {
+    if (this.whoIsUp() >= LIT_SHARE) return this.pane(width, height, x, y, z, GLASS);
+    this.add(new THREE.PlaneGeometry(width, height).translate(x, y, z), LIT_GLASS, this.lit);
+    this.bloomAt(this.windowBlooms, x, y, z + 0.05, 1);
+  }
+
+  /** The glass of a lamp that is on, and its bloom. */
+  lamp(width: number, height: number, depth: number, x: number, y: number, z: number): void {
+    this.add(unitBox.clone().scale(width, height, depth).translate(x, y, z), LAMP_GLASS, this.lit);
+    this.bloomAt(this.lampBlooms, x, y - height, z, 0);
+  }
+
+  private bloomAt(blooms: number[], x: number, y: number, z: number, ahead: 0 | 1): void {
+    const at = new THREE.Vector3(x, y, z).applyMatrix4(this.frame);
+    const way = new THREE.Vector3(0, 0, ahead).transformDirection(this.frame);
+    blooms.push(at.x, at.y, at.z, way.x, way.y, way.z);
+  }
+
+  /** What `meshes` needs besides, when something here gives light. */
+  private lights(): THREE.Object3D[] {
+    if (this.lit.length === 0 && this.boardBlooms.length === 0) return [];
+    const found: THREE.Object3D[] = [];
+    if (this.lit.length > 0) found.push(new THREE.Mesh(mergeGeometries(this.lit), new THREE.MeshBasicMaterial({ vertexColors: true })));
+    for (const [points, color, width, height, strength, reach] of [
+      [this.windowBlooms, LIT_GLASS, 2.6, 2.2, 0.6, 90],
+      [this.lampBlooms, LAMP_GLASS, 2.4, 2.4, 0.7, 150],
+      [this.boardBlooms, 0xfff0d0, 6.5, 2, 0.22, 70],
+    ] as const) {
+      if (points.length === 0) continue;
+      const bloom = new THREE.Object3D();
+      bloom.userData.glow = { points, color, width, height, strength, reach, isStill: true };
+      found.push(bloom);
+    }
+    return found;
+  }
+
   sign(index: number, width: number, height: number, x: number, y: number, z: number): void {
     const face = new THREE.PlaneGeometry(width, height).translate(x, y, z);
     const uv = face.getAttribute("uv");
@@ -81,7 +129,13 @@ export class Shapes {
     this.signs.push(face.applyMatrix4(this.frame));
   }
 
-  meshes(): THREE.Mesh[] {
+  /** A sign that is lit from behind, as over a shop. */
+  litSign(index: number, width: number, height: number, x: number, y: number, z: number): void {
+    this.sign(index, width, height, x, y, z);
+    this.bloomAt(this.boardBlooms, x, y, z + 0.05, 1);
+  }
+
+  meshes(): THREE.Object3D[] {
     const canvas = document.createElement("canvas");
     canvas.width = SIGN_PIXELS.width;
     canvas.height = SIGN_PIXELS.height * SIGNS.length;
@@ -103,11 +157,11 @@ export class Shapes {
     map.anisotropy = 8;
     const solid = new THREE.Mesh(mergeGeometries(this.parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
     solid.receiveShadow = true;
-    if (this.signs.length === 0) return [solid];
+    if (this.signs.length === 0) return [solid, ...this.lights()];
     const boards = new THREE.Mesh(
       mergeGeometries(this.signs), new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.25 }),
     );
-    return [solid, boards];
+    return [solid, boards, ...this.lights()];
   }
 }
 
@@ -129,8 +183,8 @@ export function house(shapes: Shapes, width: number, next: () => number): void {
   shapes.add(roof(width, depth, 1.5 + next(), height), pick(ROOFS, next));
   const front = depth / 2 + 0.03;
   shapes.pane(1, 2.1, -width / 4, 1.05, front, 0x6b4a2e);
-  shapes.pane(1.6, 1.1, width / 5, 1.6, front, GLASS);
-  if (height > 4) for (const x of [-width / 4, width / 4]) shapes.pane(1.4, 1.1, x, 4.2, front, GLASS);
+  shapes.window(1.6, 1.1, width / 5, 1.6, front);
+  if (height > 4) for (const x of [-width / 4, width / 4]) shapes.window(1.4, 1.1, x, 4.2, front);
 }
 
 function shophouse(shapes: Shapes, width: number, next: () => number): void {
@@ -144,10 +198,10 @@ function shophouse(shapes: Shapes, width: number, next: () => number): void {
   shapes.pane(width - 0.8, 2.5, 0, 1.25, front, 0x1f2326);
   shapes.box(width - 0.3, 0.14, 1.5, 0, 2.75, depth / 2 + 0.65, pick(ROOFS, next));
   for (let floor = 1; floor < floors; floor++) {
-    for (let x = -width / 2 + 1.3; x < width / 2 - 0.8; x += 2) shapes.pane(1.2, 1.3, x, floor * 3.1 + 1.6, front, GLASS);
+    for (let x = -width / 2 + 1.3; x < width / 2 - 0.8; x += 2) shapes.window(1.2, 1.3, x, floor * 3.1 + 1.6, front);
   }
   const board = Math.min(width - 0.6, 5);
-  shapes.sign(Math.floor(next() * SHOP_SIGNS.length), board, (board * SIGN_PIXELS.height) / SIGN_PIXELS.width, 0, 3.3, depth / 2 + 0.12);
+  shapes.litSign(Math.floor(next() * SHOP_SIGNS.length), board, (board * SIGN_PIXELS.height) / SIGN_PIXELS.width, 0, 3.3, depth / 2 + 0.12);
 }
 
 function scooter(shapes: Shapes, x: number, z: number, hex: number): void {
@@ -199,7 +253,7 @@ export function tree(shapes: Shapes, x: number, z: number, size: number): void {
 function lamp(shapes: Shapes): void {
   shapes.box(0.14, 5.6, 0.14, 0, 2.8, 0, STEEL);
   shapes.box(0.08, 0.08, 1.2, 0, 5.55, 0.6, STEEL);
-  shapes.box(0.28, 0.14, 0.5, 0, 5.5, 1.25, 0xfff1b8);
+  shapes.lamp(0.28, 0.14, 0.5, 0, 5.5, 1.25);
 }
 
 /** Circles of ground that are taken. */

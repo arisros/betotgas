@@ -57,6 +57,7 @@ export function createJunctions(road: Road, terrain: Terrain, shapes: Shapes): T
   if (junctions.length === 0) return root;
   const lamps = LAMPS.map(({ dark }) => new THREE.MeshBasicMaterial({ color: dark, fog: true }));
   const faces: THREE.BufferGeometry[][] = LAMPS.map(() => []);
+  const blooms: number[][] = LAMPS.map(() => []);
 
   /** A pole at `d` with an arm over the lane, its head turned to those who come from `-facing`. */
   const signal = (s: number, d: number, facing: 1 | -1) => {
@@ -69,6 +70,9 @@ export function createJunctions(road: Road, terrain: Terrain, shapes: Shapes): T
     for (const [headX, headY] of [[2.4, 5.2], [0, 3]] as const) {
       shapes.box(0.5, 1.4, 0.3, headX, headY, 0.12, HOUSING);
       LAMPS.forEach(({ y }, lamp) => {
+        const at = new THREE.Vector3(headX, headY + y, 0.3).applyMatrix4(shapes.frame);
+        const ahead = new THREE.Vector3(0, 0, 1).transformDirection(shapes.frame);
+        blooms[lamp]!.push(at.x, at.y, at.z, ahead.x, ahead.y, ahead.z);
         faces[lamp]!.push(new THREE.CircleGeometry(0.16, 10).translate(headX, headY + y, 0.28).applyMatrix4(shapes.frame));
       });
     }
@@ -111,7 +115,12 @@ export function createJunctions(road: Road, terrain: Terrain, shapes: Shapes): T
       const { color, lit, dark } = LAMPS[lamp]!;
       lamps[lamp]!.color.setHex(lightAt(Date.now() / 1000) === color ? lit : dark);
     };
-    root.add(face);
+    const bloom = new THREE.Object3D();
+    bloom.userData.glow = {
+      points: blooms[lamp], color: LAMPS[lamp]!.lit, width: 1.3, height: 1.3, isStill: true,
+      isLit: () => lightAt(Date.now() / 1000) === LAMPS[lamp]!.color,
+    };
+    root.add(face, bloom);
   });
   return root;
 }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { canvasTexture, glowTexture } from "./canvas-texture";
+import { glowAsBrake, glowAsHeadlights } from "./lamp-glow";
 
 /** Our own livery. No real company has this name. */
 const NAME = "SUGENG SLAMET";
@@ -45,6 +46,8 @@ export class BusView {
   constructor(body: THREE.BufferGeometry, brake: THREE.BufferGeometry, bodyMaterial: THREE.Material, brakeMaterial: THREE.Material) {
     this.body = new THREE.Mesh(body, bodyMaterial);
     this.brake = new THREE.Mesh(brake, brakeMaterial);
+    glowAsBrake(this.brake);
+    glowAsHeadlights(this.glow, HEADLIGHTS);
     this.root.add(this.body, this.brake, nameMesh(), this.glow);
     this.root.matrixAutoUpdate = false;
     this.root.visible = false;

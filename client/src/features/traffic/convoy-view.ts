@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MAX_CONVOY_BIKES } from "../../sim/traffic/convoy";
+import { glowAsBrake, glowAsSignal } from "./lamp-glow";
 
 const BLINK_CYCLE_SECONDS = 0.66;
 const LIT_AMBER = 0xffae00;
@@ -73,6 +74,8 @@ export class ConvoyView {
       const brake = new THREE.Mesh(parts.brake, brakeMaterial);
       const signalLeft = new THREE.Mesh(parts.signalLeft, signalMaterial);
       const flare = new THREE.Mesh(glowGeometry, glowMaterial);
+      glowAsBrake(brake);
+      glowAsSignal(signalLeft, LEFT_FLARES);
       slotRoot.add(body, paint, brake, signalLeft, flare);
       slotRoot.matrixAutoUpdate = false;
       slotRoot.visible = false;

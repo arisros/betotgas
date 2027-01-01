@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { RouteSpec } from "../sim/road/route";
 import { AIRS, type Air } from "./air";
+import { Glow } from "./glow";
 import type { Quality } from "./graphics";
 import { Sky, sunGlowGlsl } from "./sky";
 
@@ -70,6 +71,7 @@ export class Atmosphere {
   private readonly sun: THREE.DirectionalLight;
   private readonly fog: THREE.Fog;
   private readonly sky: Sky;
+  private readonly glow: Glow;
   private clearFogEnd: number;
 
   constructor(
@@ -86,12 +88,15 @@ export class Atmosphere {
     scene.environment = reflectionsOf(new Sky(this.air));
     scene.environmentIntensity = 0.55;
     scene.fog = this.fog;
+    // A morning is brighter than a dusk, so its lamps show less.
+    this.glow = new Glow(scene, air === "dusk" ? 1 : 0.5);
     this.sun.shadow.normalBias = 0.03;
     this.sun.shadow.intensity = 0.8;
     scene.add(new THREE.HemisphereLight(fromSky, fromGround, skylight), this.sun, this.sun.target, this.sky);
   }
 
-  setQuality({ shadowSize, shadowReach, drawDistance }: Quality): void {
+  setQuality({ shadowSize, shadowReach, drawDistance, hasGlow }: Quality): void {
+    this.glow.setEnabled(hasGlow);
     this.clearFogEnd = drawDistance * FOG_SHARE_OF_DRAW_DISTANCE;
     this.sky.scale.setScalar(drawDistance / SKY_DRAW_DISTANCE);
     this.sun.castShadow = shadowSize > 0;
@@ -121,6 +126,7 @@ export class Atmosphere {
     Object.assign(air, { x: r, y: g, z: b, w: bike.y });
     airSun.x = 1 - mist;
     this.sky.update(mist, performance.now() / 1000);
+    this.glow.setMist(mist);
     this.sky.position.copy(camera);
     this.sun.target.position.copy(bike);
     this.sun.position.copy(this.air.sunDirection).multiplyScalar(30).add(bike);
