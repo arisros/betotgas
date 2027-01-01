@@ -11,3 +11,5 @@
   #controls > #signal-left { left: calc(var(--left) + 132px); }
   #controls > #signal-right { left: calc(var(--left) + 186px); }
 }
+
+body.is-minimal #controls > .signal { display: none; }

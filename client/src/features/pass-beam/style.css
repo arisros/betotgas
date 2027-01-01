@@ -6,3 +6,5 @@
 @media (max-height: 460px) and (min-width: 560px) and (max-width: 799px) {
   #controls > #pass-beam { right: calc(var(--right) + 60px); margin-bottom: 194px; }
 }
+
+body.is-minimal #controls > #pass-beam { display: none; }
