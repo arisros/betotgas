@@ -13,6 +13,8 @@ export interface GameEvents {
   roster: undefined;
   /** `game.speaking` changed. */
   speaking: undefined;
+  /** `game.inVoice` changed. */
+  inVoice: undefined;
 }
 
 type Listener<Value> = (value: Value) => void;
