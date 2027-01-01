@@ -1,7 +1,7 @@
 import { BIKES, ROUTES } from "../../content/catalog";
 import type { Game } from "../../game/game";
 import { saveProfile } from "../../game/profile";
-import { build, find, slots } from "../../game/shell";
+import { build, find, showNotice, slots } from "../../game/shell";
 import { createChoices, type Choices } from "./choices";
 import { onBike } from "./garage";
 
@@ -53,12 +53,20 @@ function offerBikes(game: Game, places: readonly HTMLElement[]): void {
       await looks.add(look, showShare);
     } catch {
       if (!isLatest()) return;
-      sheet.root.classList.remove("is-downloading");
+      cancelDownload();
       bikes.refresh();
-      sheet.say("Gagal download. Cek koneksi, terus coba lagi.");
+      const problem = "Gagal download. Cek koneksi, terus coba lagi.";
+      sheet.say(problem);
+      if (!sheet.root.open) showNotice(problem);
       return;
     }
     if (!isLatest()) return;
+    cancelDownload();
+    // Another bike starts from a standstill, which would stop the rider in the middle of the road.
+    if (game.screen === "ride") {
+      showNotice("Motor baru udah siap. Jeda dulu buat ganti.");
+      return;
+    }
     game.switchBike(choice);
     saveProfile(profile);
     sheet.root.close();
@@ -67,10 +75,12 @@ function offerBikes(game: Game, places: readonly HTMLElement[]): void {
     id: "room-bikes", title: "Motor", shows: "bike", choices: BIKES.all, current: () => profile.bike, choose: (id) => void choose(id),
   });
   const sheet = createSheet("change-bike", "Ganti motor", bikes);
-  sheet.root.addEventListener("close", () => {
+  const cancelDownload = () => {
     latestChoice++;
     sheet.root.classList.remove("is-downloading");
-  });
+  };
+  find(sheet.root, ".cancel").addEventListener("click", cancelDownload);
+  sheet.root.addEventListener("cancel", cancelDownload);
   const openers = createOpeners("Ganti motor", places, () => {
     bikes.refresh();
     sheet.say("");
@@ -78,6 +88,10 @@ function offerBikes(game: Game, places: readonly HTMLElement[]): void {
   });
   game.events.on("screen", () => {
     sheet.root.close();
+    if (!game.roomCode) cancelDownload();
+    else if (game.screen === "ride" && sheet.root.classList.contains("is-downloading")) {
+      showNotice("Motor baru masih download. Jalan dulu pakai yang ini.");
+    }
     for (const opener of openers) opener.hidden = !game.roomCode;
   });
 }
