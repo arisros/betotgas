@@ -276,21 +276,18 @@ async fn broken_tcp_connections_do_not_disturb_the_server() {
         drop(stream);
         sleep(Duration::from_millis(50)).await;
     }
-    let mut kept = vec![
-        TcpStream::connect(server).await.unwrap(),
-        TcpStream::connect(server).await.unwrap(),
-    ];
+    let mut oldest = TcpStream::connect(server).await.unwrap();
     sleep(Duration::from_millis(50)).await;
-    let mut refused = TcpStream::connect(server).await.unwrap();
+    let _second = TcpStream::connect(server).await.unwrap();
+    sleep(Duration::from_millis(50)).await;
+    let _third = TcpStream::connect(server).await.unwrap();
     assert_eq!(
-        timeout(Duration::from_secs(1), refused.read(&mut [0; 1]))
+        timeout(Duration::from_secs(1), oldest.read(&mut [0; 1]))
             .await
             .unwrap()
             .unwrap_or(0),
         0
     );
-    kept.clear();
-    sleep(Duration::from_millis(100)).await;
     let rider = ride(voice, "a", Protocol::Tcp, None, Duration::from_secs(2)).await;
     assert!(rider.is_connected);
 }

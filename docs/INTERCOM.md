@@ -41,7 +41,7 @@ Voice is off until the server has an address for it. Without one, nothing about 
 
 The port has to be open to the internet for UDP and TCP. An HTTP proxy cannot carry it. If the port cannot be opened, the server says so and runs on without voice.
 
-Anyone can open a TCP connection to it. One that does not belong to a rider within 5 seconds is closed, one address may have 64 of those, and 500 connections are the limit for all together.
+Anyone can open a TCP connection to it. One that does not belong to a rider within 5 seconds is closed, one address may have 64 of those, and 500 connections are the limit for all together. When all 500 are taken, a new one replaces the oldest of the address that holds the most, but never a rider's.
 
 A browser gives a page the microphone only over https or on this computer.
 
