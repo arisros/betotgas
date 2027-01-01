@@ -18,6 +18,9 @@ const LEVEL_WITH_ROAD = 9;
 const LEAVING_ROAD = 16;
 /** Metres along either way from a mouth where that can matter. */
 const NEAR_MOUTH = 200;
+/** Metres around the way into a fork where the rail only holds a bike, since a rider steers hard there. */
+const FORGIVING_BEFORE = 40;
+const FORGIVING_AFTER = 60;
 /** Metres over which a bank changes. */
 const BANK_BLEND = 20;
 
@@ -218,6 +221,11 @@ export function withFork(road: Road, fork: Fork): Road {
     teaShareAt: (s) => onRoad(s, road.teaShareAt, () => 0),
     mistAt: (s) => onRoad(s, road.mistAt, () => 0),
     isOnFork: (s) => locate(s).t !== null,
+    isForkMouth(s, side) {
+      const place = locate(s);
+      if (place.t !== null) return place.t <= FORGIVING_AFTER;
+      return side === mouthSide && place.s >= at - FORGIVING_BEFORE && place.s <= at + FORGIVING_BEFORE;
+    },
     progress: (s) => onRoad(s, (place) => place, (t) => at + t * share),
     forkPlace: (along) => FORK_START + Math.min(Math.max((along - at) / share, 0), length),
     advance(s, metres, d) {

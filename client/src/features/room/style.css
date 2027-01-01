@@ -23,6 +23,12 @@
 #lobby li.is-speaking { box-shadow: inset 0 0 0 1.5px #2fbf5a; }
 @keyframes speaking { to { opacity: 0.55; } }
 
+.lead { flex: none; display: inline-block; width: 1.05em; height: 1.05em; color: var(--marking); }
+.lead svg { display: block; width: 100%; height: 100%; fill: currentcolor; stroke: currentcolor; stroke-width: 2; stroke-linejoin: round; }
+.lead.is-stand-in svg { fill: none; }
+#riders .lead { margin: 0 5px 0 -2px; vertical-align: -0.15em; }
+#lobby .lead { font-size: 1.1rem; }
+
 #share { order: 1; }
 /* Ten names need the width of the invitation, or they reach down to the turn signals. */
 #riders:has(li:nth-child(9)) { right: calc(var(--right) + 226px); column-gap: 8px; line-height: 1.05; }
@@ -100,6 +106,7 @@ body[data-screen="lobby"] #hud > :not(#notice) { display: none; }
   #riders i { width: 8px; height: 8px; margin-right: 5px; }
   #share { padding: 0; }
   #share span { display: none; }
+  body[data-screen="lobby"] #notice { top: var(--top); left: auto; right: calc(var(--right) + 64px); transform: none; font-size: 1.05rem; }
 }
 /* The large map takes that column, and shows the friends itself. */
 @media (max-height: 460px) and (min-width: 560px) {

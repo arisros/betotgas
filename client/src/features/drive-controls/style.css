@@ -141,17 +141,21 @@
   #steer-pad span { display: none; }
 }
 
-/* Minimal: gas and the two brakes, faint and without words. A bicycle keeps its sprint. */
-body.is-minimal #controls > :is(#horn, #lift, #clutch, #stand:not(.sprints)) { display: none; }
-body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #back-up) { font-size: 0; }
-body.is-minimal #controls > :is(#front-brake, #rear-brake) { --size: 66px; }
+/* Minimal: gas, the two brakes and the clutch of a bike that has one, faint and without words. A bicycle keeps its sprint. */
+body.is-minimal #controls > :is(#horn, #lift, #stand:not(.sprints)) { display: none; }
+body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #clutch, #back-up) { font-size: 0; }
+body.is-minimal #controls > :is(#front-brake, #rear-brake, #clutch) { --size: 66px; }
 body.is-minimal #controls > #back-up { --size: 52px; }
 body.is-minimal #controls > #throttle { --size: 96px; }
-body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #back-up):not(.held) {
+body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #clutch, #back-up):not(.held) {
   background: rgb(23 28 31 / 0.22);
   border-color: rgb(255 246 220 / 0.22);
   color: rgb(255 246 220 / 0.85);
 }
-body.is-minimal #controls > :is(#front-brake, #rear-brake) .icon { width: 30px; height: 30px; }
+body.is-minimal #controls > :is(#front-brake, #rear-brake, #clutch) .icon { width: 30px; height: 30px; }
 body.is-minimal #controls > #back-up .icon { width: 24px; height: 24px; }
 body.is-minimal #controls > #throttle .icon { width: 42px; height: 42px; }
+/* Right above the rear brake, where the left thumb already is. */
+@media (max-height: 460px) and (min-width: 560px) {
+  body.is-minimal #controls > #clutch { top: auto; bottom: var(--bottom); left: var(--left); margin-bottom: 84px; }
+}

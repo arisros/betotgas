@@ -26,6 +26,26 @@ describe("riding to Batu on autopilot", () => {
   );
 });
 
+describe("a thumb held towards the fork at its mouth", () => {
+  const { tuning } = BIKES.all[0]!;
+
+  it.each([12, 16, 20, 25])("does not put the bike into the rail at %i m/s", (speed) => {
+    for (const steer of [0.4, 0.7, 1]) {
+      for (const from of [60, 80, 90]) {
+        for (const held of [0.5, 0.8, 1.2]) {
+          let state = { ...startingState(from), speed };
+          for (let seconds = 0; seconds < 4 && state.s < FORK_START + 40 && !state.fall; seconds += STEP_SECONDS) {
+            const throttle = state.speed < speed ? 1 : 0;
+            const input = { throttle, frontBrake: 0, rearBrake: 0, isLifting: false, isStanding: false };
+            state = step(state, { ...input, steer: seconds < held ? -steer : 0 }, road, tuning);
+          }
+          expect(state.fall, `steer ${steer} from ${from} for ${held} s`).not.toBe("barrier");
+        }
+      }
+    }
+  });
+});
+
 describe("the brakes on the way down the fork", () => {
   it("fade for a rider who drags the rear one all the way", () => {
     const { tuning } = BIKES.all[0]!;

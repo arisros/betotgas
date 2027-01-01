@@ -18,6 +18,9 @@ pub type RelayedState = [u8; RIDE_STATE_BYTES - 1];
 pub enum ClientMessage {
     Join {
         route: String,
+        /// Missing in an older client.
+        #[serde(default)]
+        phone: String,
         #[serde(flatten)]
         profile: Box<Profile>,
     },
@@ -29,6 +32,7 @@ pub enum ClientMessage {
     Route {
         route: String,
     },
+    Leave,
 }
 
 /// What a rider can send as text once they are in the room.
@@ -37,6 +41,7 @@ pub enum RoomRequest {
     Relay(RoomMessage),
     ChangeProfile(Box<Profile>),
     ChangeRoute(String),
+    Leave,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -64,6 +69,15 @@ pub struct RosterEntry {
     pub profile: Profile,
 }
 
+/// Who may start the ride and change the route.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Leader {
+    pub id: u8,
+    /// Only until the leader of the room is back.
+    #[serde(rename = "isStandIn")]
+    pub is_stand_in: bool,
+}
+
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ServerMessage<'a> {
@@ -76,6 +90,7 @@ pub enum ServerMessage<'a> {
     },
     Roster {
         route: &'a str,
+        leader: Leader,
         players: &'a [RosterEntry],
     },
     Message {
@@ -119,6 +134,8 @@ pub struct Profile {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Join {
     pub route: String,
+    /// Random and only known to the phone, so a new connection can take the place of its old one. It can be empty.
+    pub phone: String,
     pub profile: Profile,
 }
 
@@ -135,11 +152,20 @@ pub fn parse_join(text: &str) -> Result<Join, RejectReason> {
     if message["type"] == "join" && message["version"] != PROTOCOL_VERSION {
         return Err(RejectReason::Version);
     }
-    let Ok(ClientMessage::Join { route, profile }) = serde_json::from_value(message) else {
+    let Ok(ClientMessage::Join {
+        route,
+        phone,
+        profile,
+    }) = serde_json::from_value(message)
+    else {
         return Err(RejectReason::Invalid);
     };
     match checked(*profile) {
-        Some(profile) if is_id(&route) => Ok(Join { route, profile }),
+        Some(profile) if is_id(&route) && (phone.is_empty() || is_id(&phone)) => Ok(Join {
+            route,
+            phone,
+            profile,
+        }),
         _ => Err(RejectReason::Invalid),
     }
 }
@@ -178,6 +204,7 @@ pub fn parse_room_request(text: &str) -> Option<RoomRequest> {
             checked(*profile).map(|profile| RoomRequest::ChangeProfile(Box::new(profile)))
         }
         ClientMessage::Route { route } if is_id(&route) => Some(RoomRequest::ChangeRoute(route)),
+        ClientMessage::Leave => Some(RoomRequest::Leave),
         _ => None,
     }
 }
@@ -306,9 +333,14 @@ mod tests {
         profile.visor_color = "#c9962e".into();
         let roster = ServerMessage::Roster {
             route: "bukit-kopi",
+            leader: Leader {
+                id: 1,
+                is_stand_in: true,
+            },
             players: &[RosterEntry { id: 1, profile }],
         }
         .to_json();
+        assert!(roster.contains(r#""leader":{"id":1,"isStandIn":true}"#));
         assert!(roster.contains(r#""body":"","helmet":"classic","build":"tall""#));
         assert!(
             roster.contains(r##""helmetStyle":"plain","helmetColor":"","visorColor":"#c9962e""##)

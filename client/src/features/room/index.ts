@@ -5,10 +5,12 @@ import type { Game } from "../../game/game";
 import { build, find, icon, MICROPHONE, showNotice, slots } from "../../game/shell";
 import { MAX_PLAYERS, RideFlag } from "../../net/codec";
 import { secondsSince, SEND_INTERVAL_MS, SendClock, type Tick } from "../../net/send-clock";
-import { Room, type RejectReason, type RosterEntry } from "../../net/room";
+import { Room, type Leader, type RejectReason, type RosterEntry } from "../../net/room";
 import { Friends } from "./friends";
-import { leaderOf, nextStep } from "./gathering";
+import { nextStep } from "./gathering";
+import { createLeadMark, leadNews } from "./lead";
 import { createLobby } from "./lobby";
+import { keepPhoneKey } from "./phone-key";
 import { Preparation } from "./preparation";
 import { checkRoute, rejoinAfterLoading, takeRejoin } from "./room-route";
 
@@ -46,11 +48,12 @@ function sendRide(room: Room, { ride, input, controls, screen, telemetry, road }
   }, intervals);
 }
 
-function riderRow({ id, name, color }: RosterEntry, ownId: number): HTMLElement {
+function riderRow({ id, name, color }: RosterEntry, ownId: number, leader: Leader | null): HTMLElement {
   const row = build(`<li><i></i>${icon(MICROPHONE)}<span></span></li>`);
   row.dataset.rider = String(id);
   find(row, "i").style.setProperty("--color", color);
   find(row, "span").textContent = id === ownId ? `${name} (lo)` : name;
+  if (leader?.id === id) find(row, "i").after(createLeadMark(leader));
   return row;
 }
 
@@ -87,8 +90,10 @@ export default {
     });
     const friends = new Friends(game, preparation);
     let room: Room | null = null;
+    const phone = keepPhoneKey();
     let roster: RosterEntry[] = [];
     let ownId: number | null = null;
+    let leader: Leader | null = null;
     const shares = new Map<number, number>();
     const riding = new Set<number>();
     let sentShare = -1;
@@ -110,21 +115,24 @@ export default {
     game.events.on("inVoice", showVoices);
     const refreshLobby = () => {
       if (game.screen !== "lobby") return;
-      const gathering = { riders: roster, ownId, shares, riding, isReady: preparation.isReady && looks.has(game.profile) };
+      const gathering = { riders: roster, ownId, leader, shares, riding, isReady: preparation.isReady && looks.has(game.profile) };
       if (nextStep(gathering).mustFollow) game.setOff();
       else lobby.show({ ...gathering, ownShare: preparation.share });
       showVoices();
     };
-    const setRoster = (players: RosterEntry[], id: number | null) => {
+    const setRoster = (players: RosterEntry[], id: number | null, newLeader: Leader | null) => {
+      const news = leadNews(leader, newLeader, players, id);
+      if (news) showNotice(news);
+      leader = newLeader;
       roster = players;
       ownId = id;
       Object.assign(game, { roster, ownId });
-      const isLeading = id !== null && leaderOf(players)?.id === id;
+      const isLeading = id !== null && leader?.id === id;
       game.changeRoomRoute = isLeading ? (route) => room?.changeRoute(route) : null;
       for (const known of [shares, riding]) {
         for (const rider of known.keys()) if (!players.some((player) => player.id === rider)) known.delete(rider);
       }
-      riders.replaceChildren(...players.map((player) => riderRow(player, id ?? -1)));
+      riders.replaceChildren(...players.map((player) => riderRow(player, id ?? -1, leader)));
       friends.setRoster(players.filter((player) => player.id !== id));
       preparation.prepare(players.length > 0 ? [{ ...game.profile }, ...players] : []);
       sentShare = -1;
@@ -155,7 +163,7 @@ export default {
       const check = checkRoute(roomRoute, game.road.route, isBackOnTheRoad);
       if (check === "same") return true;
       if (check === "follow") {
-        room?.leave();
+        room?.disconnect();
         rejoinAfterLoading(code);
         visitRoute(roomRoute!);
       } else game.leave(ROUTE_PROBLEMS[check]);
@@ -166,11 +174,11 @@ export default {
       if (!code) return;
       let wasConnected = false;
       lobby.open(code, game.road.route.name);
-      room = new Room(code, { ...game.profile }, game.road.route.id, {
-        onRoster(players, id, roomRoute) {
+      room = new Room(code, { ...game.profile }, game.road.route.id, phone, {
+        onRoster(players, id, roomRoute, roomLeader) {
           if (!isOnRouteOf(code, roomRoute, false)) return;
           game.parkingSpot = id;
-          setRoster(players, id);
+          setRoster(players, id, roomLeader);
         },
         onStates(states) {
           friends.receive(states);
@@ -182,7 +190,7 @@ export default {
           game.voicePass = voicePass ?? null;
           if (isConnected) showNotice(wasConnected ? "Nyambung lagi" : "");
           else {
-            setRoster([], null);
+            setRoster([], null, null);
             showNotice("Koneksi putus, nyoba lagi...", true);
           }
           wasConnected ||= isConnected;
@@ -202,7 +210,7 @@ export default {
       game.roomMessages.connect(null);
       room = null;
       game.voicePass = null;
-      setRoster([], null);
+      setRoster([], null, null);
       share.hidden = true;
       showNotice("");
       history.replaceState(null, "", location.pathname + location.search);

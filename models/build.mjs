@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { availableParallelism } from "node:os";
 import { promisify } from "node:util";
+import { convert } from "./vendor/bus.mjs";
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -76,16 +77,16 @@ const MAX_TRIANGLES = {
   lapak_oleholeh: 2500,
   rumah_oleholeh: 4000,
   gerbang_batu: 6000,
-  angkot: 2500,
-  truk: 2500,
-  truk_boks: 2500,
-  truk_ayam: 3800,
-  pikap_babi: 2500,
+  angkot: 4000,
+  truk: 4000,
+  truk_boks: 4000,
+  truk_ayam: 5500,
+  pikap_babi: 4500,
   motor_warga: 2500,
   motor_ibu: 2500,
   gerobak_putu: 2500,
   bus: 3000,
-  suv: 2500,
+  suv: 4000,
   spbu: 9000,
   rest_area: 9000,
 };
@@ -113,8 +114,8 @@ function withoutExtras(glb) {
   return Buffer.concat([header, json, glb.subarray(jsonEnd)]);
 }
 
-/** Buildings and stalls, which the client copies into one mesh. Others are drawn from the file as it is. */
-const PACKED = /^(lapak|masjid|gerbang|huruf|tugu|pos_polisi|resto|bukit|jembatan|warpat|rumah_)/;
+/** Buildings, stalls and traffic, whose corners the client copies into floats. Others are drawn from the file as it is. */
+const PACKED = /^(lapak|masjid|gerbang|huruf|tugu|pos_polisi|resto|bukit|jembatan|warpat|rumah_|angkot|truk|pikap|suv|bus)/;
 const SHORT = 5122;
 const BYTE = 5120;
 
@@ -192,13 +193,19 @@ function packed(glb) {
   return Buffer.concat([header, json, binaryHeader, ...chunks]);
 }
 
+/** Outside models, which are repainted from their own file instead of built from code. */
+const OUTSIDE = { bus: convert };
+
 async function buildModel(name) {
   const glb = join(outputDir, `${name}.glb`);
   const preview = join(outputDir, `${name}.png`);
   const source = join(here, "src", `${name}.sculta`);
-  await run(process.execPath, [
-    sculta, "eval", "--strict", "--scene", "--out", glb, "--render", preview, "--size", "1000", source,
-  ]);
+  if (name in OUTSIDE) await writeFile(glb, OUTSIDE[name](await readFile(join(here, "vendor", `${name}.glb`))));
+  else {
+    await run(process.execPath, [
+      sculta, "eval", "--strict", "--scene", "--out", glb, "--render", preview, "--size", "1000", source,
+    ]);
+  }
   const triangles = await countTriangles(glb);
   const limit = MAX_TRIANGLES[name] ?? MAX_PIECE_TRIANGLES[name.split("_")[0]];
   if (limit === undefined) throw new Error(`${name}: add a triangle budget to build.mjs`);
@@ -211,7 +218,7 @@ async function buildModel(name) {
 const requested = process.argv.slice(2);
 const names = requested.length
   ? requested
-  : (await readdir(join(here, "src"))).map((file) => file.replace(/\.sculta$/, ""));
+  : [...(await readdir(join(here, "src"))).map((file) => file.replace(/\.sculta$/, "")), ...Object.keys(OUTSIDE)];
 
 await mkdir(outputDir, { recursive: true });
 await mkdir(clientDir, { recursive: true });

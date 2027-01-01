@@ -1,7 +1,8 @@
 import { BIKES } from "../../content/catalog";
 import { build, find, icon, MICROPHONE, slots } from "../../game/shell";
-import type { RosterEntry } from "../../net/room";
+import type { Leader, RosterEntry } from "../../net/room";
 import { nextStep, type Gathering } from "./gathering";
+import { createLeadMark, leadTitle } from "./lead";
 
 interface LobbyState extends Omit<Gathering, "riders"> {
   riders: readonly RosterEntry[];
@@ -19,12 +20,17 @@ export interface Lobby {
   show(state: LobbyState): void;
 }
 
-function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null): HTMLElement {
+function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null, leader: Leader | null): HTMLElement {
   const row = build(`<li><i></i>${icon(MICROPHONE)}<span><b></b><small></small></span><em></em></li>`);
   row.dataset.rider = String(id);
   row.style.setProperty("--color", color);
   find(row, "b").textContent = id === ownId ? `${name} (lo)` : name;
-  find(row, "small").textContent = BIKES.get(bike).name;
+  const details = [BIKES.get(bike).name];
+  if (leader?.id === id) {
+    find(row, "i").after(createLeadMark(leader));
+    details.unshift(leadTitle(leader));
+  }
+  find(row, "small").textContent = details.join(" · ");
   return row;
 }
 
@@ -55,10 +61,10 @@ export function createLobby({ onStart, onInvite, onLeave }: LobbyEvents): Lobby 
       find(element, "#lobby-room span").textContent = `Rute ${routeName}`;
     },
     show(state) {
-      const { riders, ownId, ownShare, shares, riding } = state;
-      const roster = JSON.stringify([riders, ownId]);
+      const { riders, ownId, leader, ownShare, shares, riding } = state;
+      const roster = JSON.stringify([riders, ownId, leader]);
       if (roster !== listed) {
-        list.replaceChildren(...riders.map((rider) => riderRow(rider, ownId)));
+        list.replaceChildren(...riders.map((rider) => riderRow(rider, ownId, leader)));
         listed = roster;
       }
       riders.forEach(({ id }, index) => {

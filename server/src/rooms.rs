@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use axum::extract::ws::Message;
 use serde::Serialize;
@@ -6,7 +7,7 @@ use squadline::Voice;
 use tokio::sync::mpsc;
 
 use crate::protocol::{
-    Join, Profile, RejectReason, RelayedState, RoomMessage, RosterEntry, ServerMessage,
+    Join, Leader, Profile, RejectReason, RelayedState, RoomMessage, RosterEntry, ServerMessage,
     encode_snapshot,
 };
 use crate::talks::Seat;
@@ -15,18 +16,46 @@ use crate::voice::VoicePass;
 pub const MAX_PLAYERS: usize = 10;
 const MAX_ROOMS: usize = 200;
 pub const OUTBOX_MESSAGES: usize = 32;
+/// Long enough for a slow phone to load another route.
+const LEAD_KEPT_FOR: Duration = Duration::from_secs(120);
 
 struct Player {
+    connection: u64,
+    phone: String,
     profile: Profile,
     outbox: mpsc::Sender<Message>,
     state: Option<RelayedState>,
     voice: Option<VoicePass>,
 }
 
+/// A player id can change hands, so one connection is told from the next by its number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub id: u8,
+    connection: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Departure {
+    /// The rider chose to go.
+    Left,
+    /// The connection ended, and the rider can come back.
+    Lost,
+}
+
+/// The first rider of a room, until they leave it or stay away for too long.
+#[derive(Default)]
+struct Lead {
+    connection: u64,
+    phone: String,
+    gone_since: Option<Instant>,
+}
+
 #[derive(Default)]
 struct Room {
-    /// Chosen by the first rider and kept until the room is empty.
+    /// Chosen by whoever leads.
     route: String,
+    lead: Lead,
     players: [Option<Player>; MAX_PLAYERS],
     has_new_state: bool,
 }
@@ -91,22 +120,52 @@ impl Rooms {
     pub fn join(
         &mut self,
         code: &str,
-        Join { route, profile }: Join,
-        outbox: mpsc::Sender<Message>,
-    ) -> Result<u8, RejectReason> {
-        if !self.rooms.contains_key(code) && self.rooms.len() >= MAX_ROOMS {
-            return Err(RejectReason::Full);
-        }
-        let room = self.rooms.entry(code.to_owned()).or_insert_with(|| Room {
+        Join {
             route,
+            phone,
+            profile,
+        }: Join,
+        outbox: mpsc::Sender<Message>,
+    ) -> Result<Place, RejectReason> {
+        if !self.rooms.contains_key(code) && self.rooms.len() >= MAX_ROOMS {
+            self.rooms.retain(|_, room| !room.is_empty());
+            if self.rooms.len() >= MAX_ROOMS {
+                return Err(RejectReason::Full);
+            }
+        }
+        let connection = self.riders_so_far + 1;
+        let room = self.rooms.entry(code.to_owned()).or_insert_with(|| Room {
+            route: route.clone(),
+            lead: Lead {
+                connection,
+                ..Lead::default()
+            },
             ..Room::default()
         });
+        if let Some(lost) = room.take_lost_connection(&phone) {
+            if lost.connection == room.lead.connection {
+                room.lead.gone_since = Some(Instant::now());
+            }
+            if let (Some(voice), Some(pass)) = (&self.voice, lost.voice) {
+                voice.leave(code, &pass.member);
+            }
+            // The others start afresh with this rider, since a reloaded page counts its states from zero.
+            room.broadcast_roster();
+        }
         let id = room
             .players
             .iter()
             .position(Option::is_none)
             .ok_or(RejectReason::Full)?;
-        self.riders_so_far += 1;
+        if room.lead.gone_since.is_some() && !phone.is_empty() && room.lead.phone == phone {
+            // Alone they can have chosen another route in the menu before they came back.
+            if room.is_empty() {
+                room.route = route;
+            }
+            room.lead.connection = connection;
+            room.lead.gone_since = None;
+        }
+        self.riders_so_far = connection;
         let voice =
             (self.voice.as_ref()).and_then(|_| VoicePass::new(id as u8, self.riders_so_far));
         let welcome = ServerMessage::Welcome {
@@ -116,7 +175,12 @@ impl Rooms {
         }
         .to_json();
         let _ = outbox.try_send(Message::text(welcome));
+        if room.lead.connection == connection {
+            room.lead.phone.clone_from(&phone);
+        }
         room.players[id] = Some(Player {
+            connection,
+            phone,
             profile,
             outbox,
             state: None,
@@ -124,36 +188,66 @@ impl Rooms {
         });
         room.has_new_state = true;
         room.broadcast_roster();
-        Ok(id as u8)
+        Ok(Place {
+            id: id as u8,
+            connection,
+        })
     }
 
-    pub fn leave(&mut self, code: &str, id: u8) {
+    pub fn leave(&mut self, code: &str, place: Place, departure: Departure) {
         let Some(room) = self.rooms.get_mut(code) else {
             return;
         };
-        let rider = room.players[id as usize].take();
+        if !room.holds(place) {
+            return;
+        }
+        let rider = room.players[usize::from(place.id)].take();
         if let (Some(voice), Some(pass)) = (&self.voice, rider.and_then(|rider| rider.voice)) {
             voice.leave(code, &pass.member);
         }
-        if room.players.iter().all(Option::is_none) {
+        if room.lead.connection == place.connection {
+            // Without the id of a phone nobody can be told to be the leader who comes back.
+            if departure == Departure::Lost && !room.lead.phone.is_empty() {
+                room.lead.gone_since = Some(Instant::now());
+            } else {
+                room.pass_lead_on();
+            }
+        }
+        if room.is_empty() && room.lead.gone_since.is_none() {
             self.rooms.remove(code);
         } else {
             room.broadcast_roster();
         }
     }
 
-    pub fn update_state(&mut self, code: &str, id: u8, state: RelayedState) {
+    /// Whoever stands in for a leader that stayed away too long now leads. An empty room ends instead.
+    pub fn settle_leads(&mut self, now: Instant) {
+        self.rooms.retain(|_, room| {
+            let is_given_up = (room.lead.gone_since)
+                .is_some_and(|since| now.saturating_duration_since(since) >= LEAD_KEPT_FOR);
+            if !is_given_up {
+                return true;
+            }
+            room.pass_lead_on();
+            room.broadcast_roster();
+            !room.is_empty()
+        });
+    }
+
+    pub fn update_state(&mut self, code: &str, place: Place, state: RelayedState) {
         if let Some(room) = self.rooms.get_mut(code)
-            && let Some(player) = &mut room.players[id as usize]
+            && room.holds(place)
+            && let Some(player) = &mut room.players[usize::from(place.id)]
         {
             player.state = Some(state);
             room.has_new_state = true;
         }
     }
 
-    pub fn change_profile(&mut self, code: &str, id: u8, profile: Profile) {
+    pub fn change_profile(&mut self, code: &str, place: Place, profile: Profile) {
         if let Some(room) = self.rooms.get_mut(code)
-            && let Some(player) = &mut room.players[id as usize]
+            && room.holds(place)
+            && let Some(player) = &mut room.players[usize::from(place.id)]
             && player.profile != profile
         {
             player.profile = profile;
@@ -161,13 +255,13 @@ impl Rooms {
         }
     }
 
-    /// Only the rider in the first seat decides, as they do about the start.
-    pub fn change_route(&mut self, code: &str, id: u8, route: String) {
-        let Some(room) = self.rooms.get_mut(code) else {
+    /// Only whoever leads now decides, as they do about the start.
+    pub fn change_route(&mut self, code: &str, place: Place, route: String) {
+        let Some(room) = self.rooms.get_mut(code).filter(|room| room.holds(place)) else {
             return;
         };
-        let leader = room.players.iter().position(Option::is_some);
-        if leader != Some(id as usize) || room.route == route {
+        let is_leading = (room.leader()).is_some_and(|leader| leader.id == place.id);
+        if !is_leading || room.route == route {
             return;
         }
         room.route = route;
@@ -177,15 +271,16 @@ impl Rooms {
         room.broadcast_roster();
     }
 
-    pub fn relay_message(&self, code: &str, from: u8, message: &RoomMessage) {
-        let Some(room) = self.rooms.get(code) else {
+    pub fn relay_message(&self, code: &str, place: Place, message: &RoomMessage) {
+        let Some(room) = self.rooms.get(code).filter(|room| room.holds(place)) else {
             return;
         };
+        let from = place.id;
         let RoomMessage { name, data } = message;
         let relayed = Message::text(ServerMessage::Message { from, name, data }.to_json());
         for (id, player) in room.players.iter().enumerate() {
             if let Some(player) = player
-                && id != from as usize
+                && id != usize::from(from)
             {
                 let _ = player.outbox.try_send(relayed.clone());
             }
@@ -213,12 +308,9 @@ impl Rooms {
     }
 
     pub fn counts(&self) -> (usize, usize) {
-        let players = self
-            .rooms
-            .values()
-            .map(|room| room.players.iter().flatten().count())
-            .sum();
-        (self.rooms.len(), players)
+        let riders_in = |room: &Room| room.players.iter().flatten().count();
+        let occupied = self.rooms.values().filter(|room| !room.is_empty());
+        (occupied.count(), self.rooms.values().map(riders_in).sum())
     }
 
     /// The fullest room comes first.
@@ -226,6 +318,7 @@ impl Rooms {
         let mut rooms: Vec<_> = self
             .rooms
             .iter()
+            .filter(|(_, room)| !room.is_empty())
             .map(|(code, room)| RoomOverview {
                 code: code.clone(),
                 route: room.route.clone(),
@@ -249,7 +342,49 @@ impl Rooms {
 }
 
 impl Room {
+    fn holds(&self, Place { id, connection }: Place) -> bool {
+        self.players[usize::from(id)]
+            .as_ref()
+            .is_some_and(|player| player.connection == connection)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.players.iter().all(Option::is_none)
+    }
+
+    /// The first seat stands in while the leader is away.
+    fn leader(&self) -> Option<Leader> {
+        let seats = || self.players.iter().enumerate();
+        let holds_lead = |player: &Player| player.connection == self.lead.connection;
+        let own = seats().find(|(_, player)| player.as_ref().is_some_and(holds_lead));
+        let (id, _) = own.or_else(|| seats().find(|(_, player)| player.is_some()))?;
+        Some(Leader {
+            id: id as u8,
+            is_stand_in: own.is_none(),
+        })
+    }
+
+    fn pass_lead_on(&mut self) {
+        let next = self.players.iter().flatten().next();
+        self.lead = next.map_or_else(Lead::default, |player| Lead {
+            connection: player.connection,
+            phone: player.phone.clone(),
+            gone_since: None,
+        });
+    }
+
+    /// A phone that connects again is here twice until the server notices that its old connection is dead.
+    fn take_lost_connection(&mut self, phone: &str) -> Option<Player> {
+        let is_same = |player: &mut Player| !phone.is_empty() && player.phone == phone;
+        self.players
+            .iter_mut()
+            .find_map(|player| player.take_if(is_same))
+    }
+
     fn broadcast_roster(&self) {
+        let Some(leader) = self.leader() else {
+            return;
+        };
         let players: Vec<_> = self
             .players
             .iter()
@@ -263,6 +398,7 @@ impl Room {
             .collect();
         let roster = ServerMessage::Roster {
             route: &self.route,
+            leader,
             players: &players,
         };
         let roster = Message::text(roster.to_json());
@@ -283,6 +419,7 @@ mod tests {
     fn rider_on(route: &str, name: &str) -> Join {
         Join {
             route: route.into(),
+            phone: String::new(),
             profile: Profile {
                 name: name.into(),
                 color: "#d8342b".into(),
@@ -315,28 +452,113 @@ mod tests {
     }
 
     #[test]
-    fn only_the_first_seat_changes_the_route_and_old_places_are_forgotten() {
+    fn only_the_leader_changes_the_route_and_old_places_are_forgotten() {
         let mut rooms = Rooms::default();
         let (outbox, mut inbox) = mpsc::channel(OUTBOX_MESSAGES);
-        for name in ["A", "B"] {
-            rooms.join("ABC234", rider(name), outbox.clone()).unwrap();
-        }
-        rooms.update_state("ABC234", 1, [7; 19]);
+        let [first, second] =
+            ["A", "B"].map(|name| rooms.join("ABC234", rider(name), outbox.clone()).unwrap());
+        rooms.update_state("ABC234", second, [7; 19]);
         while inbox.try_recv().is_ok() {}
 
-        rooms.change_route("ABC234", 1, "puncak".into());
+        rooms.change_route("ABC234", second, "puncak".into());
         assert!(inbox.try_recv().is_err());
 
-        rooms.change_route("ABC234", 0, "puncak".into());
+        rooms.change_route("ABC234", first, "puncak".into());
         let roster = inbox.try_recv().unwrap().into_text().unwrap();
         assert!(roster.contains(r#""type":"roster","route":"puncak""#));
         while inbox.try_recv().is_ok() {}
         rooms.broadcast_snapshots(5);
         assert!(inbox.try_recv().is_err());
 
-        rooms.leave("ABC234", 0);
-        rooms.change_route("ABC234", 1, "lawu".into());
+        rooms.leave("ABC234", first, Departure::Left);
+        rooms.change_route("ABC234", second, "lawu".into());
         assert_eq!(rooms.overview()[0].route, "lawu");
+    }
+
+    fn on_phone(name: &str, phone: &str) -> Join {
+        Join {
+            phone: phone.into(),
+            ..rider(name)
+        }
+    }
+
+    fn leader_of(rooms: &Rooms) -> (u8, bool) {
+        let leader = rooms.rooms["ABC234"].leader().unwrap();
+        (leader.id, leader.is_stand_in)
+    }
+
+    #[test]
+    fn a_leader_who_comes_back_leads_again() {
+        let mut rooms = Rooms::default();
+        let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        let join = |rooms: &mut Rooms, name, phone| {
+            rooms.join("ABC234", on_phone(name, phone), outbox.clone())
+        };
+        let aris = join(&mut rooms, "Aris", "a1").unwrap();
+        let budi = join(&mut rooms, "Budi", "b2").unwrap();
+        assert_eq!(leader_of(&rooms), (0, false));
+
+        rooms.leave("ABC234", aris, Departure::Lost);
+        assert_eq!(leader_of(&rooms), (1, true));
+        join(&mut rooms, "Sekar", "c3").unwrap();
+        assert_eq!(leader_of(&rooms), (0, true));
+        rooms.leave("ABC234", budi, Departure::Left);
+        join(&mut rooms, "Aris", "a1").unwrap();
+        assert_eq!(leader_of(&rooms), (1, false));
+
+        join(&mut rooms, "Aris", "a1").unwrap();
+        assert_eq!(leader_of(&rooms), (1, false));
+    }
+
+    #[test]
+    fn a_leader_who_leaves_or_stays_away_is_replaced_for_good() {
+        let mut rooms = Rooms::default();
+        let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        let [aris, budi, _] = [("Aris", "a1"), ("Budi", "b2"), ("Sekar", "c3")]
+            .map(|(name, id)| (rooms.join("ABC234", on_phone(name, id), outbox.clone())).unwrap());
+        rooms.leave("ABC234", aris, Departure::Left);
+        assert_eq!(leader_of(&rooms), (1, false));
+
+        rooms.leave("ABC234", budi, Departure::Lost);
+        rooms.settle_leads(Instant::now());
+        assert_eq!(leader_of(&rooms), (2, true));
+        rooms.settle_leads(Instant::now() + LEAD_KEPT_FOR);
+        assert_eq!(leader_of(&rooms), (2, false));
+        (rooms.join("ABC234", on_phone("Budi", "b2"), outbox)).unwrap();
+        assert_eq!(leader_of(&rooms), (2, false));
+    }
+
+    #[test]
+    fn a_room_waits_while_every_phone_loads_the_new_route() {
+        let mut rooms = Rooms::default();
+        let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        let riders = [("Aris", "a1"), ("Budi", "b2")];
+        let places = riders.map(|(name, phone)| {
+            (rooms.join("ABC234", on_phone(name, phone), outbox.clone())).unwrap()
+        });
+        rooms.change_route("ABC234", places[0], "puncak".into());
+        for place in places {
+            rooms.leave("ABC234", place, Departure::Lost);
+        }
+        assert_eq!(rooms.counts(), (0, 0));
+        assert!(rooms.overview().is_empty());
+
+        (rooms.join("ABC234", on_phone("Budi", "b2"), outbox.clone())).unwrap();
+        assert_eq!(rooms.overview()[0].route, "puncak");
+        assert_eq!(leader_of(&rooms), (0, true));
+        (rooms.join("ABC234", on_phone("Aris", "a1"), outbox)).unwrap();
+        assert_eq!(leader_of(&rooms), (1, false));
+    }
+
+    #[test]
+    fn a_room_that_nobody_comes_back_to_ends() {
+        let mut rooms = Rooms::default();
+        let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        let place = (rooms.join("ABC234", on_phone("Aris", "a1"), outbox)).unwrap();
+        rooms.leave("ABC234", place, Departure::Lost);
+        assert!(rooms.rooms.contains_key("ABC234"));
+        rooms.settle_leads(Instant::now() + LEAD_KEPT_FOR);
+        assert!(rooms.rooms.is_empty());
     }
 
     #[test]
@@ -345,7 +567,9 @@ mod tests {
         let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
         for expected_id in 0..10 {
             assert_eq!(
-                rooms.join("ABC234", rider("A"), outbox.clone()),
+                rooms
+                    .join("ABC234", rider("A"), outbox.clone())
+                    .map(|place| place.id),
                 Ok(expected_id)
             );
         }
@@ -353,8 +577,51 @@ mod tests {
             rooms.join("ABC234", rider("B"), outbox.clone()),
             Err(RejectReason::Full)
         );
-        rooms.leave("ABC234", 4);
-        assert_eq!(rooms.join("ABC234", rider("C"), outbox), Ok(4));
+        let freed = Place {
+            id: 4,
+            connection: 5,
+        };
+        rooms.leave("ABC234", freed, Departure::Lost);
+        let place = rooms.join("ABC234", rider("C"), outbox.clone()).unwrap();
+        assert_eq!(place.id, 4);
+        rooms.leave("ABC234", freed, Departure::Lost);
+        assert_eq!(
+            rooms.join("ABC234", rider("D"), outbox),
+            Err(RejectReason::Full)
+        );
+    }
+
+    #[test]
+    fn a_phone_that_connects_again_takes_the_place_of_its_lost_connection() {
+        let mut rooms = Rooms::default();
+        let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        let names = |rooms: &Rooms| {
+            let riders = &rooms.overview()[0].riders;
+            riders
+                .iter()
+                .map(|rider| rider.name.clone())
+                .collect::<Vec<_>>()
+        };
+        let lost = rooms
+            .join("ABC234", on_phone("Aldi", "a1"), outbox.clone())
+            .unwrap();
+        rooms
+            .join("ABC234", on_phone("Budi", "b2"), outbox.clone())
+            .unwrap();
+        let again = rooms
+            .join("ABC234", on_phone("Aldi", "a1"), outbox.clone())
+            .unwrap();
+        assert_eq!(names(&rooms), ["Aldi", "Budi"]);
+        rooms.leave("ABC234", lost, Departure::Lost);
+        assert_eq!(names(&rooms), ["Aldi", "Budi"]);
+        rooms.leave("ABC234", again, Departure::Lost);
+        assert_eq!(names(&rooms), ["Budi"]);
+        for _ in 0..2 {
+            rooms
+                .join("ABC234", rider("Older client"), outbox.clone())
+                .unwrap();
+        }
+        assert_eq!(rooms.counts(), (1, 3));
     }
 
     #[tokio::test]
@@ -363,14 +630,14 @@ mod tests {
         let mut rooms = Rooms::with_voice(voice.unwrap());
         let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
         for _ in 0..2 {
-            let id = rooms.join("ABC234", rider("A"), outbox.clone()).unwrap();
-            let pass = rooms.rooms["ABC234"].players[usize::from(id)]
+            let place = rooms.join("ABC234", rider("A"), outbox.clone()).unwrap();
+            let pass = rooms.rooms["ABC234"].players[usize::from(place.id)]
                 .as_ref()
                 .and_then(|player| player.voice.as_ref());
             let seat = ("ABC234".to_owned(), pass.unwrap().member.clone());
             assert!(rooms.is_first_voice_failure(&seat));
             assert!(!rooms.is_first_voice_failure(&seat));
-            rooms.leave("ABC234", id);
+            rooms.leave("ABC234", place, Departure::Lost);
             assert!(!rooms.is_first_voice_failure(&seat));
         }
     }
@@ -379,24 +646,24 @@ mod tests {
     fn an_empty_room_disappears() {
         let mut rooms = Rooms::default();
         let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
-        let id = rooms.join("ABC234", rider("A"), outbox).unwrap();
+        let place = rooms.join("ABC234", rider("A"), outbox).unwrap();
         assert_eq!(rooms.counts(), (1, 1));
-        rooms.leave("ABC234", id);
-        assert_eq!(rooms.counts(), (0, 0));
+        rooms.leave("ABC234", place, Departure::Left);
+        assert!(rooms.rooms.is_empty());
     }
 
     #[test]
     fn snapshots_are_sent_only_after_a_change() {
         let mut rooms = Rooms::default();
         let (outbox, mut inbox) = mpsc::channel(OUTBOX_MESSAGES);
-        let id = rooms.join("ABC234", rider("A"), outbox).unwrap();
+        let place = rooms.join("ABC234", rider("A"), outbox).unwrap();
         while inbox.try_recv().is_ok() {}
-        rooms.update_state("ABC234", id, [7; 19]);
+        rooms.update_state("ABC234", place, [7; 19]);
         rooms.broadcast_snapshots(5);
         rooms.broadcast_snapshots(6);
         assert_eq!(
             inbox.try_recv().unwrap(),
-            Message::binary(encode_snapshot(5, &[(id, [7; 19])]))
+            Message::binary(encode_snapshot(5, &[(place.id, [7; 19])]))
         );
         assert!(inbox.try_recv().is_err());
     }
