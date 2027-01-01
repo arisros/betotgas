@@ -44,7 +44,7 @@ async fn start(has_voice: bool) -> Game {
         .map_or_else(SharedRooms::default, SharedRooms::with_voice);
     let monitor = Monitor::default();
     if let Some(voice) = &voice {
-        tokio::spawn(watch_voice(voice.clone(), monitor.clone()));
+        tokio::spawn(watch_voice(voice.clone(), monitor.clone(), rooms.clone()));
     }
     let page = monitor_page(monitor.clone(), rooms.clone());
     let service = app(Path::new("missing"), rooms, ProgressApi::default(), monitor);

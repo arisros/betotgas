@@ -26,11 +26,15 @@ sequenceDiagram
 
 ## Who is connected
 
-Each phone tells the room that its voice is connected with the room message `intercom.connected`, when it changes and every 5 seconds. The lists of riders show a microphone beside those names. A dot on the talk button means this phone is connected and the browser allowed the microphone.
+Each phone tells the room that its voice is connected with the room message `intercom.connected`, when it changes and every 5 seconds. The lists of riders show a microphone beside those names.
+
+## Talking
+
+One press on the microphone button, or the T key, switches the microphone on. It stays on through the lobby and the ride until the rider presses again or leaves the room. The button is green while the others can hear the rider, and red with a struck microphone while muted. Everybody starts muted.
 
 ## Privacy
 
-- The microphone is off until the rider first presses the button. It then stays open until they leave the room or the game is out of sight for a minute, because a browser can ask for permission each time it opens. Nothing is sent while the button is up, but the phone shows that the microphone is on.
+- The microphone is off until the rider first presses the button. It then stays open until they leave the room or the game is out of sight for a minute, because a browser can ask for permission each time it opens. Nothing is sent while the rider is muted or the game is out of sight, but the phone shows that the microphone is on.
 - The server decrypts a voice to forward it, and never stores it.
 - A pass belongs to one connection to a room. It ends when the rider leaves.
 - The monitor shows who is connected, for how long, how long they spoke, and the delay and loss of the connection. It keeps that for 14 days, and never what was said.
