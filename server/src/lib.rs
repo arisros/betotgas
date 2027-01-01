@@ -119,8 +119,8 @@ pub async fn send_snapshots(rooms: SharedRooms) {
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         ticks.tick().await;
-        rooms
-            .lock()
-            .broadcast_snapshots(started.elapsed().as_millis() as u32);
+        let mut rooms = rooms.lock();
+        rooms.settle_leads(Instant::now());
+        rooms.broadcast_snapshots(started.elapsed().as_millis() as u32);
     }
 }

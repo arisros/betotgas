@@ -10,6 +10,8 @@ import { isWorthAPhoto, Judge, nearestSpot, spotsOn } from "./spots";
 
 const VISIBLE_DISTANCE = 90;
 const PREVIEW_MS = 3500;
+/** There the picture would cover the road. */
+const onTouchScreen = matchMedia("(pointer: coarse)");
 
 export default {
   mount(game) {
@@ -51,6 +53,7 @@ export default {
       if (!picture) return;
       album.add(picture);
       hidePreview();
+      if (onTouchScreen.matches) return showNotice(caption);
       image.src = URL.createObjectURL(picture);
       find(preview, "figcaption").textContent = caption;
       preview.hidden = false;

@@ -9,6 +9,7 @@ import { Room, type RejectReason, type RosterEntry } from "../../net/room";
 import { Friends } from "./friends";
 import { nextStep } from "./gathering";
 import { createLobby } from "./lobby";
+import { keepPhoneKey } from "./phone-key";
 import { Preparation } from "./preparation";
 import { checkRoute, rejoinAfterLoading, takeRejoin } from "./room-route";
 
@@ -87,6 +88,7 @@ export default {
     });
     const friends = new Friends(game, preparation);
     let room: Room | null = null;
+    const phone = keepPhoneKey();
     let roster: RosterEntry[] = [];
     let ownId: number | null = null;
     const shares = new Map<number, number>();
@@ -151,7 +153,7 @@ export default {
       if (!code) return;
       let wasConnected = false;
       lobby.open(code, game.road.route.name);
-      room = new Room(code, { ...game.profile }, game.road.route.id, {
+      room = new Room(code, { ...game.profile }, game.road.route.id, phone, {
         onRoster(players, id) {
           game.parkingSpot = id;
           setRoster(players, id);

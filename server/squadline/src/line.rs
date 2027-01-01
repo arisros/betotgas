@@ -2,6 +2,8 @@ use std::time::Instant;
 
 use str0m::media::Mid;
 
+use crate::repeat::Earlier;
+
 const CLOCK_RATE: f64 = 48_000.0;
 
 /// One receiving slot of a phone. It turns packets of changing speakers into one unbroken stream.
@@ -14,6 +16,7 @@ pub(crate) struct Line {
     last_seq: u64,
     last_time: u32,
     sent_at: Instant,
+    newest: Option<(u32, Vec<u8>)>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -34,6 +37,7 @@ impl Line {
             last_seq: 1000,
             last_time: 0,
             sent_at: now,
+            newest: None,
         }
     }
 
@@ -47,6 +51,7 @@ impl Line {
         if is_first {
             let elapsed = (now - self.sent_at).as_secs_f64() * CLOCK_RATE;
             self.source = Some(source);
+            self.newest = None;
             self.first_seq = seq;
             self.seq_offset = (self.last_seq + 1).wrapping_sub(seq);
             self.time_offset = self
@@ -66,6 +71,18 @@ impl Line {
             (self.last_seq, self.last_time, self.sent_at) = (place.seq, place.time, now);
         }
         Some(place)
+    }
+
+    /// Call it after `place`. A late packet goes out alone, since a newer one repeated what it could.
+    pub fn earlier(&mut self, place: &Place, payload: &[u8]) -> Option<Earlier> {
+        if place.seq != self.last_seq {
+            return None;
+        }
+        let (time, payload) = self.newest.replace((place.time, payload.to_vec()))?;
+        Some(Earlier {
+            time_back: place.time.wrapping_sub(time),
+            payload,
+        })
     }
 }
 

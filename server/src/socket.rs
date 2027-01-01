@@ -20,7 +20,7 @@ use crate::{
         RejectReason, RoomRequest, ServerMessage, is_room_code, parse_join, parse_ride_state,
         parse_room_request,
     },
-    rooms::OUTBOX_MESSAGES,
+    rooms::{Departure, OUTBOX_MESSAGES, Place},
 };
 
 const MAX_FRAME_BYTES: usize = 1024;
@@ -60,8 +60,8 @@ async fn serve_player(
         Err(_) => return,
         _ => Err(RejectReason::Invalid),
     };
-    let id = match joined {
-        Ok(id) => id,
+    let place = match joined {
+        Ok(place) => place,
         Err(reason) => {
             monitor.report_rejected(reason.name(), &caller);
             let rejection = ServerMessage::Rejected { reason }.to_json();
@@ -79,19 +79,19 @@ async fn serve_player(
             }
         }
     };
-    tokio::select! {
-        () = deliver => {}
-        () = receive_frames(stream, &code, id, &rooms) => {}
-    }
-    rooms.lock().leave(&code, id);
+    let departure = tokio::select! {
+        () = deliver => Departure::Lost,
+        departure = receive_frames(stream, &code, place, &rooms) => departure,
+    };
+    rooms.lock().leave(&code, place, departure);
 }
 
 async fn receive_frames(
     mut stream: SplitStream<WebSocket>,
     code: &str,
-    id: u8,
+    place: Place,
     rooms: &SharedRooms,
-) {
+) -> Departure {
     let mut window_started = Instant::now();
     let mut frames_in_window = 0;
     while let Ok(Some(Ok(message))) = timeout(SILENCE_TIMEOUT, stream.next()).await {
@@ -101,27 +101,29 @@ async fn receive_frames(
         }
         frames_in_window += 1;
         if frames_in_window > MAX_FRAMES_PER_SECOND {
-            return;
+            return Departure::Lost;
         }
         match message {
             Message::Binary(frame) => match parse_ride_state(&frame) {
-                Some(state) => rooms.lock().update_state(code, id, state),
-                None => return,
+                Some(state) => rooms.lock().update_state(code, place, state),
+                None => return Departure::Lost,
             },
             Message::Ping(_) | Message::Pong(_) => {}
             Message::Text(text) => match parse_room_request(&text) {
                 Some(RoomRequest::Relay(message)) => {
-                    rooms.lock().relay_message(code, id, &message);
+                    rooms.lock().relay_message(code, place, &message);
                 }
                 Some(RoomRequest::ChangeProfile(profile)) => {
-                    rooms.lock().change_profile(code, id, *profile);
+                    rooms.lock().change_profile(code, place, *profile);
                 }
                 Some(RoomRequest::ChangeRoute(route)) => {
-                    rooms.lock().change_route(code, id, route);
+                    rooms.lock().change_route(code, place, route);
                 }
-                None => return,
+                Some(RoomRequest::Leave) => return Departure::Left,
+                None => return Departure::Lost,
             },
-            Message::Close(_) => return,
+            Message::Close(_) => return Departure::Lost,
         }
     }
+    Departure::Lost
 }

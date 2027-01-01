@@ -57,7 +57,7 @@ afterEach(() => {
 const sentBikes = ({ sent }: FakeSocket) => sent.map(({ type, bike }) => `${type} ${bike}`);
 
 test("the room hears about another bike once", () => {
-  const room = new Room("ABC234", profile, "bukit-kopi", events);
+  const room = new Room("ABC234", profile, "bukit-kopi", "a1", events);
   const socket = FakeSocket.latest;
   socket.open();
   socket.welcome();
@@ -67,7 +67,7 @@ test("the room hears about another bike once", () => {
 });
 
 test("a bike chosen before the welcome is sent after it", () => {
-  const room = new Room("ABC234", profile, "bukit-kopi", events);
+  const room = new Room("ABC234", profile, "bukit-kopi", "a1", events);
   const socket = FakeSocket.latest;
   socket.open();
   room.changeProfile({ ...profile, bike: "kilat" });
@@ -77,7 +77,7 @@ test("a bike chosen before the welcome is sent after it", () => {
 });
 
 test("a bike chosen without a connection comes along with the next join", () => {
-  const room = new Room("ABC234", profile, "bukit-kopi", events);
+  const room = new Room("ABC234", profile, "bukit-kopi", "a1", events);
   FakeSocket.latest.open();
   FakeSocket.latest.welcome();
   FakeSocket.latest.close();
@@ -89,12 +89,26 @@ test("a bike chosen without a connection comes along with the next join", () => 
 });
 
 test("the roster tells which route the room is on", () => {
-  const room = new Room("ABC234", profile, "bukit-kopi", events);
+  const room = new Room("ABC234", profile, "bukit-kopi", "a1", events);
   const socket = FakeSocket.latest;
   socket.open();
   socket.welcome();
   room.changeRoute("puncak");
   expect(socket.sent.at(-1)).toEqual({ type: "route", route: "puncak" });
-  socket.receive({ type: "roster", route: "puncak", players: [] });
-  expect(events.onRoster).toHaveBeenLastCalledWith([], 0, "puncak");
+  const leader = { id: 0, isStandIn: false };
+  socket.receive({ type: "roster", route: "puncak", leader, players: [] });
+  expect(events.onRoster).toHaveBeenLastCalledWith([], 0, "puncak", leader);
+});
+
+test("only a rider who leaves for good says so", () => {
+  const leaveWith = (how: "leave" | "disconnect") => {
+    const room = new Room("ABC234", profile, "bukit-kopi", "a1", events);
+    const socket = FakeSocket.latest;
+    socket.open();
+    socket.welcome();
+    room[how]();
+    expect(socket.readyState).toBe(3);
+    return socket.sent.at(-1)!.type;
+  };
+  expect([leaveWith("leave"), leaveWith("disconnect")]).toEqual(["leave", "join"]);
 });

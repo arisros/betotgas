@@ -417,7 +417,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const edge = road.edgeAt(s, Math.sign(d));
   if (Math.abs(d) > edge) {
     const side = Math.sign(d);
-    if (sideways * side > BARRIER_CRASH_SPEED) return bounceOffBarrier(fallDown(next, "barrier"), edge);
+    if (sideways * side > BARRIER_CRASH_SPEED && !road.isForkMouth(s, side)) return bounceOffBarrier(fallDown(next, "barrier"), edge);
     next.d = side * edge;
     next.heading = nextSpeed < 0 ? 0 : -side * Math.min(Math.abs(heading) * 0.4, 0.06);
     next.speed *= 0.995;

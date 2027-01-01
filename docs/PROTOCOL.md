@@ -2,17 +2,18 @@
 
 One WebSocket per player at `/ws/{code}`. Control messages are JSON text frames. Ride state is binary, little-endian.
 
-A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds 10 players and disappears when the last one leaves.
+A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds 10 players and disappears when the last one leaves, or 2 minutes after its leader lost the connection if nobody is there by then.
 
 ## Control messages
 
 | From | Message | Meaning |
 |---|---|---|
-| Client | `{"type":"join","version":3,"route":"bukit-kopi","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}` | Must be the first frame, within 5 seconds. After that the socket closes without a `rejected`, and the client may try again |
-| Server | `{"type":"welcome","id":3,"route":"bukit-kopi","voice":"5f0c..."}` | Your player id, 0 to 9, the route of the first rider in the room, or the one it changed to, and a pass for its voice. `voice` is missing when the server has none, see `docs/INTERCOM.md` |
-| Client | `{"type":"profile","name":"Aris","color":"#33363b","bike":"kilat","outfit":"touring","plate":"D 1 KOPI"}` | The rider changed their bike or clothes. It has the same fields as `join`, without `version` and `route`, and replaces all of them |
-| Client | `{"type":"route","route":"puncak"}` | Takes the whole room to another route. Ignored unless the sender has the lowest player id in the room |
-| Server | `{"type":"roster","route":"bukit-kopi","players":[{"id":3,"name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}]}` | The route and the full list, sent on every change. A client on another route joins again on this one |
+| Client | `{"type":"join","version":3,"route":"bukit-kopi","phone":"5d0c9a7be1f24c6688a1b03f","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}` | Must be the first frame, within 5 seconds. After that the socket closes without a `rejected`, and the client may try again |
+| Server | `{"type":"welcome","id":3,"route":"bukit-kopi","voice":"5f0c..."}` | Your player id, 0 to 9, the route of the room, and a pass for its voice. `voice` is missing when the server has none, see `docs/INTERCOM.md` |
+| Client | `{"type":"profile","name":"Aris","color":"#33363b","bike":"kilat","outfit":"touring","plate":"D 1 KOPI"}` | The rider changed their bike or clothes. It has the same fields as `join`, without `version`, `route` and `phone`, and replaces all of them |
+| Client | `{"type":"route","route":"puncak"}` | Takes the whole room to another route. Ignored unless the sender is the `leader` of the last roster |
+| Client | `{"type":"leave"}` | The rider leaves for good. Without it the server takes the end of the connection for a lost signal or a page that loads again |
+| Server | `{"type":"roster","route":"bukit-kopi","leader":{"id":3,"isStandIn":false},"players":[{"id":3,"name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}]}` | The route, who leads and the full list, sent on every change. A client on another route joins again on this one |
 | Client | `{"type":"message","name":"photo.countdown","data":{"seconds":3}}` | Any small data for the same feature on the other phones |
 | Server | `{"type":"message","from":3,"name":"photo.countdown","data":{"seconds":3}}` | The same message, sent to everyone except the sender |
 | Server | `{"type":"rejected","reason":"full"}` | `full`, `version` or `invalid`, then the socket closes |
@@ -24,6 +25,10 @@ A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds
 `helmetColor` and `visorColor` are `#rrggbb`, and each can be empty or missing too. An empty one keeps the colour of the helmet's model. `helmetStyle` is an id that can be empty or missing: `plain` gives the whole helmet one colour, and anything else keeps its stripes in the rider's `color`.
 
 A new route makes the server forget every ride state, because those places are on the old road.
+
+`leader` is the rider who may start the ride and change the route. The first rider of a room leads it. When their connection is lost the lowest player id stands in, which is `isStandIn`, and a join with the same `phone` within 2 minutes gives the lead back. After that, or when the leader sends `leave`, the lead passes on for good.
+
+`phone` is a random id that the phone keeps to itself, and the server never passes it on. A join with the `phone` of a rider who is already in the room replaces that rider, since their old connection is lost. The others get a roster without the rider and then one with them. It can be empty or missing, and then nobody is replaced.
 
 A message name is 1 to 32 characters from `a-z`, `0-9`, `-` and `.`, and starts with the name of its feature. A message can be lost when a phone is too slow to keep up, and the server does not check its data.
 
