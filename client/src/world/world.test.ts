@@ -33,6 +33,7 @@ function startOfRed(): number {
 const BUILDING = 30_000;
 
 beforeEach(() => {
+  vi.stubGlobal("Image", class {});
   vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
   vi.useFakeTimers();
 });

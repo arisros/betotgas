@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { ALPHA_CUT, leafTexture, STEM_SHARE, type LeafKind } from "./leaf-textures";
+import { ALPHA_CUT, leafTexture, photoTexture, STEM_SHARE, type LeafKind } from "./leaf-textures";
+import clumpsUrl from "./grass-clumps.webp?url";
+import seedingUrl from "./grass-seeding.webp?url";
+import { INDICES, POSITIONS, UVS } from "./grass-seeding-mesh";
 
 export type PlantKind = "grass" | "fern" | "taro" | "bush" | "tree" | "treeFern" | "banana" | "palm" | "bamboo" | "pine";
 
@@ -273,8 +276,8 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
   };
 }
 
-function leafMaterial(kind: LeafKind, goneAt: number, goneDistance = { value: goneAt }): THREE.MeshLambertMaterial {
-  const map = leafTexture(kind);
+function leafMaterial(kind: LeafKind | THREE.Texture, goneAt: number, goneDistance = { value: goneAt }): THREE.MeshLambertMaterial {
+  const map = typeof kind === "string" ? leafTexture(kind) : kind;
   const material = new THREE.MeshLambertMaterial({
     // Coverage gives each leaf a soft edge. A hard cut shows every pixel.
     map, alphaTest: ALPHA_CUT, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true,
@@ -290,6 +293,37 @@ export function createVergeTuft() {
   return {
     geometry: bendInWind(tuft(2, 1.3, 1, 0.3), 0.07),
     material: leafMaterial("grass", NEVER, goneDistance),
+    setReach: (metres: number) => void (goneDistance.value = metres),
+  };
+}
+
+/** A clump of photographed grass, one metre high before it is scaled. Each of its cards shows another tuft. */
+export function createGrassClump() {
+  const goneDistance = { value: NEVER };
+  const cards = [0, 1, 2].map((index) => {
+    const card = new THREE.PlaneGeometry(1.1, 1).translate(0, 0.5, 0);
+    const uv = card.getAttribute("uv");
+    for (let corner = 0; corner < uv.count; corner++) {
+      uv.setXY(corner, (uv.getX(corner) + (index % 2)) / 2, (uv.getY(corner) + Math.floor(index / 2)) / 2);
+    }
+    return shade(whole(card.rotateY((index * Math.PI) / 3)), index, 1);
+  });
+  return {
+    geometry: bendInWind(lightFromAbove(mergeGeometries(cards), 0), 0.07),
+    material: leafMaterial(photoTexture(clumpsUrl, 512), NEVER, goneDistance),
+    setReach: (metres: number) => void (goneDistance.value = metres),
+  };
+}
+
+/** Bushy grass with seed heads, modelled, one metre high before it is scaled. */
+export function createSeedingGrass() {
+  const goneDistance = { value: NEVER };
+  const mesh = new THREE.BufferGeometry().setIndex(INDICES);
+  mesh.setAttribute("position", new THREE.Float32BufferAttribute(POSITIONS.map((value) => value / 1000), 3));
+  mesh.setAttribute("uv", new THREE.Float32BufferAttribute(UVS.map((value) => value / 1000), 2));
+  return {
+    geometry: bendInWind(lightFromAbove(shade(whole(mesh), 0, 1), 0), 0.07),
+    material: leafMaterial(photoTexture(seedingUrl, 512), NEVER, goneDistance),
     setReach: (metres: number) => void (goneDistance.value = metres),
   };
 }

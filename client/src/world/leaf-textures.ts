@@ -385,6 +385,42 @@ function bleed(data: Uint8ClampedArray): void {
   for (let at = 0; at < data.length; at += 4) if (data[at + 3]! < 200) data.set(average, at);
 }
 
+function leafData(data: Uint8ClampedArray<ArrayBuffer>, size: number): Level[] {
+  bleed(data);
+  return mipLevels({ data, width: size, height: size });
+}
+
+function alphaTexture(data: Uint8ClampedArray<ArrayBuffer>, size: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.mipmaps = leafData(data, size);
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.flipY = true;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** A square picture of leaves from a file, clear until it has arrived. */
+export function photoTexture(url: string, size: number): THREE.DataTexture {
+  const texture = alphaTexture(new Uint8ClampedArray(size * size * 4), size);
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0, size, size);
+    const data = new Uint8ClampedArray(context.getImageData(0, 0, size, size).data);
+    texture.mipmaps = leafData(data, size);
+    texture.image = { data, width: size, height: size };
+    texture.needsUpdate = true;
+  };
+  image.src = url;
+  return texture;
+}
+
 const textures = new Map<LeafKind, THREE.DataTexture>();
 
 /** Drawn once, from fixed random numbers, so every rider sees the same leaves. */
@@ -400,17 +436,7 @@ export function leafTexture(kind: LeafKind): THREE.DataTexture {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 2 ** 32;
   });
-  const data = new Uint8ClampedArray(context.getImageData(0, 0, size, size).data);
-  bleed(data);
-  const texture = new THREE.DataTexture(data, size, size);
-  texture.mipmaps = mipLevels({ data, width: size, height: size });
-  texture.generateMipmaps = false;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.flipY = true;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
+  const texture = alphaTexture(new Uint8ClampedArray(context.getImageData(0, 0, size, size).data), size);
   textures.set(kind, texture);
   return texture;
 }
