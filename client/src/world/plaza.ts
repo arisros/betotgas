@@ -95,7 +95,7 @@ function createLetters(text: string): THREE.Group {
   const length = (height * width) / 200;
   const shape = new THREE.PlaneGeometry(length, height);
   const letters = new THREE.Group();
-  const cutOut = { map: alphaMap, alphaTest: 0.5, side: THREE.DoubleSide };
+  const cutOut = { map: alphaMap, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide };
   const face = new THREE.MeshLambertMaterial({ ...cutOut, color: 0xffc21a, emissive: 0x6b4a00 });
   const edge = new THREE.MeshLambertMaterial({ ...cutOut, color: 0x9a2a1d });
   for (let layer = 0; layer < LETTER_LAYERS; layer++) {

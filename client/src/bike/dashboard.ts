@@ -12,7 +12,7 @@ export interface Readings {
   isLeftLit: boolean;
   isRightLit: boolean;
   isHighBeam: boolean;
-  /** From 0 to 1. Left out for friends, like the time. */
+  /** From 0 to 1, and the charge on an electric bike. Left out for friends, like the time. */
   fuel?: number;
   isFuelLow: boolean;
   /** Hours and minutes, such as 07:45. */
@@ -44,16 +44,18 @@ export class Dashboard {
   }
 
   show({ engineSpeed, gear, fuel, ...readings }: Readings): void {
-    const { gears } = this.engine;
+    const { gears, isElectric } = this.engine;
     const shown: Shown = {
       ...readings,
       gears,
+      isElectric,
       gear: gears > 0 ? gear : undefined,
-      revs: engineSpeed === undefined ? undefined : tachometer(this.engine, engineSpeed),
+      revs: engineSpeed === undefined || isElectric ? undefined : tachometer(this.engine, engineSpeed),
+      charge: fuel === undefined || !isElectric ? undefined : Math.ceil(fuel * 100),
       fuelSteps: fuel === undefined ? undefined : Math.ceil(fuel * FUEL_STEPS),
     };
     const key = [
-      shown.kilometresPerHour, shown.revs?.lit, shown.gear, shown.fuelSteps, shown.isFuelLow, shown.time,
+      shown.kilometresPerHour, shown.revs?.lit, shown.gear, shown.fuelSteps, shown.charge, shown.isFuelLow, shown.time,
       shown.isLeftLit, shown.isRightLit, shown.isHighBeam, shown.hasStalled, shown.isSliding,
     ].join();
     if (key === this.shown) return;

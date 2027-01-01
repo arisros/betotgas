@@ -79,6 +79,8 @@ export default {
     slots.hud.prepend(pads);
     slots.hud.append(modes);
     slots.tools.append(button);
+    const fromPause = build(`<button type="button" id="drone-from-pause">Kamera drone</button>`);
+    slots.pause.append(fromPause);
 
     const bike = (): FilmedBike => ({ ...game.ride, position: game.bike.root.position });
 
@@ -103,11 +105,15 @@ export default {
     show(null);
     slots.settings.view.append(settingRow("Tombol drone", visibility, [["shown", "Tampil"], ["hidden", "Sembunyi"]]));
     visibility.watch((value) => {
-      button.hidden = value === "hidden";
+      button.hidden = fromPause.hidden = value === "hidden";
       if (button.hidden) show(null);
     });
 
     button.addEventListener("click", () => show(mode ? null : lastMode));
+    fromPause.addEventListener("click", () => {
+      game.show("ride");
+      show(lastMode);
+    });
     game.onKey("KeyV", () => show(mode ? null : lastMode));
     game.onKey("KeyB", () => {
       if (mode) show(MODES[(MODES.indexOf(mode) + 1) % MODES.length]!);

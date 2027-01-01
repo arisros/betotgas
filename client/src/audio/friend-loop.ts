@@ -2,6 +2,7 @@ import type { BikeSpec, EngineSound } from "../content/catalog";
 import { engineLoop } from "./engine-loop";
 import { loadRecording, type EngineLoop } from "./engine-recording";
 import { mufflerInto } from "./muffler";
+import { passingMotorSamples } from "./motor-voice";
 import { freewheelSamples } from "./pedal-voice";
 
 /** At half the work of the usual 44100 or 48000. */
@@ -44,12 +45,12 @@ export class FriendLoops {
     if (known) return known;
     const samples = sound.isPedalled
       ? freewheelSamples(SAMPLE_RATE).map((sample) => sample * FREEWHEEL_LEVEL)
-      : engineLoop(sound, LOOP_RPM, true, SAMPLE_RATE);
+      : sound.isElectric ? passingMotorSamples(SAMPLE_RATE) : engineLoop(sound, LOOP_RPM, true, SAMPLE_RATE);
     const buffer = this.context.createBuffer(1, samples.length, SAMPLE_RATE);
     buffer.copyToChannel(samples, 0);
     const loop = { rpm: LOOP_RPM, buffer };
     this.loops.set(id, loop);
-    if (!sound.isPedalled) void this.replaceWithRecording(id, sound, powerOf(samples));
+    if (!sound.isPedalled && !sound.isElectric) void this.replaceWithRecording(id, sound, powerOf(samples));
     return loop;
   }
 

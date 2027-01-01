@@ -21,6 +21,8 @@ export interface EngineSound {
   beltWhine: number;
   /** Set on a bicycle, which is heard by its chain, freewheel and gears. The rpm are then those of the cranks. */
   isPedalled?: true;
+  /** Set on an electric bike, whose idle is 0 rpm. It sounds like a motor, and the dashboard shows a battery instead of fuel. */
+  isElectric?: true;
 }
 
 export interface HornSound {

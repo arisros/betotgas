@@ -25,6 +25,8 @@ export interface EngineScale {
   limiterRpm: number;
   /** 0 on a scooter, which shows no gear. */
   gears: number;
+  /** Set without a rev counter and with a battery instead of fuel. */
+  isElectric?: true;
 }
 
 /** One bar for every 500 rpm up to the limiter. `engineSpeed` is 0 at idle and 1 at the limiter. */
@@ -42,6 +44,9 @@ export interface Shown {
   gear?: number;
   gears: number;
   fuelSteps?: number;
+  /** Percent left in the battery of an electric bike. */
+  charge?: number;
+  isElectric?: true;
   isFuelLow: boolean;
   time?: string;
   isLeftLit: boolean;
@@ -127,14 +132,28 @@ function drawRevs(pen: Pen, revs: Shown["revs"], [x, bottom, width, height]: rea
   }
 }
 
-function drawFuel(pen: Pen, { fuelSteps, isFuelLow }: Shown, x: number, y: number, stepWidth: number, ink = INK, unlit = UNLIT): void {
-  if (fuelSteps === undefined) return;
-  const lit = isFuelLow ? RED : ink;
-  pen.fillStyle = lit;
+function drawPump(pen: Pen, x: number, y: number, ink: string, unlit: string): void {
+  pen.fillStyle = ink;
   pen.fillRect(x, y, 17, 28);
   pen.fillRect(x + 19, y + 6, 4, 18);
   pen.fillStyle = unlit;
   pen.fillRect(x + 3, y + 4, 11, 8);
+}
+
+function drawBattery(pen: Pen, x: number, y: number, ink: string, unlit: string): void {
+  pen.fillStyle = ink;
+  pen.fillRect(x, y + 4, 22, 24);
+  pen.fillRect(x + 7, y, 8, 4);
+  pen.fillStyle = unlit;
+  pen.beginPath();
+  for (const [along, down] of [[13, 7], [5, 18], [10, 18], [8, 26], [17, 14], [12, 14]] as const) pen.lineTo(x + along, y + down);
+  pen.fill();
+}
+
+function drawFuel(pen: Pen, { fuelSteps, isFuelLow, isElectric }: Shown, x: number, y: number, stepWidth: number, ink = INK, unlit = UNLIT): void {
+  if (fuelSteps === undefined) return;
+  const lit = isFuelLow ? RED : ink;
+  (isElectric ? drawBattery : drawPump)(pen, x, y, lit, unlit);
   for (let step = 0; step < FUEL_STEPS; step++) {
     pen.fillStyle = step < fuelSteps ? lit : unlit;
     pen.fillRect(x + 32 + step * stepWidth, y + 2, stepWidth - 4, 24);
@@ -499,6 +518,46 @@ const bikeComputer: Face = {
   },
 };
 
+const NIGHT_BLUE = "#123a8c";
+const NIGHT_UNLIT = "#1d4aa3";
+/** A dark panel with one blue screen for the speed and the battery, and the lamps on both sides, as on an electric scooter. */
+const chargeScreen: Face = {
+  width: 0.216,
+  height: 0.098,
+  corners: [[-0.108, -0.049, 0.013], [0.108, -0.049, 0.013], [0.066, 0.049, 0.03], [-0.066, 0.049, 0.03]],
+  draw(pen, shown) {
+    pen.fillStyle = NIGHT_BLUE;
+    pen.beginPath();
+    for (const [x, y] of [[196, 26], [495, 26], [512, 44], [532, 226], [500, 276], [191, 276], [159, 226], [179, 44]] as const) pen.lineTo(x, y);
+    pen.fill();
+    write(pen, String(shown.kilometresPerHour), 404, 122, 158, INK, "800");
+    write(pen, "km/h", 404, 212, 32, INK);
+    drawCharge(pen, shown, 204, 64);
+    if (shown.time) write(pen, shown.time, 254, 212, 48, INK);
+    drawArrow(pen, 112, 112, -1, shown.isLeftLit);
+    drawArrow(pen, 579, 112, 1, shown.isRightLit);
+    drawHighBeam(pen, 100, 186, shown.isHighBeam);
+    drawSlideLamp(pen, 590, 186, shown.isSliding);
+    drawEngineLamp(pen, 604, 250, shown.hasStalled);
+  },
+};
+
+/** A lying battery with its cells, and the percentage below it. */
+function drawCharge(pen: Pen, { fuelSteps, charge, isFuelLow }: Shown, x: number, y: number): void {
+  if (fuelSteps === undefined) return;
+  const ink = isFuelLow ? RED : INK;
+  pen.fillStyle = ink;
+  pen.fillRect(x, y, 96, 40);
+  pen.fillRect(x + 96, y + 12, 7, 16);
+  for (let step = 0; step < FUEL_STEPS; step++) {
+    pen.fillStyle = step < fuelSteps ? ink : NIGHT_UNLIT;
+    pen.fillRect(x + 5 + step * 14.7, y + 5, 12, 30);
+  }
+  pen.fillStyle = NIGHT_BLUE;
+  for (let gap = 0; gap <= FUEL_STEPS; gap++) pen.fillRect(x + 2.5 + gap * 14.7, y + 5, 2.5, 30);
+  if (charge !== undefined) write(pen, `${charge}%`, x + 50, y + 74, 48, ink);
+}
+
 const FACES: Readonly<Record<string, Face>> = {
   matic: dialAndLcd,
   "matic-sport": dialAroundLcd,
@@ -509,6 +568,7 @@ const FACES: Readonly<Record<string, Face>> = {
   raja: twinDials,
   tawon: singleDial,
   trail: trailScreen,
+  kilat: chargeScreen,
   sepeda: bikeComputer,
 };
 

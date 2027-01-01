@@ -140,3 +140,18 @@
 @media (hover: hover) and (pointer: fine) {
   #steer-pad span { display: none; }
 }
+
+/* Minimal: gas and the two brakes, faint and without words. A bicycle keeps its sprint. */
+body.is-minimal #controls > :is(#horn, #lift, #clutch, #stand:not(.sprints)) { display: none; }
+body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #back-up) { font-size: 0; }
+body.is-minimal #controls > :is(#front-brake, #rear-brake) { --size: 66px; }
+body.is-minimal #controls > #back-up { --size: 52px; }
+body.is-minimal #controls > #throttle { --size: 96px; }
+body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #back-up):not(.held) {
+  background: rgb(23 28 31 / 0.22);
+  border-color: rgb(255 246 220 / 0.22);
+  color: rgb(255 246 220 / 0.85);
+}
+body.is-minimal #controls > :is(#front-brake, #rear-brake) .icon { width: 30px; height: 30px; }
+body.is-minimal #controls > #back-up .icon { width: 24px; height: 24px; }
+body.is-minimal #controls > #throttle .icon { width: 42px; height: 42px; }

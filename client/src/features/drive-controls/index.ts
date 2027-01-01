@@ -2,6 +2,7 @@ import { hasClutch } from "../../sim/ride/engine";
 import "./style.css";
 import type { Feature } from "../../game/feature";
 import { build, find, icon, slots } from "../../game/shell";
+import { addLayoutSetting } from "./layout-setting";
 import { retireSteeringHint } from "./steering-hint";
 import { addSteeringSettings } from "./steering-settings";
 
@@ -59,6 +60,7 @@ export default {
     });
     game.onKey("KeyF", toggleStanding);
 
+    addLayoutSetting();
     addSteeringSettings(controls, find(pad, "span"));
     retireSteeringHint(pad, controls);
   },
