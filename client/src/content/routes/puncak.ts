@@ -1,5 +1,6 @@
 import type { RouteSpec, Stop } from "../../sim/road/route";
 import shape from "./shapes/puncak";
+import { shop } from "../shops";
 
 const warungs = (side: Stop["side"], from: number, count: number, stall?: string): Stop[] =>
   Array.from({ length: count }, (_, index) => ({ s: from + index * 13, side, ...(stall && { stall }) }));
@@ -49,6 +50,12 @@ export default {
     { model: "tugu_puncak_pass", s: 10856, d: 26, turn: 0.6, height: 0.5, radius: 10 },
     { model: "pos_polisi", s: 10920, d: -23, turn: -0.3, height: 0, radius: 6 },
     { model: "tugu_kecap", s: 11260, d: 21, turn: 0.5, height: 1, radius: 4 },
+    // Shops of the roadside.
+    shop("indomart", 114, 1), shop("mbg", 846, 1), shop("pecel", 1809, 1),
+    shop("padang", 2541, -1), shop("indomart", 3312, 1), shop("indomart", 4077, 1),
+    shop("pecel", 4815, -1), shop("padang", 5547, 1), shop("indomart", 6291, 1),
+    shop("mbg", 7155, 1), shop("pecel", 7911, -1), shop("padang", 8691, 1),
+    shop("indomart", 9468, 1), shop("mbg", 10221, -1), shop("pecel", 10977, -1),
   ],
   speedBumps: [],
   gravel: [

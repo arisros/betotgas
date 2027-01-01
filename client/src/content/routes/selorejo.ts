@@ -1,5 +1,6 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/selorejo";
+import { shop } from "../shops";
 import skyline from "./shapes/selorejo_skyline";
 import shore from "./shapes/selorejo_water";
 
@@ -35,6 +36,14 @@ export default {
     { start: 4500, left: "valley", right: "cliff" },
   ],
   forest: [{ start: 0, end: 160 }, { start: 1150, end: 1300 }, { start: 2820, end: 3450 }, { start: 3760, end: 4050 }],
+  buildings: [
+    // Shops of the roadside.
+    shop("pecel", 123, -1), shop("padang", 510, 1), shop("indomart", 810, -1),
+    shop("mbg", 1110, 1), shop("pecel", 1410, -1), shop("padang", 1710, 1),
+    shop("indomart", 2049, -1), shop("mbg", 2349, 1), shop("pecel", 2649, -1),
+    shop("padang", 2979, 1), shop("indomart", 3279, -1), shop("indomart", 3585, 1),
+    shop("pecel", 3885, -1),
+  ],
   speedBumps: [],
   wetZone: { start: 2820, end: 3120 },
   stops: [
