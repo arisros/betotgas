@@ -54,15 +54,9 @@ export default {
       showNotice("Mikrofon belum nyala. Buka Jeda, terus Obrolan.");
     };
     const talk = async () => {
-      const isReady = await voice.talk();
-      if (problem()) {
-        isOn = false;
-        update();
-        explain();
-      } else if (isReady) {
-        showNotice(hasTalked ? "Mic nyala." : "Mic nyala terus sampai lo mute. Pakai earphone biar nggak gema.");
-        hasTalked = true;
-      }
+      if (!(await voice.talk())) return;
+      showNotice(hasTalked ? "Mic nyala." : "Mic nyala terus sampai lo mute. Pakai earphone biar nggak gema.");
+      hasTalked = true;
     };
     const update = () => {
       const shouldTalk = pass !== null && !document.hidden && isOn;
@@ -153,6 +147,9 @@ export default {
       showSpeaking();
       if (isConnected() !== toldConnected) tellPresence();
       show();
+      if (!isOn || !problem()) return;
+      turn(false);
+      explain();
     });
     game.roomMessages.on("intercom.connected", (connected, from) => {
       presence.hear(connected, from);
@@ -163,7 +160,10 @@ export default {
     const follow = () => {
       const isOver = power.value === "off" || game.roomCode === null;
       const wanted = isOver ? null : game.voicePass;
-      if (isOver) voice.close();
+      if (isOver) {
+        isOn = false;
+        voice.close();
+      }
       if (wanted !== pass) {
         voice.disconnect();
         pass = wanted;
