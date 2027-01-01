@@ -7,6 +7,8 @@ import { pickScenes } from "./pick-scenes.mjs";
 const [outDir = "screenshots", ...onlyNames] = process.argv.slice(2);
 const FRAME_MS = 100;
 const SETTLE_FRAMES = 6;
+/** The browser here has a mouse, and the scenes show a phone. */
+const PHONE_SETTINGS = { "ride-buttons": "minimal" };
 /** SHARD=2/3 takes the second of three equal parts of the scenes. */
 const [part, parts] = (process.env.SHARD ?? "1/1").split("/").map(Number);
 /** SINCE=origin/main takes only the scenes that the commits since then need. Names on the command line win. */
@@ -46,7 +48,7 @@ for (const { name, s, speed, keys = [], taps = [], settings = {}, profile = {}, 
     Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     window.advanceClock = (milliseconds) => (clock += milliseconds);
   }, seed);
-  await page.addInitScript((choices) => localStorage.setItem("betotgas-settings", JSON.stringify(choices)), settings);
+  await page.addInitScript((choices) => localStorage.setItem("betotgas-settings", JSON.stringify(choices)), { ...PHONE_SETTINGS, ...settings });
   await page.addInitScript((look) => localStorage.setItem("betotgas-profile", JSON.stringify(look)), profile);
   await page.goto(`${address}?route=${route}&with=${feature}`);
   await page.waitForFunction(() => document.body.dataset.screen === "menu", null, { timeout: 90_000 });
