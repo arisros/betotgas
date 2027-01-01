@@ -5,6 +5,7 @@ import { createGrassClump, createSeedingGrass, createVergeTuft, moveWind } from 
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
 import { riverLand } from "./river-land";
 import { bankAt, lawnShareAt } from "./terrain";
+import { isInPaddy } from "./paddy-land";
 import { isAtJunction, isInTown } from "./town-stretch";
 import { waterLand } from "./water-land";
 
@@ -122,6 +123,7 @@ function tuftsOf(road: Road, cell: number, clearance: Clearance, seed: number, g
     const height = growth.height(size, isInside, isLawn);
     const tea = road.teaShareAt(s);
     if (tea > 0.5 && distance > 6.5) continue;
+    if (isInPaddy(road, s, side, distance)) continue;
     placement.position.set(x, y + Math.min(bankAt(road, s, d), clearance.ceiling(x, z) - y) - 0.02, z);
     placement.rotation.set(0, turn, 0);
     placement.scale.set(height * (isInside ? 1.7 : 1), height, height * (isInside ? 1.7 : 1));

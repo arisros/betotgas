@@ -44,6 +44,13 @@ export default {
     shop("padang", 2979, 1), shop("indomart", 3279, -1), shop("indomart", 3585, 1),
     shop("pecel", 3885, -1),
   ],
+  // Rice terraces below a forested hill, the view the road to Malang is known for.
+  paddies: [
+    { start: 620, end: 1130, side: -1 },
+    { start: 620, end: 1060, side: 1 },
+    { start: 1460, end: 2780, side: -1 },
+    { start: 1860, end: 2780, side: 1 },
+  ],
   speedBumps: [],
   wetZone: { start: 2820, end: 3120 },
   stops: [

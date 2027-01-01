@@ -29,6 +29,11 @@ const route: RouteSpec = {
     { s: 7200, sky: "dusk" }, { s: 8200, sky: "sunset" },
   ],
   mist: [{ start: 1200, end: 1800 }],
+  // Rice terraces below a forested hill, the view the road to Malang is known for.
+  paddies: [
+    { start: 200, end: 740, side: 1 },
+    { start: 2000, end: 2840, side: -1 },
+  ],
   speedBumps: [],
   // The shortcut down through Songgoriti: narrow, and steep enough to cook the brakes.
   fork: {
