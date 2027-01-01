@@ -99,6 +99,16 @@ export class Squadline {
     this.#speakers.filter(({ srcObject, paused }) => srcObject && paused).forEach((speaker) => this.#play(speaker));
   }
 
+  /** Leaves the voice, for example until the app is back in its room. An open microphone stays as after `hush()`. */
+  disconnect(): void {
+    this.#happen({ type: "disconnect" });
+  }
+
+  /** Closes the microphone now, unless the person talks. The next `talk()` opens it again. */
+  releaseMicrophone(): void {
+    this.#happen({ type: "paused" });
+  }
+
   /** Ends everything. `listen()` and `talk()` start it again. */
   close(): void {
     this.#happen({ type: "close" });
@@ -112,7 +122,7 @@ export class Squadline {
     const isRunning = state.status !== "off" && state.status !== "failed";
     this.#watch(isRunning);
     effects.forEach((effect) => this.#run(effect));
-    if (!isRunning || happening.type === "notOpened") restoreSound();
+    if ((!isRunning && !state.isOpen) || happening.type === "notOpened") restoreSound();
     if (state.microphone !== "opening") {
       this.#settled.forEach((settle) => settle());
       this.#settled.clear();

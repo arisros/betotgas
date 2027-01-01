@@ -32,7 +32,7 @@ export interface State extends Snapshot {
 }
 
 export type Happening =
-  | { type: "listen" | "close" | "connected" | "lost" | "refused" | "waited" | "nudged" | "helloMissing" }
+  | { type: "listen" | "close" | "disconnect" | "connected" | "lost" | "refused" | "waited" | "nudged" | "helloMissing" }
   | { type: "talk" | "hush" | "opened" | "ended" | "paused" }
   | { type: "notOpened"; problem: MicrophoneProblem }
   | { type: "blocked"; isBlocked: boolean }
@@ -70,6 +70,8 @@ function step(state: State, happening: Happening): Step {
       return isRunning ? [state, []] : [{ ...state, status: "connecting", reason: null, tries: 0 }, [{ do: "connect" }]];
     case "close":
       return stop(state, "off", null);
+    case "disconnect":
+      return isRunning ? hangUp(state, null) : [state, []];
     case "refused":
       return isRunning ? stop(state, "failed", "refused") : [state, []];
     case "connected":
@@ -129,7 +131,7 @@ function hear(state: State, message: FromServer): Step {
     }
     case "bye":
       if (message.reason === "closed") return retry({ ...state, tries: Math.max(state.tries, 2) });
-      return stop(state, "off", message.reason);
+      return hangUp(state, message.reason);
   }
 }
 
@@ -137,6 +139,12 @@ function retry(state: State): Step {
   const ms = WAITS[Math.min(state.tries, WAITS.length - 1)]!;
   const waiting = { ...state, ...NOBODY, status: "reconnecting", isWaiting: true, tries: state.tries + 1 } as const;
   return [waiting, [{ do: "disconnect" }, { do: "wait", ms }]];
+}
+
+/** The microphone stays open for as long as the app keeps it between two turns. */
+function hangUp(state: State, reason: Snapshot["reason"]): Step {
+  const silent = { ...state, ...NOBODY, status: "off", reason, isWaiting: false, wantsToTalk: false, isBlocked: false } as const;
+  return [silent, [{ do: "disconnect" }, ...(state.isOpen ? [{ do: "closeMicrophoneSoon" } as const] : [])]];
 }
 
 function stop(state: State, status: "off" | "failed", reason: Snapshot["reason"]): Step {

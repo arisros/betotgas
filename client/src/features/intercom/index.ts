@@ -10,6 +10,8 @@ import { createTalkButton } from "./talk-button";
 import { talkLookOf } from "./talk-look";
 import { muteKey, mutesToChange, playerOf } from "./voices";
 
+/** Long enough to answer a message and come back. */
+const HIDDEN_MICROPHONE_MS = 60_000;
 const PROBLEMS: readonly string[] = ["denied", "missing", "busy"] satisfies MicrophoneProblem[];
 const STATUS: Record<Status, string> = {
   off: "Obrolan lagi mati.",
@@ -139,9 +141,11 @@ export default {
     });
 
     const follow = () => {
-      const wanted = power.value === "on" ? game.voicePass : null;
+      const isOver = power.value === "off" || game.roomCode === null;
+      const wanted = isOver ? null : game.voicePass;
+      if (isOver) voice.close();
       if (wanted !== pass) {
-        voice.close();
+        voice.disconnect();
         pass = wanted;
         isAsking = false;
         if (pass) voice.listen();
@@ -164,7 +168,12 @@ export default {
       muted.clear();
       update();
     });
-    document.addEventListener("visibilitychange", update);
+    let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+    document.addEventListener("visibilitychange", () => {
+      update();
+      clearTimeout(hiddenTimer);
+      if (document.hidden) hiddenTimer = setTimeout(() => voice.releaseMicrophone(), HIDDEN_MICROPHONE_MS);
+    });
     window.addEventListener("blur", release);
     game.onKey("KeyT", press);
     window.addEventListener("keyup", ({ code }) => code === "KeyT" && release());
