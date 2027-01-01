@@ -161,7 +161,7 @@ export default {
       presence.hear(connected, from);
       show();
     });
-    setInterval(() => pass !== null && tellPresence(), PRESENCE_REPEAT_MS);
+    setInterval(tellPresence, PRESENCE_REPEAT_MS);
 
     const follow = () => {
       const isOver = power.value === "off" || game.roomCode === null;
