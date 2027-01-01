@@ -7,7 +7,7 @@ A relaxed tour with friends that starts within seconds of opening a link on a mi
 | Target | Value |
 |---|---|
 | Frame rate on a mid-range phone | 30 FPS or more, steady |
-| First load | under 8.8 MB |
+| First load | under 9.2 MB |
 | Room size | 10 riders |
 
 ## In the game
