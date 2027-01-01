@@ -64,9 +64,10 @@ test("every number plate faces up, towards the camera behind the bike", () => {
   for (const { id, fit } of BIKES.all) expect(fit.plate.tilt, id).toBeLessThan(0);
 });
 
-test("a bicycle is one for the ear, the physics and the feet alike", () => {
+test("a bicycle and an electric bike are one for the ear, the physics and the feet alike", () => {
   for (const { id, sound, tuning, fit } of BIKES.all) {
     expect(Boolean(sound.isPedalled), id).toBe(Boolean(tuning.isPedalled));
+    expect(Boolean(sound.isElectric), id).toBe(Boolean(tuning.isElectric));
     expect(Boolean(fit.pedals), id).toBe(Boolean(tuning.isPedalled));
     if (fit.wheelbase !== undefined) expect(fit.wheelbase, id).toBe(tuning.wheelbase);
   }
