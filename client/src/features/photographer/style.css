@@ -13,10 +13,6 @@
 }
 #photo-preview img { display: block; width: 100%; }
 #photo-preview figcaption { padding-top: 4px; text-align: center; font: 600 1rem/1.1 var(--display); }
-/* On a phone it covers the road. The photo is in the album either way. */
-@media (pointer: coarse) {
-  #photo-preview { display: none; }
-}
 @keyframes photo-drop { from { translate: 0 -20px; opacity: 0; } }
 
 #screens > .album-open { display: none; }
