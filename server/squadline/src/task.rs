@@ -122,7 +122,8 @@ impl Task {
                     FromPeer::Closed => self.peers.remove(peer),
                 },
                 Some(Ok((stream, peer))) = accept(self.tcp.as_ref()) => {
-                    if self.peers.has_room_for(peer) {
+                    self.peers.sweep(Instant::now(), |peer| self.engine.is_member(Protocol::Tcp, peer));
+                    if self.peers.make_room_for(peer) {
                         self.peers.add(peer, serve(stream, peer, self.to_inbox.clone()), Instant::now());
                     } else {
                         close(stream);

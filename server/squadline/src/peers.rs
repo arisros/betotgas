@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
@@ -30,14 +31,24 @@ impl Peers {
         }
     }
 
-    pub fn has_room_for(&self, address: SocketAddr) -> bool {
-        let network = network_of(address.ip());
-        let strangers = self
-            .open
-            .iter()
-            .filter(|(other, peer)| !peer.is_member && network_of(other.ip()) == network)
-            .count();
-        self.open.len() < self.max && strangers < self.max_strangers
+    /// When every place is taken, the oldest stranger of the network that holds the most gives up its own.
+    pub fn make_room_for(&mut self, address: SocketAddr) -> bool {
+        let mut held: HashMap<IpAddr, usize> = HashMap::new();
+        let strangers = || self.open.iter().filter(|(_, peer)| !peer.is_member);
+        for (other, _) in strangers() {
+            *held.entry(network_of(other.ip())).or_default() += 1;
+        }
+        let own = held.get(&network_of(address.ip())).copied();
+        if own.unwrap_or(0) >= self.max_strangers {
+            return false;
+        }
+        if self.open.len() < self.max {
+            return true;
+        }
+        let replaced = strangers()
+            .max_by_key(|(other, peer)| (held[&network_of(other.ip())], Reverse(peer.proven_at)))
+            .map(|(other, _)| *other);
+        replaced.is_some_and(|other| self.open.remove(&other).is_some())
     }
 
     pub fn add(&mut self, address: SocketAddr, outbox: Sender<Vec<u8>>, now: Instant) {
@@ -125,11 +136,27 @@ mod tests {
         let mut peers = Peers::new(4, 2);
         let _first = connect(&mut peers, "192.0.2.1:1", now);
         let _second = connect(&mut peers, "192.0.2.1:2", now);
-        assert!(!peers.has_room_for(at("192.0.2.1:3")));
-        assert!(!peers.has_room_for(at("[::ffff:192.0.2.1]:3")));
-        assert!(peers.has_room_for(at("192.0.2.2:1")));
+        assert!(!peers.make_room_for(at("192.0.2.1:3")));
+        assert!(!peers.make_room_for(at("[::ffff:192.0.2.1]:3")));
+        assert!(peers.make_room_for(at("192.0.2.2:1")));
         peers.sweep(now, |address| address.port() == 1);
-        assert!(peers.has_room_for(at("192.0.2.1:3")));
+        assert!(peers.make_room_for(at("192.0.2.1:3")));
+    }
+
+    #[test]
+    fn a_newcomer_replaces_the_oldest_stranger_of_the_busiest_network() {
+        let start = Instant::now();
+        let later = |seconds| start + Duration::from_secs(seconds);
+        let mut peers = Peers::new(4, 3);
+        let member = connect(&mut peers, "192.0.2.1:1", start);
+        let phone = connect(&mut peers, "192.0.2.2:1", start);
+        let oldest = connect(&mut peers, "192.0.2.3:1", later(1));
+        let newest = connect(&mut peers, "192.0.2.3:2", later(2));
+        peers.sweep(later(2), |address| address == at("192.0.2.1:1"));
+
+        assert!(peers.make_room_for(at("192.0.2.4:1")));
+        assert!(oldest.is_closed());
+        assert!(!member.is_closed() && !phone.is_closed() && !newest.is_closed());
     }
 
     #[test]
@@ -137,8 +164,8 @@ mod tests {
         let now = Instant::now();
         let mut peers = Peers::new(4, 1);
         let _first = connect(&mut peers, "[2001:db8:0:1::1]:1", now);
-        assert!(!peers.has_room_for(at("[2001:db8:0:1:ffff::2]:1")));
-        assert!(peers.has_room_for(at("[2001:db8:0:2::1]:1")));
+        assert!(!peers.make_room_for(at("[2001:db8:0:1:ffff::2]:1")));
+        assert!(peers.make_room_for(at("[2001:db8:0:2::1]:1")));
     }
 
     #[test]
@@ -148,6 +175,6 @@ mod tests {
         let _first = connect(&mut peers, "192.0.2.1:1", now);
         let _second = connect(&mut peers, "192.0.2.2:1", now);
         peers.sweep(now, |_| true);
-        assert!(!peers.has_room_for(at("192.0.2.3:1")));
+        assert!(!peers.make_room_for(at("192.0.2.3:1")));
     }
 }
