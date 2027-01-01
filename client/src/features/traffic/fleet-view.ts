@@ -20,9 +20,9 @@ import { glowAsBrake } from "./lamp-glow";
 import { SuvArt } from "./suv-art";
 import { BRUSH_FONT, TruckArt } from "./truck-art";
 
-const MODEL_URLS: Record<VehicleKind, string> = {
+const MODEL_URLS: Record<Exclude<VehicleKind, "bus">, string> = {
   angkot: angkotUrl, truck: truckUrl, boxTruck: boxTruckUrl,
-  chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, bus: busUrl, suv: suvUrl,
+  chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, suv: suvUrl,
 };
 /** The bus and convoy scooters have their own views and lights, so they are not drawn in the fleet instances. */
 type FleetKind = Exclude<VehicleKind, "bus" | "scooter">;
@@ -139,15 +139,16 @@ export class FleetView {
 
   static async load(road: Road, mostVehicles: number): Promise<FleetView> {
     const loader = new GLTFLoader();
-    const load = async (kind: VehicleKind) => partsOf((await loader.loadAsync(MODEL_URLS[kind])).scene);
-    const [angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, bus, suv] = await Promise.all([
-      load("angkot"), load("truck"), load("boxTruck"), load("chickenTruck"), load("pigPickup"), load("motorbike"), load("scooter"), load("bus"), load("suv"),
+    const load = async (kind: keyof typeof MODEL_URLS) => partsOf((await loader.loadAsync(MODEL_URLS[kind])).scene);
+    const [angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, suv, bus] = await Promise.all([
+      load("angkot"), load("truck"), load("boxTruck"), load("chickenTruck"), load("pigPickup"), load("motorbike"), load("scooter"), load("suv"),
+      loader.loadAsync(busUrl),
     ]);
     await document.fonts.load(BRUSH_FONT).catch(() => []);
-    return new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, bus, suv }, mostVehicles);
+    return new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, suv }, bus.scene, mostVehicles);
   }
 
-  private constructor(private readonly road: Road, parts: Record<VehicleKind, Parts>, mostVehicles: number) {
+  private constructor(private readonly road: Road, parts: Record<keyof typeof MODEL_URLS, Parts>, bus: THREE.Object3D, mostVehicles: number) {
     const body = new THREE.MeshLambertMaterial({ vertexColors: true });
     const paint = new THREE.MeshLambertMaterial();
     const brake = new THREE.MeshBasicMaterial({ color: LIT_BRAKE, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -165,7 +166,7 @@ export class FleetView {
     this.shadow = instances(softShadow(), new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }), mostVehicles + 1 + SUVS + MAX_CONVOY_BIKES);
-    this.bus = new BusView(parts.bus.body, parts.bus.brake, body, brake);
+    this.bus = new BusView(bus, brake);
     this.convoy = new ConvoyView(parts.scooter, body, brake);
     this.art = new TruckArt(mostVehicles);
     this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.glows, this.bus.root, this.convoy.root);

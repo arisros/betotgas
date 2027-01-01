@@ -4,7 +4,7 @@ The only outside model file is the bus. Add a row here before adding any outside
 
 | Asset | Author | Source | Licence | Changes |
 |---|---|---|---|---|
-| The bus, `models/vendor/bus.glb` | Poly by Google | [Bus](https://poly.pizza/m/4CPpvEmrMoF) | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Resized and repainted, its texture replaced by plain colours, and a stripe added. The name on it is our own |
+| The bus, `client/src/content/models/bus.glb` | seenkonkgrng | [Bus jb5 Low Poly](https://sketchfab.com/3d-models/bus-jb5-low-poly-fae01c4c820c4a7b958c3de2b3b011ab) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Resized and turned, recoloured blue, and the maker names, badges and number plate painted out. The name on it is our own |
 | Roadside grass, `client/src/world/grass-clumps.webp` | 3dhdscan | [Simple grass chunks](https://sketchfab.com/3d-models/simple-grass-chunks-eb4f6dc9d4e3455ea3435385faf58b60) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Four tufts cut from one texture, turned upright, thickened and shrunk to a 512 px atlas; no geometry used |
 | Seeding grass, `client/src/world/grass-seeding.webp` and `grass-seeding-mesh.ts` | Asia Matusik | [Grass](https://sketchfab.com/3d-models/grass-6367d6fa23ca4db3baffd69eecbbfda5) | CC-BY 4.0 | Colour texture shrunk to 512 px and thickened; mesh stood upright and rounded to thousandths |
 | Barlow and Barlow Condensed fonts | The Barlow Project Authors | <https://github.com/jpt/barlow> | SIL OFL 1.1 | None |
