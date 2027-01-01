@@ -63,6 +63,12 @@ interface Parts {
 /** A model may have no part of one sort, and merging nothing throws. */
 const merged = (geometries: THREE.BufferGeometry[]) => (geometries.length > 0 ? mergeGeometries(geometries) : new THREE.BufferGeometry());
 
+/** The files store corners in small integers, which cannot be moved into place. */
+function floats(source: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): THREE.BufferAttribute {
+  const values = Array.from({ length: source.count }, (_, at) => [source.getX(at), source.getY(at), source.getZ(at)]).flat();
+  return new THREE.Float32BufferAttribute(values, 3);
+}
+
 /** One geometry for each part that has its own colour. The rest keeps its colours in the corners. */
 export function partsOf(model: THREE.Object3D): Parts {
   const found: Record<keyof Parts, THREE.BufferGeometry[]> = { body: [], paint: [], brake: [], signalLeft: [] };
@@ -72,8 +78,8 @@ export function partsOf(model: THREE.Object3D): Parts {
     const { name, color } = node.material as THREE.MeshStandardMaterial;
     const source: THREE.BufferGeometry = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry;
     const part = new THREE.BufferGeometry();
-    part.setAttribute("position", source.getAttribute("position").clone());
-    part.setAttribute("normal", source.getAttribute("normal").clone());
+    part.setAttribute("position", floats(source.getAttribute("position")));
+    part.setAttribute("normal", floats(source.getAttribute("normal")));
     part.applyMatrix4(node.matrixWorld);
     if (name === "paint") {
       found.paint.push(part);
