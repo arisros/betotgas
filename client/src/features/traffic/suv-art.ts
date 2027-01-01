@@ -7,11 +7,11 @@ import { glowAsHeadlights } from "./lamp-glow";
 const NAME = "PANAS JOBO JERO";
 /** Metres in the model's frame, where forward is +Z: width, height, place and the turn that faces the board outwards. */
 const NAME_BOARDS = [
-  { width: 3, height: 0.3, at: [0.962, 1.01, -0.05], turn: Math.PI / 2 },
-  { width: 3, height: 0.3, at: [-0.962, 1.01, -0.05], turn: -Math.PI / 2 },
-  { width: 1.46, height: 0.25, at: [0, 0.98, -2.412], turn: Math.PI },
+  { width: 3, height: 0.3, at: [0.985, 0.8, -0.05], turn: Math.PI / 2 },
+  { width: 3, height: 0.3, at: [-0.985, 0.8, -0.05], turn: -Math.PI / 2 },
+  { width: 1.46, height: 0.25, at: [0, 0.98, -2.375], turn: Math.PI },
 ] as const;
-const HEADLIGHTS = [[0.72, 0.98, 2.46], [-0.72, 0.98, 2.46]] as const;
+const HEADLIGHTS = [[0.7, 0.92, 2.05], [-0.7, 0.92, 2.05]] as const;
 const GLOW_SIZE = 1.1;
 
 function nameBoards(): THREE.BufferGeometry {
