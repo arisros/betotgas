@@ -8,7 +8,7 @@ A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds
 
 | From | Message | Meaning |
 |---|---|---|
-| Client | `{"type":"join","version":3,"route":"bukit-kopi","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}` | Must be the first frame, within 5 seconds |
+| Client | `{"type":"join","version":3,"route":"bukit-kopi","phone":"5d0c9a7be1f24c6688a1b03f","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}` | Must be the first frame, within 5 seconds |
 | Server | `{"type":"welcome","id":3,"route":"bukit-kopi","voice":"5f0c..."}` | Your player id, 0 to 9, the route of the first rider in the room, and a pass for its voice. `voice` is missing when the server has none, see `docs/INTERCOM.md` |
 | Server | `{"type":"roster","players":[{"id":3,"name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}]}` | Full list, sent on every change |
 | Client | `{"type":"message","name":"photo.countdown","data":{"seconds":3}}` | Any small data for the same feature on the other phones |
@@ -20,6 +20,8 @@ A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds
 `body`, `helmet` and `build` are ids too, and each can be empty or missing. The server sends a missing one as empty. Without a known `body` or `helmet` the rider wears what the outfit comes with, and without a known `build` they have the typical one.
 
 `helmetColor` and `visorColor` are `#rrggbb`, and each can be empty or missing too. An empty one keeps the colour of the helmet's model. `helmetStyle` is an id that can be empty or missing: `plain` gives the whole helmet one colour, and anything else keeps its stripes in the rider's `color`.
+
+`phone` is a random id that the phone keeps to itself, and the server never passes it on. A join with the `phone` of a rider who is already in the room replaces that rider, since their old connection is lost. The others get a roster without the rider and then one with them. It can be empty or missing, and then nobody is replaced.
 
 A message name is 1 to 32 characters from `a-z`, `0-9`, `-` and `.`, and starts with the name of its feature. A message can be lost when a phone is too slow to keep up, and the server does not check its data.
 

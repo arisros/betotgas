@@ -18,6 +18,9 @@ pub type RelayedState = [u8; RIDE_STATE_BYTES - 1];
 pub enum ClientMessage {
     Join {
         route: String,
+        /// Missing in an older client.
+        #[serde(default)]
+        phone: String,
         #[serde(flatten)]
         profile: Box<Profile>,
     },
@@ -106,6 +109,8 @@ pub struct Profile {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Join {
     pub route: String,
+    /// Random and only known to the phone, so a new connection can take the place of its old one. It can be empty.
+    pub phone: String,
     pub profile: Profile,
 }
 
@@ -122,7 +127,12 @@ pub fn parse_join(text: &str) -> Result<Join, RejectReason> {
     if message["type"] == "join" && message["version"] != PROTOCOL_VERSION {
         return Err(RejectReason::Version);
     }
-    let Ok(ClientMessage::Join { route, mut profile }) = serde_json::from_value(message) else {
+    let Ok(ClientMessage::Join {
+        route,
+        phone,
+        mut profile,
+    }) = serde_json::from_value(message)
+    else {
         return Err(RejectReason::Invalid);
     };
     profile.name = profile.name.trim().to_owned();
@@ -136,6 +146,7 @@ pub fn parse_join(text: &str) -> Result<Join, RejectReason> {
             .into_iter()
             .all(|id| is_id(id))
         && [
+            &phone,
             &profile.body,
             &profile.helmet,
             &profile.build,
@@ -149,6 +160,7 @@ pub fn parse_join(text: &str) -> Result<Join, RejectReason> {
     if is_valid {
         Ok(Join {
             route,
+            phone,
             profile: *profile,
         })
     } else {

@@ -17,10 +17,19 @@ const MAX_ROOMS: usize = 200;
 pub const OUTBOX_MESSAGES: usize = 32;
 
 struct Player {
+    connection: u64,
+    phone: String,
     profile: Profile,
     outbox: mpsc::Sender<Message>,
     state: Option<RelayedState>,
     voice: Option<VoicePass>,
+}
+
+/// A player id can change hands, so one connection is told from the next by its number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub id: u8,
+    connection: u64,
 }
 
 #[derive(Default)]
@@ -91,9 +100,13 @@ impl Rooms {
     pub fn join(
         &mut self,
         code: &str,
-        Join { route, profile }: Join,
+        Join {
+            route,
+            phone,
+            profile,
+        }: Join,
         outbox: mpsc::Sender<Message>,
-    ) -> Result<u8, RejectReason> {
+    ) -> Result<Place, RejectReason> {
         if !self.rooms.contains_key(code) && self.rooms.len() >= MAX_ROOMS {
             return Err(RejectReason::Full);
         }
@@ -101,6 +114,13 @@ impl Rooms {
             route,
             ..Room::default()
         });
+        if let Some(lost) = room.take_lost_connection(&phone) {
+            if let (Some(voice), Some(pass)) = (&self.voice, lost.voice) {
+                voice.leave(code, &pass.member);
+            }
+            // The others start afresh with this rider, since a reloaded page counts its states from zero.
+            room.broadcast_roster();
+        }
         let id = room
             .players
             .iter()
@@ -116,7 +136,10 @@ impl Rooms {
         }
         .to_json();
         let _ = outbox.try_send(Message::text(welcome));
+        let connection = self.riders_so_far;
         room.players[id] = Some(Player {
+            connection,
+            phone,
             profile,
             outbox,
             state: None,
@@ -124,14 +147,20 @@ impl Rooms {
         });
         room.has_new_state = true;
         room.broadcast_roster();
-        Ok(id as u8)
+        Ok(Place {
+            id: id as u8,
+            connection,
+        })
     }
 
-    pub fn leave(&mut self, code: &str, id: u8) {
+    pub fn leave(&mut self, code: &str, place: Place) {
         let Some(room) = self.rooms.get_mut(code) else {
             return;
         };
-        let rider = room.players[id as usize].take();
+        if !room.holds(place) {
+            return;
+        }
+        let rider = room.players[usize::from(place.id)].take();
         if let (Some(voice), Some(pass)) = (&self.voice, rider.and_then(|rider| rider.voice)) {
             voice.leave(code, &pass.member);
         }
@@ -142,24 +171,26 @@ impl Rooms {
         }
     }
 
-    pub fn update_state(&mut self, code: &str, id: u8, state: RelayedState) {
+    pub fn update_state(&mut self, code: &str, place: Place, state: RelayedState) {
         if let Some(room) = self.rooms.get_mut(code)
-            && let Some(player) = &mut room.players[id as usize]
+            && room.holds(place)
+            && let Some(player) = &mut room.players[usize::from(place.id)]
         {
             player.state = Some(state);
             room.has_new_state = true;
         }
     }
 
-    pub fn relay_message(&self, code: &str, from: u8, message: &RoomMessage) {
-        let Some(room) = self.rooms.get(code) else {
+    pub fn relay_message(&self, code: &str, place: Place, message: &RoomMessage) {
+        let Some(room) = self.rooms.get(code).filter(|room| room.holds(place)) else {
             return;
         };
+        let from = place.id;
         let RoomMessage { name, data } = message;
         let relayed = Message::text(ServerMessage::Message { from, name, data }.to_json());
         for (id, player) in room.players.iter().enumerate() {
             if let Some(player) = player
-                && id != from as usize
+                && id != usize::from(from)
             {
                 let _ = player.outbox.try_send(relayed.clone());
             }
@@ -223,6 +254,20 @@ impl Rooms {
 }
 
 impl Room {
+    fn holds(&self, Place { id, connection }: Place) -> bool {
+        self.players[usize::from(id)]
+            .as_ref()
+            .is_some_and(|player| player.connection == connection)
+    }
+
+    /// A phone that connects again is here twice until the server notices that its old connection is dead.
+    fn take_lost_connection(&mut self, phone: &str) -> Option<Player> {
+        let is_same = |player: &mut Player| !phone.is_empty() && player.phone == phone;
+        self.players
+            .iter_mut()
+            .find_map(|player| player.take_if(is_same))
+    }
+
     fn broadcast_roster(&self) {
         let players: Vec<_> = self
             .players
@@ -253,6 +298,7 @@ mod tests {
     fn rider_on(route: &str, name: &str) -> Join {
         Join {
             route: route.into(),
+            phone: String::new(),
             profile: Profile {
                 name: name.into(),
                 color: "#d8342b".into(),
@@ -290,7 +336,9 @@ mod tests {
         let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
         for expected_id in 0..10 {
             assert_eq!(
-                rooms.join("ABC234", rider("A"), outbox.clone()),
+                rooms
+                    .join("ABC234", rider("A"), outbox.clone())
+                    .map(|place| place.id),
                 Ok(expected_id)
             );
         }
@@ -298,8 +346,55 @@ mod tests {
             rooms.join("ABC234", rider("B"), outbox.clone()),
             Err(RejectReason::Full)
         );
-        rooms.leave("ABC234", 4);
-        assert_eq!(rooms.join("ABC234", rider("C"), outbox), Ok(4));
+        let freed = Place {
+            id: 4,
+            connection: 5,
+        };
+        rooms.leave("ABC234", freed);
+        let place = rooms.join("ABC234", rider("C"), outbox.clone()).unwrap();
+        assert_eq!(place.id, 4);
+        rooms.leave("ABC234", freed);
+        assert_eq!(
+            rooms.join("ABC234", rider("D"), outbox),
+            Err(RejectReason::Full)
+        );
+    }
+
+    #[test]
+    fn a_phone_that_connects_again_takes_the_place_of_its_lost_connection() {
+        let mut rooms = Rooms::default();
+        let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        let on_phone = |name: &str, phone: &str| Join {
+            phone: phone.into(),
+            ..rider(name)
+        };
+        let names = |rooms: &Rooms| {
+            let riders = &rooms.overview()[0].riders;
+            riders
+                .iter()
+                .map(|rider| rider.name.clone())
+                .collect::<Vec<_>>()
+        };
+        let lost = rooms
+            .join("ABC234", on_phone("Aldi", "a1"), outbox.clone())
+            .unwrap();
+        rooms
+            .join("ABC234", on_phone("Budi", "b2"), outbox.clone())
+            .unwrap();
+        let again = rooms
+            .join("ABC234", on_phone("Aldi", "a1"), outbox.clone())
+            .unwrap();
+        assert_eq!(names(&rooms), ["Aldi", "Budi"]);
+        rooms.leave("ABC234", lost);
+        assert_eq!(names(&rooms), ["Aldi", "Budi"]);
+        rooms.leave("ABC234", again);
+        assert_eq!(names(&rooms), ["Budi"]);
+        for _ in 0..2 {
+            rooms
+                .join("ABC234", rider("Older client"), outbox.clone())
+                .unwrap();
+        }
+        assert_eq!(rooms.counts(), (1, 3));
     }
 
     #[tokio::test]
@@ -308,14 +403,14 @@ mod tests {
         let mut rooms = Rooms::with_voice(voice.unwrap());
         let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
         for _ in 0..2 {
-            let id = rooms.join("ABC234", rider("A"), outbox.clone()).unwrap();
-            let pass = rooms.rooms["ABC234"].players[usize::from(id)]
+            let place = rooms.join("ABC234", rider("A"), outbox.clone()).unwrap();
+            let pass = rooms.rooms["ABC234"].players[usize::from(place.id)]
                 .as_ref()
                 .and_then(|player| player.voice.as_ref());
             let seat = ("ABC234".to_owned(), pass.unwrap().member.clone());
             assert!(rooms.is_first_voice_failure(&seat));
             assert!(!rooms.is_first_voice_failure(&seat));
-            rooms.leave("ABC234", id);
+            rooms.leave("ABC234", place);
             assert!(!rooms.is_first_voice_failure(&seat));
         }
     }
@@ -324,9 +419,9 @@ mod tests {
     fn an_empty_room_disappears() {
         let mut rooms = Rooms::default();
         let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
-        let id = rooms.join("ABC234", rider("A"), outbox).unwrap();
+        let place = rooms.join("ABC234", rider("A"), outbox).unwrap();
         assert_eq!(rooms.counts(), (1, 1));
-        rooms.leave("ABC234", id);
+        rooms.leave("ABC234", place);
         assert_eq!(rooms.counts(), (0, 0));
     }
 
@@ -334,14 +429,14 @@ mod tests {
     fn snapshots_are_sent_only_after_a_change() {
         let mut rooms = Rooms::default();
         let (outbox, mut inbox) = mpsc::channel(OUTBOX_MESSAGES);
-        let id = rooms.join("ABC234", rider("A"), outbox).unwrap();
+        let place = rooms.join("ABC234", rider("A"), outbox).unwrap();
         while inbox.try_recv().is_ok() {}
-        rooms.update_state("ABC234", id, [7; 19]);
+        rooms.update_state("ABC234", place, [7; 19]);
         rooms.broadcast_snapshots(5);
         rooms.broadcast_snapshots(6);
         assert_eq!(
             inbox.try_recv().unwrap(),
-            Message::binary(encode_snapshot(5, &[(id, [7; 19])]))
+            Message::binary(encode_snapshot(5, &[(place.id, [7; 19])]))
         );
         assert!(inbox.try_recv().is_err());
     }
