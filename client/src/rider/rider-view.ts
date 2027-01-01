@@ -25,6 +25,8 @@ const STANDING_EYE = new THREE.Vector3(0, 0.205, -0.155);
 /** Measured from the head of a rider who leans far ahead, and far enough back to keep the bars in view. */
 const LEANING_EYE = new THREE.Vector3(0, 0.05, 0.165);
 const PRINT_PLACE = new THREE.Vector3(0, 0.385, 0.093);
+/** Metres the helmet sits above its joint, or the round back of a jacket cuts into its rim. */
+const HELMET_CLEARS_COLLAR = 0.045;
 /** Less than the whole way, so the dashboard stays in view in a bend. */
 const EYE_FOLLOWS_HEAD = 0.5;
 
@@ -99,6 +101,7 @@ export class RiderView {
   private readonly neck: THREE.Vector3;
   private readonly joints: Joints;
   private readonly head = new THREE.Group();
+  private readonly headLift = new THREE.Vector3();
   private readonly bones = BONES.map(() => new THREE.Bone());
   private readonly skeleton: THREE.Skeleton;
   private readonly clothes: THREE.Material[] = [];
@@ -188,7 +191,8 @@ export class RiderView {
 
   private showJoints(): void {
     const { position, turn } = this.joints;
-    this.head.position.copy(position.head);
+    this.headLift.set(0, HELMET_CLEARS_COLLAR, 0).applyQuaternion(turn.head);
+    this.head.position.copy(position.head).add(this.headLift);
     this.head.quaternion.copy(turn.head);
     BONES.forEach((name, index) => {
       const bone = this.bones[index]!;
