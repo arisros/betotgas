@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { RouteSpec } from "../sim/road/route";
 import type { Air } from "./air";
+import cloudsUrl from "./clouds.webp?url";
 import { SKY_LAYER } from "./reflections";
 
 const SKY_RADIUS = 300;
@@ -49,44 +50,26 @@ export const SUN_GLOW_GLSL = `
     return sunGlowing.rgb * pow(max(dot(direction, sunWay), 0.0), sunGlowing.w);
   }`;
 
-const CLOUD_MAP_SIZE = 256;
-/** Cells across the map and how much each one counts, from the body of a cloud to the curls on its edge. */
-const CLOUD_OCTAVES = [[4, 0.46], [8, 0.25], [16, 0.14], [32, 0.08], [64, 0.045], [128, 0.025]] as const;
-/** Map widths per second for the large and the small clouds. */
-const LARGE_CLOUD_SPEED = 0.003;
-const SMALL_CLOUD_SPEED = 0.005;
+/** Where the sun stands in the photographed sky, as a share of a full turn. The clouds are lit from there. */
+const PHOTO_SUN_TURN = 0.6;
+/** Turns per second that the clouds drift. */
+const CLOUD_SPEED = 0.0002;
 
-function cloudMap(): THREE.DataTexture {
-  const size = CLOUD_MAP_SIZE;
-  const heights = new Float32Array(size * size);
-  const ease = (share: number) => share * share * (3 - 2 * share);
-  for (const [cells, weight] of CLOUD_OCTAVES) {
-    const lattice = Float32Array.from({ length: cells * cells }, (_, cell) => {
-      const value = Math.sin((cell % cells) * 127.1 + Math.floor(cell / cells) * 311.7 + cells * 74.7) * 43758.5453;
-      return value - Math.floor(value);
-    });
-    const width = size / cells;
-    for (let y = 0; y < size; y++) {
-      const row = Math.floor(y / width);
-      const [above, below] = [row * cells, ((row + 1) % cells) * cells];
-      const down = ease(y / width - row);
-      for (let x = 0; x < size; x++) {
-        const left = Math.floor(x / width);
-        const right = (left + 1) % cells;
-        const across = ease(x / width - left);
-        const top = lattice[above + left]! * (1 - across) + lattice[above + right]! * across;
-        const bottom = lattice[below + left]! * (1 - across) + lattice[below + right]! * across;
-        heights[y * size + x]! += weight * (top * (1 - down) + bottom * down);
-      }
-    }
-  }
-  const map = new THREE.DataTexture(Uint8Array.from(heights, (height) => 255 * height), size, size, THREE.RedFormat);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
-  return map;
+let clouds: Promise<THREE.Texture> | undefined;
+
+/**
+ * The shapes and the light of photographed skies, without their colours, so that every time of day tints them.
+ * Three bands, each from straight up to the horizon: the cover and the light of scattered clouds, then an overcast.
+ */
+export function cloudPhoto(): Promise<THREE.Texture> {
+  return (clouds ??= new THREE.TextureLoader().loadAsync(cloudsUrl).then((map) => {
+    map.format = THREE.RedFormat;
+    map.flipY = false;
+    map.wrapS = THREE.RepeatWrapping;
+    map.generateMipmaps = false;
+    map.minFilter = THREE.LinearFilter;
+    return map;
+  }));
 }
 
 function createDome(air: Air, haze: THREE.Color): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
@@ -109,7 +92,7 @@ function createDome(air: Air, haze: THREE.Color): THREE.Mesh<THREE.BufferGeometr
       cloudiness: { value: air.cloudiness },
       hasClouds: { value: false },
       cloudMap: { value: null },
-      cloudDrift: { value: new THREE.Vector2() },
+      cloudTurn: { value: 0 },
     },
     vertexShader: `
       varying vec3 direction;
@@ -122,12 +105,12 @@ function createDome(air: Air, haze: THREE.Color): THREE.Mesh<THREE.BufferGeometr
       uniform float mist, weather, cloudiness;
       uniform bool hasClouds;
       uniform sampler2D cloudMap;
-      uniform vec2 cloudDrift;
+      uniform float cloudTurn;
       varying vec3 direction;
       ${SUN_GLOW_GLSL}
-      float cloudAt(vec2 place) {
-        return 0.65 * texture2D(cloudMap, place * 0.13 + vec2(cloudDrift.x, 0.0)).r
-          + 0.35 * texture2D(cloudMap, place * 0.37 + vec2(cloudDrift.y, 0.4)).r;
+      // The part of a band from 0, the horizon, to 1, straight up.
+      float photo(float band, float turn, float rise) {
+        return texture2D(cloudMap, vec2(turn, (band + 1.0 - clamp(rise, 0.004, 0.996)) / 3.0)).r;
       }
       void main() {
         vec3 view = normalize(direction);
@@ -139,15 +122,15 @@ function createDome(air: Air, haze: THREE.Color): THREE.Mesh<THREE.BufferGeometr
         color += sunDisc * 0.13 * pow(facing, 90.0);
         color = mix(color, max(sunDisc, color), smoothstep(0.9985, 0.9991, facing));
         if (hasClouds) {
-          vec2 place = view.xz / (max(view.y, 0.0) + 0.15);
-          float thickness = cloudAt(place);
-          // Fewer or more clouds than half a sky move the height at which the map becomes a cloud.
+          float turn = (atan(view.x, view.z) - atan(sunWay.x, sunWay.z)) / 6.2831853 + ${PHOTO_SUN_TURN.toFixed(2)} + cloudTurn;
+          float rise = asin(clamp(view.y, 0.0, 1.0)) / 1.5707963;
+          float closed = max(weather, smoothstep(0.65, 1.0, cloudiness));
+          // Less than half a sky of cloud leaves only the thickest parts, and more lets the thin ones in.
           float gap = (0.5 - cloudiness) * 0.6;
-          float cover = smoothstep(mix(0.48, 0.46, weather) + gap, mix(0.57, 0.58, weather) + gap, thickness)
-            * smoothstep(0.02, 0.2, view.y);
-          // The side of a cloud that faces the sun is thin towards it, so it is lit.
-          float towardsSun = cloudAt(place + normalize(sunWay.xz + 0.001) * 0.35);
-          float shade = smoothstep(0.42 + 0.3 * gap, 0.64 + 0.3 * gap, thickness + 0.9 * (towardsSun - thickness));
+          float scattered = smoothstep(0.3 + gap, 0.75 + gap, photo(0.0, turn, rise));
+          float overcast = photo(2.0, turn, rise);
+          float cover = mix(scattered, 0.75 + 0.25 * overcast, closed) * smoothstep(0.02, 0.16, view.y);
+          float shade = mix(1.0 - photo(1.0, turn, rise), clamp((0.8 - overcast) * 1.7, 0.0, 1.0), closed);
           vec3 cloud = mix(mix(clearThinCloud, thinCloud, weather), mix(clearThickCloud, thickCloud, weather), shade);
           // Thin edges glow where the sun is behind them.
           cloud += sunDisc * 0.16 * (1.0 - shade) * pow(facing, 12.0);
@@ -285,6 +268,8 @@ function createSkyline(air: Air, rises: NonNullable<RouteSpec["skyline"]>, weath
 export class Sky extends THREE.Group {
   private readonly dome: ReturnType<typeof createDome>;
   private readonly ridges: ReturnType<typeof createSilhouette>[];
+  private wantsClouds = false;
+
   /** It reads the colours of `air` and `haze` every frame, so they can change. */
   constructor(private readonly air: Air, mountain?: RouteSpec["mountain"], haze = air.haze, skyline?: RouteSpec["skyline"]) {
     super();
@@ -303,10 +288,21 @@ export class Sky extends THREE.Group {
     this.userData.followsCamera = true;
   }
 
+  /** The clouds show up as soon as their picture is here. */
   setClouds(hasClouds: boolean): void {
+    this.wantsClouds = hasClouds;
+    this.dome.material.uniforms.hasClouds!.value = false;
+    if (!hasClouds) return;
+    // Without the picture the sky stays bare, which is no reason to stop the ride.
+    void cloudPhoto().then((map) => {
+      if (this.wantsClouds) this.showClouds(map);
+    }, () => {});
+  }
+
+  showClouds(map: THREE.Texture): void {
     const { uniforms } = this.dome.material;
-    uniforms.hasClouds!.value = hasClouds;
-    if (hasClouds) uniforms.cloudMap!.value ??= cloudMap();
+    uniforms.cloudMap!.value = map;
+    uniforms.hasClouds!.value = true;
   }
 
   /**
@@ -318,7 +314,7 @@ export class Sky extends THREE.Group {
     uniforms.mist!.value = mist;
     uniforms.weather!.value = weather;
     uniforms.cloudiness!.value = this.air.cloudiness;
-    uniforms.cloudDrift!.value.set((seconds * LARGE_CLOUD_SPEED) % 1, (seconds * SMALL_CLOUD_SPEED) % 1);
+    uniforms.cloudTurn!.value = (seconds * CLOUD_SPEED) % 1;
     for (const { material } of this.ridges) {
       const isFading = mist > 0;
       if (material.transparent !== isFading) material.needsUpdate = true;

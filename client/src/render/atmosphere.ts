@@ -3,7 +3,7 @@ import type { RouteSpec } from "../sim/road/route";
 import { copyOfAir, mixAirs, skyAt, type Air } from "./air";
 import { Glow } from "./glow";
 import type { Quality } from "./graphics";
-import { CLEAR_GLOW, setSunInAir, Sky, SUN_GLOW_GLSL, sunInAir } from "./sky";
+import { CLEAR_GLOW, cloudPhoto, setSunInAir, Sky, SUN_GLOW_GLSL, sunInAir } from "./sky";
 
 /** Where the haze of rain ends, as a share of the draw distance, and where it starts. */
 const RAIN_FOG_SHARE = 0.62;
@@ -107,6 +107,14 @@ export class Atmosphere {
     replaceFog();
     // Drawn once for the usual sky. Later skies only dim it, because a new one would stop the picture for a moment.
     scene.environment = reflectionsOf(new Sky(copyOfAir(usual)));
+    // Once more when the clouds are here, so that paint and water mirror them too.
+    void cloudPhoto().then((map) => {
+      const clouded = new Sky(copyOfAir(usual));
+      clouded.showClouds(map);
+      const bare = scene.environment;
+      scene.environment = reflectionsOf(clouded);
+      bare?.dispose();
+    }, () => {});
     scene.fog = this.fog;
     this.glow = new Glow(scene);
     this.sun.shadow.normalBias = 0.03;
