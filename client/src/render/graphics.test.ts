@@ -58,3 +58,9 @@ test("a chosen level never changes by itself", () => {
     expect(graphics.quality).toBe(quality);
   }
 });
+
+test("a phone that misses every eighth frame does not take on a heavier picture", () => {
+  const graphics = new Graphics();
+  let frame = 0;
+  expect(run(graphics, () => (frame++ % 8 === 0 ? 1 / 30 : 1 / 60))).toBe(0);
+});

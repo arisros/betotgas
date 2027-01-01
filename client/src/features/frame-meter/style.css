@@ -1,0 +1,2 @@
+#frame-meter { position: absolute; top: 0.25rem; left: 50%; transform: translateX(-50%); font: 600 0.8rem/1.2 monospace; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; white-space: nowrap; }
+#frame-report { margin: 0; font-size: 0.65rem; line-height: 1.2; text-align: left; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }

@@ -49,6 +49,11 @@ export class Mirrors {
     return this.target.texture;
   }
 
+  /** A picture drawn off the screen needs shaders of its own, so they are made before the rider looks. */
+  warmUp(camera: THREE.Camera): void {
+    if (this.frameInterval !== 0) this.draw(camera);
+  }
+
   private draw(rearView: THREE.Object3D): void {
     const { renderer, camera } = this;
     rearView.matrixWorld.decompose(camera.position, camera.quaternion, this.scale);
