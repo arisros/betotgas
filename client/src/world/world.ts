@@ -4,6 +4,7 @@ import type { Models } from "../content/models";
 import type { Rub } from "../sim/ride/rub";
 import type { Road } from "../sim/road/road";
 import { createCrossTraffic, type CrossTraffic } from "./cross-traffic";
+import { setDensity } from "./density";
 import { createFork } from "./fork";
 import { clearOfFork } from "./fork-view";
 import { Friction } from "./friction";
@@ -23,6 +24,7 @@ import { Spray } from "./spray";
 import { createRiver } from "./river";
 import { plantTea } from "./tea";
 import { setLeafLight } from "./foliage";
+import { VergeDetails } from "./verge-details";
 import { VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
 import { createPlayground, createTown } from "./town";
@@ -51,6 +53,8 @@ export class World {
   private readonly crossTraffic: CrossTraffic;
   private readonly terrain: Terrain;
   private readonly vergeGrass: VergeGrass;
+  private readonly vergeDetails: VergeDetails;
+  private isDense = true;
   private readonly teaShoots: THREE.Group;
   private readonly playground: ReturnType<typeof createPlayground>;
   private readonly reflector: Reflector;
@@ -63,6 +67,7 @@ export class World {
     this.crossTraffic = createCrossTraffic(road);
     this.playground = createPlayground(road, terrain);
     this.vergeGrass = new VergeGrass(road);
+    this.vergeDetails = new VergeDetails(road);
     const clearance = clearOfFork(road);
     const { tea, shoots } = plantTea(road, terrain);
     this.teaShoots = shoots;
@@ -78,7 +83,7 @@ export class World {
     this.scenery.settle();
     this.root.add(
       this.scenery, this.rain.lines, this.spray.points, this.friction.root, this.paragliders.root, this.grillSmoke.points,
-      this.crossTraffic.root, this.vergeGrass.mesh,
+      this.crossTraffic.root, this.vergeGrass.mesh, ...this.vergeDetails.meshes,
     );
     if (this.playground) this.root.add(this.playground.root);
   }
@@ -92,7 +97,11 @@ export class World {
     this.reflector.at(s);
     // The stage writes what the graphics level allows on the scene.
     const hasFullPlants = this.root.parent?.userData.hasFullPlants !== false;
-    this.vergeGrass.update(s, hasFullPlants);
+    const hasDenseScenery = this.root.parent?.userData.hasDenseScenery !== false;
+    if (hasDenseScenery !== this.isDense) setDensity(this.scenery, hasDenseScenery);
+    this.isDense = hasDenseScenery;
+    this.vergeGrass.update(s, hasFullPlants, hasDenseScenery);
+    this.vergeDetails.update(s, hasDenseScenery);
     this.teaShoots.visible = hasFullPlants;
     setLeafLight(hasFullPlants);
     surfaceDetail.value = this.root.parent?.userData.hasFullSurfaces === false ? 0 : 1;

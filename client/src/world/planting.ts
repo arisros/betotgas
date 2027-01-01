@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../sim/road/road";
 import type { RouteSpec } from "../sim/road/route";
+import { markExtras } from "./density";
 import type { Clearance } from "./fork-view";
 import { createPlants, moveWind, type Plant, type PlantKind } from "./foliage";
 import { bankAt, lawnShareAt, type Terrain } from "./terrain";
@@ -68,6 +69,11 @@ const PLANTING: Record<NonNullable<RouteSpec["climate"]>, readonly PlantingRule[
   ],
 };
 
+/** The share of its own count that the denser picture adds to a stretch, most to the trees that close in the forest. */
+const DENSER: Record<PlantKind, number> = {
+  grass: 0.5, fern: 0.5, taro: 0.3, bush: 0.6, tree: 1.2, treeFern: 0.6, banana: 0.5, palm: 0.5, bamboo: 0.5, pine: 1.2,
+};
+
 function seededRandom(seed: number): () => number {
   return () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -87,7 +93,9 @@ const hidesTheView = ({ plazas: { finish } }: Road, s: number, side: number) =>
   side === finish.side && s > finish.start - 8 && s < finish.end + 8;
 
 /** All plants of one kind in one stretch, as the version that suits the distance to the camera. */
-export function createStretch(plant: Plant, middle: THREE.Vector3, matrices: readonly THREE.Matrix4[], tints: readonly THREE.Color[]): THREE.LOD {
+export function createStretch(
+  plant: Plant, middle: THREE.Vector3, matrices: readonly THREE.Matrix4[], tints: readonly THREE.Color[], sparseCount = matrices.length,
+): THREE.LOD {
   const { geometry, material, far, goneAt } = plant;
   const stretch = new THREE.LOD();
   stretch.position.copy(middle);
@@ -96,9 +104,11 @@ export function createStretch(plant: Plant, middle: THREE.Vector3, matrices: rea
   matrices.forEach((matrix, index) => {
     near.setMatrixAt(index, matrix);
     near.setColorAt(index, tints[index]!);
-    reach = Math.max(reach, Math.hypot(matrix.elements[12]!, matrix.elements[13]!, matrix.elements[14]!));
+    // Extras do not widen the switching distances, so a denser stretch is drawn no longer than a sparse one.
+    if (index < sparseCount) reach = Math.max(reach, Math.hypot(matrix.elements[12]!, matrix.elements[13]!, matrix.elements[14]!));
   });
   near.onBeforeRender = moveWind;
+  markExtras(near, sparseCount);
   stretch.addLevel(near);
   if (far) {
     const distant = new THREE.InstancedMesh(far.geometry, material, 0);
@@ -106,6 +116,7 @@ export function createStretch(plant: Plant, middle: THREE.Vector3, matrices: rea
     distant.instanceColor = near.instanceColor;
     distant.count = near.count;
     distant.onBeforeRender = moveWind;
+    markExtras(distant, sparseCount);
     stretch.addLevel(distant, far.from + reach, SWITCH_SLACK);
   }
   if (goneAt) stretch.addLevel(new THREE.Object3D(), goneAt + reach);
@@ -156,6 +167,8 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
   const planted = new THREE.Group();
   const plants = createPlants();
   const random = seededRandom(7);
+  // Their own numbers, so the plants of the lighter picture stay where they were.
+  const extraRandom = seededRandom(71);
   const placement = new THREE.Object3D();
   const middle = new THREE.Vector3();
   const { climate = "lowland" } = road.route;
@@ -178,38 +191,37 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
       const count = onRight + countOn(-1);
       const matrices: THREE.Matrix4[] = [];
       const tints: THREE.Color[] = [];
-      for (let index = 0; index < count; index++) {
-        const side = index < onRight ? 1 : -1;
+      const grow = (random: () => number, side: number) => {
         const s = start + random() * length;
         const scale = size[0] + (size[1] - size[0]) * random();
         const isLow = height * scale < LOW_PLANT_HEIGHT;
         // A town has paving and houses where the country has plants.
-        if (isInTown(road, s)) continue;
+        if (isInTown(road, s)) return;
         const leafReach = radius * scale;
         const distance = Math.max(
           nearest + (farthest - nearest) * random() ** 1.5, leafReach + (isLow ? LOW_LEAF_EDGE : HIGH_LEAF_EDGE),
         );
         // A side street keeps the plants off its tarmac.
-        if (distance < 27 && isAtJunction(road, s, side, 1 + leafReach / 2)) continue;
+        if (distance < 27 && isAtJunction(road, s, side, 1 + leafReach / 2)) return;
         const padReach = 5.5 + leafReach / 2;
         const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < padReach && distance < 14);
-        if (!isLow && hidesTheView(road, s, side)) continue;
-        if (!isLow && isValleyView(road, s, side) && random() > TALL_PLANTS_BEFORE_VALLEY) continue;
+        if (!isLow && hidesTheView(road, s, side)) return;
+        if (!isLow && isValleyView(road, s, side) && random() > TALL_PLANTS_BEFORE_VALLEY) return;
         const isAtGate = Math.abs(s - 28) < 1.5 || Math.abs(s - road.length + FINISH_MARGIN) < 1.5;
-        if (isOnPad || (isAtGate && distance < 7)) continue;
-        if (isInWaterView(road, s, side * distance, isLow, random)) continue;
+        if (isOnPad || (isAtGate && distance < 7)) return;
+        if (isInWaterView(road, s, side * distance, isLow, random)) return;
         const river = riverLand(road);
-        if (river?.isTaken(s, side * distance, isLow ? 0.3 : leafReach)) continue;
+        if (river?.isTaken(s, side * distance, isLow ? 0.3 : leafReach)) return;
         // Riders look down on the water on the way to the bridge and from it.
         const { bridge } = river?.data.river ?? {};
-        if (bridge && !isLow && s > bridge.start - 35 && s < bridge.end + 15 && distance < 30 && random() > 0.35) continue;
+        if (bridge && !isLow && s > bridge.start - 35 && s < bridge.end + 15 && distance < 30 && random() > 0.35) return;
         const tea = road.teaShareAt(s);
-        if (tea > 0 && random() > 1 - tea * (1 - amongTea)) continue;
-        if (!isLow && distance - leafReach < sightLine(road, s, side)) continue;
+        if (tea > 0 && random() > 1 - tea * (1 - amongTea)) return;
+        if (!isLow && distance - leafReach < sightLine(road, s, side)) return;
         const { x, y, z } = road.toWorld(s, side * distance);
-        if (distance > 16 && terrain.distanceToRoad(x, z) < nearest) continue;
-        if (clearance?.isOnOtherRoad(x, z, leafReach + 1)) continue;
-        if (lawnShareAt(road, s, side * distance) > 0.25 && (kind !== "grass" || distance > 7)) continue;
+        if (distance > 16 && terrain.distanceToRoad(x, z) < nearest) return;
+        if (clearance?.isOnOtherRoad(x, z, leafReach + 1)) return;
+        if (lawnShareAt(road, s, side * distance) > 0.25 && (kind !== "grass" || distance > 7)) return;
         const bank = distance < 24 ? y + bankAt(road, s, side * distance) : -Infinity;
         placement.position.set(x, Math.max(bank, terrain.heightAt(x, z)) - 0.06, z).sub(middle);
         placement.rotation.set((random() - 0.5) * 0.16, random() * Math.PI * 2, (random() - 0.5) * 0.16);
@@ -217,8 +229,15 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         placement.updateMatrix();
         matrices.push(placement.matrix.clone());
         tints.push(new THREE.Color().setHSL(0.13 + random() * 0.09, 0.3, 0.68 + random() * 0.24));
+      };
+      for (let index = 0; index < count; index++) grow(random, index < onRight ? 1 : -1);
+      const sparseCount = matrices.length;
+      // A kind that is not in this stretch stays out, as it would cost one more draw call.
+      if (sparseCount === 0) continue;
+      for (let index = 0; index < Math.round(count * DENSER[kind]); index++) {
+        grow(extraRandom, index % count < onRight ? 1 : -1);
       }
-      if (matrices.length > 0) planted.add(createStretch(plant, middle, matrices, tints));
+      planted.add(createStretch(plant, middle, matrices, tints, sparseCount));
     }
   }
   return planted;

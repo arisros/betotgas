@@ -4,6 +4,7 @@ import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
 import { lonelyStops, places, type PlaceKind } from "../sim/road/roadside";
 import type { Building } from "../sim/road/route";
+import { detailMaterial, markExtras } from "./density";
 import { bankAt, bankHeight, type RoadsidePad } from "./terrain";
 
 const SIGN_OFFSET = 5.6;
@@ -79,25 +80,47 @@ function createChevrons(road: Road): THREE.Mesh[] {
 
 const GUIDE_POST_SPACING = 10;
 const GUIDE_POST_OFFSET = BARRIER_OFFSET + 0.75;
+const GUIDE_POSTS_PER_MESH = 48;
 
-function createGuidePosts(road: Road): THREE.Mesh[] {
-  if (!road.route.guidePosts) return [];
+function guidePostGeometry(): THREE.BufferGeometry {
   const part = (height: number, y: number, shade: number) => {
     const box = new THREE.BoxGeometry(0.2, height, 0.2).translate(0, y, 0);
     const colors = new Float32Array(box.getAttribute("position").count * 3).fill(shade);
     return box.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   };
-  const post = mergeGeometries([part(0.75, 0.2, 0.85), part(0.22, 0.685, 0.03), part(0.16, 0.875, 0.85)]);
-  const posts: THREE.BufferGeometry[] = [];
-  for (let s = road.start + GUIDE_POST_SPACING; s < road.end; s += GUIDE_POST_SPACING) {
+  return mergeGeometries([part(0.75, 0.2, 0.85), part(0.22, 0.685, 0.03), part(0.16, 0.875, 0.85)]);
+}
+
+/** Posts in stretches of road. The denser picture has one more halfway between each two. */
+function createGuidePosts(road: Road): THREE.InstancedMesh[] {
+  if (!road.route.guidePosts) return [];
+  const post = guidePostGeometry();
+  const material = detailMaterial();
+  const white = new THREE.Color(1, 1, 1);
+  const halfway = GUIDE_POST_SPACING / 2;
+  const places = { sparse: [] as THREE.Matrix4[], extra: [] as THREE.Matrix4[] };
+  for (let index = 2, s = road.start + GUIDE_POST_SPACING; s < road.end; index++, s = road.start + index * halfway) {
     for (const side of [-1, 1]) {
       const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PLANT_CLEARANCE);
       if (isOnPad || road.cliffShareAt(s, side) > 0 || road.edgeAt(s, side) > BARRIER_OFFSET) continue;
       const { x, y, z } = road.toWorld(s, side * GUIDE_POST_OFFSET);
-      posts.push(post.clone().rotateY(-road.at(s).heading).translate(x, y, z));
+      places[index % 2 ? "extra" : "sparse"].push(new THREE.Matrix4().makeRotationY(-road.at(s).heading).setPosition(x, y, z));
     }
   }
-  return posts.length ? [new THREE.Mesh(mergeGeometries(posts), new THREE.MeshLambertMaterial({ vertexColors: true }))] : [];
+  const meshes: THREE.InstancedMesh[] = [];
+  const chunks = Math.ceil(places.sparse.length / GUIDE_POSTS_PER_MESH);
+  for (let chunk = 0; chunk < chunks; chunk++) {
+    const [sparse, extra] = [places.sparse, places.extra].map((all) =>
+      all.slice(Math.floor((chunk * all.length) / chunks), Math.floor(((chunk + 1) * all.length) / chunks)));
+    const mesh = new THREE.InstancedMesh(post, material, sparse!.length + extra!.length);
+    [...sparse!, ...extra!].forEach((matrix, index) => {
+      mesh.setMatrixAt(index, matrix);
+      mesh.setColorAt(index, white);
+    });
+    markExtras(mesh, sparse!.length);
+    meshes.push(mesh);
+  }
+  return meshes;
 }
 
 /** Plants stay this far from a stop along the road. */

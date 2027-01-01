@@ -19,6 +19,8 @@ export interface Quality {
   hasGlow: boolean;
   /** Whether leaves let light through, grass reaches far along the road and tea has loose shoots. */
   hasFullPlants: boolean;
+  /** Whether there are more plants, roadside posts, stones and flowers. */
+  hasDenseScenery: boolean;
   /** Whether bikes, riders and the road have their fine roughness and relief. */
   hasFullSurfaces: boolean;
   /** Whether water and the wet road mirror the sky, the hills and the lamps. */
@@ -27,19 +29,20 @@ export interface Quality {
 
 /** From the best picture to the fastest. Each step gives up one thing. */
 export const QUALITY_STEPS: readonly Quality[] = [
-  { pixelRatio: 2, shadowSize: 2048, shadowReach: 16, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
-  { pixelRatio: 1.6, shadowSize: 2048, shadowReach: 16, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
-  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
-  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
-  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
-  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: false },
-  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: true, hasFullSurfaces: false, hasReflections: false },
-  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
-  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 230, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
-  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 230, mirrorInterval: 0, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
-  { pixelRatio: 1.25, shadowSize: 1024, shadowReach: 7, drawDistance: 230, mirrorInterval: 0, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
-  { pixelRatio: 1.25, shadowSize: 0, shadowReach: 0, drawDistance: 230, mirrorInterval: 0, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
-  { pixelRatio: 1.25, shadowSize: 0, shadowReach: 0, drawDistance: 230, mirrorInterval: 0, hasMotionBlur: false, hasOverlay: false, hasGlow: false, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
+  { pixelRatio: 2, shadowSize: 2048, shadowReach: 16, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasDenseScenery: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
+  { pixelRatio: 1.6, shadowSize: 2048, shadowReach: 16, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasDenseScenery: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasDenseScenery: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasDenseScenery: false, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: true, hasGlow: true, hasDenseScenery: false, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasDenseScenery: false, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasDenseScenery: false, hasFullPlants: true, hasFullSurfaces: true, hasReflections: false },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasDenseScenery: false, hasFullPlants: true, hasFullSurfaces: false, hasReflections: false },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasDenseScenery: false, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 230, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasDenseScenery: false, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
+  { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 230, mirrorInterval: 0, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasDenseScenery: false, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
+  { pixelRatio: 1.25, shadowSize: 1024, shadowReach: 7, drawDistance: 230, mirrorInterval: 0, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasDenseScenery: false, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
+  { pixelRatio: 1.25, shadowSize: 0, shadowReach: 0, drawDistance: 230, mirrorInterval: 0, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasDenseScenery: false, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
+  { pixelRatio: 1.25, shadowSize: 0, shadowReach: 0, drawDistance: 230, mirrorInterval: 0, hasMotionBlur: false, hasOverlay: false, hasGlow: false, hasDenseScenery: false, hasFullPlants: false, hasFullSurfaces: false, hasReflections: false },
 ];
 const FASTEST = QUALITY_STEPS.length - 1;
 const AUTO_START = 2;
