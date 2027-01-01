@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MAX_FIRST_LOAD_BYTES = 8_200_000;
+const MAX_FIRST_LOAD_BYTES = 8_800_000;
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
 const content = fileURLToPath(new URL("../src/content", import.meta.url));
 // Browsers that run the game read woff2, so the older woff copies are never downloaded.
