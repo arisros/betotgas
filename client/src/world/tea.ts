@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { FINISH_MARGIN, type Road } from "../sim/road/road";
 import { createTeaPickers, type Standing } from "./tea-pickers";
 import { createTeaShoots } from "./foliage";
-import { createStretch } from "./planting";
+import { createStretch, createWarmUpStandIn } from "./planting";
 import { bankAt, lawnShareAt, type Terrain } from "./terrain";
 
 const CHUNK_LENGTH = 70;
@@ -191,5 +191,7 @@ export function plantTea(road: Road, terrain: Terrain): { tea: THREE.Group; shoo
     }
   }
   tea.add(...createTeaPickers(pickersOf(road, terrain)));
+  tea.add(createWarmUpStandIn({ geometry, material }));
+  shoots.add(createWarmUpStandIn(shoot));
   return { tea, shoots };
 }

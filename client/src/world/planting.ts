@@ -116,6 +116,16 @@ export function createStretch(plant: Plant, middle: THREE.Vector3, matrices: rea
   return stretch;
 }
 
+/** Three.js hides the near shape of a far stretch even at warm-up, so warm-up gets it here, with nothing to draw. */
+export function createWarmUpStandIn({ geometry, material }: Plant): THREE.InstancedMesh {
+  const standIn = new THREE.InstancedMesh(geometry, material, 1);
+  // The same shader as a stretch, which colours each instance.
+  standIn.setColorAt(0, new THREE.Color());
+  standIn.count = 0;
+  standIn.visible = false;
+  return standIn;
+}
+
 function sizeOf({ geometry }: Plant): { height: number; radius: number } {
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox!;
