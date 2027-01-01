@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { FINISH_MARGIN, type Road } from "../sim/road/road";
 import { createTeaPickers, type Standing } from "./tea-pickers";
-import { createTeaShoots, moveWind } from "./foliage";
+import { createTeaShoots } from "./foliage";
 import { createStretch } from "./planting";
 import { bankAt, lawnShareAt, type Terrain } from "./terrain";
 
@@ -15,6 +15,11 @@ const SHOOT_ROWS = 14;
 const SHOOTS_GONE_AT = 40;
 /** The top of the clipped bush in `hedgeGeometry`. */
 const HEDGE_TOP = 0.6;
+/** Metres from the camera beyond which a hedge has a third of the triangles. */
+const PLAIN_HEDGE_FROM = 20;
+/** The side of a hedge, from one foot to the other. */
+const ROUND_BUSH = [[-0.6, -0.7], [-0.62, 0.3], [-0.34, 0.6], [0.34, 0.6], [0.62, 0.3], [0.6, -0.7]] as const;
+const PLAIN_BUSH = [[-0.6, -0.7], [-0.52, 0.56], [0.52, 0.56], [0.6, -0.7]] as const;
 /** Beyond this the painted hills take over. */
 const FARTHEST_ROW = 30;
 const PATH_SPACING = 34;
@@ -57,8 +62,7 @@ function hedgeTexture(random: () => number): THREE.CanvasTexture {
 }
 
 /** One clipped bush. It runs along x and reaches below the ground, so it also fits a steep slope. */
-function hedgeGeometry(): THREE.BufferGeometry {
-  const outline = [[-0.6, -0.7], [-0.62, 0.3], [-0.34, 0.6], [0.34, 0.6], [0.62, 0.3], [0.6, -0.7]] as const;
+function hedgeGeometry(outline: readonly (readonly [z: number, y: number])[], hasEnds: boolean): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const colors: number[] = [];
@@ -81,7 +85,7 @@ function hedgeGeometry(): THREE.BufferGeometry {
     const across = corner + outline.length;
     indices.push(corner, corner + 1, across, corner + 1, across + 1, across);
   }
-  for (const end of [-1, 1]) {
+  for (const end of hasEnds ? [-1, 1] : []) {
     const first = positions.length / 3;
     for (const [z, y] of outline) add((end * HEDGE_LENGTH) / 2 + (y < 0 ? end * 0.16 : 0), y, z, z, y);
     for (let index = 1; index + 1 < outline.length; index++) {
@@ -138,7 +142,8 @@ export function plantTea(road: Road, terrain: Terrain): { tea: THREE.Group; shoo
   if (!road.route.tea?.length) return { tea, shoots };
   const shoot = createTeaShoots(HEDGE_LENGTH, HEDGE_TOP, SHOOTS_GONE_AT);
   const random = seededRandom(19);
-  const geometry = hedgeGeometry();
+  const geometry = hedgeGeometry(ROUND_BUSH, true);
+  const plain = { geometry: hedgeGeometry(PLAIN_BUSH, false), from: PLAIN_HEDGE_FROM };
   const material = new THREE.MeshLambertMaterial({ map: hedgeTexture(random), vertexColors: true });
   const stops = road.pads;
   const placement = new THREE.Object3D();
@@ -174,24 +179,17 @@ export function plantTea(road: Road, terrain: Terrain): { tea: THREE.Group; shoo
       const hedges: Hedge[] = [];
       for (let distance = NEAREST_ROW; distance < FARTHEST_ROW; distance += ROW_SPACING) plantRow(start, side, distance, hedges);
       if (hedges.length === 0) continue;
-      const mesh = new THREE.InstancedMesh(geometry, material, hedges.length);
-      hedges.forEach(({ matrix, color }, index) => {
-        mesh.setMatrixAt(index, matrix);
-        mesh.setColorAt(index, color);
-      });
-      tea.add(mesh);
-
-      const near = hedges.filter(({ distance }) => distance < SHOOT_ROWS);
-      if (near.length === 0) continue;
       const { x, y, z } = road.at(Math.min(start + CHUNK_LENGTH / 2, road.length));
       const middle = new THREE.Vector3(x, y, z);
-      const matrices = near.map(({ matrix }) => matrix.clone().setPosition(new THREE.Vector3().setFromMatrixPosition(matrix).sub(middle)));
-      shoots.add(createStretch(shoot, middle, matrices, near.map(({ color }) => color)));
+      const aroundMiddle = (rows: Hedge[]) =>
+        rows.map(({ matrix }) => matrix.clone().setPosition(new THREE.Vector3().setFromMatrixPosition(matrix).sub(middle)));
+      const colorsOf = (rows: Hedge[]) => rows.map((hedge) => hedge.color);
+      tea.add(createStretch({ geometry, material, far: plain }, middle, aroundMiddle(hedges), colorsOf(hedges)));
+
+      const near = hedges.filter(({ distance }) => distance < SHOOT_ROWS);
+      if (near.length > 0) shoots.add(createStretch(shoot, middle, aroundMiddle(near), colorsOf(near)));
     }
   }
   tea.add(...createTeaPickers(pickersOf(road, terrain)));
-  shoots.traverse((object) => {
-    if (object instanceof THREE.Mesh) object.onBeforeRender = moveWind;
-  });
   return { tea, shoots };
 }
