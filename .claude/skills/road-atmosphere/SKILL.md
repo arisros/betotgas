@@ -13,6 +13,7 @@ The route file says what grows and where the mist is. The world draws it. Never 
 | `air` | The time of day: `dusk` or `morning` | `render/air.ts` |
 | `mountain` | One mountain on the horizon, in its real direction | `render/sky.ts` |
 | `tea` | Hedges near the road and painted rows on the hills beyond | `world/tea.ts`, `world/terrain.ts` |
+| `skies` | The sky, sun, light and clouds, which change along the way. The kinds are in `render/air.ts` | `render/atmosphere.ts`, `render/sky.ts` |
 | `mist` | Fog, sky, sun and light, thickest in the middle of a stretch | `render/atmosphere.ts`, `render/sky.ts` |
 | `wetZone` | Rain and a wet road | `world/rain.ts` |
 | `buildings` | A lawn that opens the hill | `world/building-land.ts` |
@@ -31,6 +32,7 @@ The route file says what grows and where the mist is. The world draws it. Never 
 - Leaves are duller than they seem. Compare the green with a photo, not with memory.
 - Mist changes the fog colour, the sky, the sun and the light together. Fog alone looks like a grey wall.
 - Let mist grow over about 300 m, so the rider feels the climb.
+- Let a sky change over 300 m or more, and close it to `overcast` before the rain. Follow one day: sunrise, morning, bright, cloudy, dusk, sunset.
 - Leave gaps. Footpaths in the tea and a clear view into the valley do more than extra plants.
 - Something famous needs open ground in front of it.
 

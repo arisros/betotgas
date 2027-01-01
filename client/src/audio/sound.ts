@@ -6,6 +6,7 @@ import { EngineVoice } from "./engine-voice";
 import { PEDALLING_SAMPLE, PedalVoice } from "./pedal-voice";
 import { HORN_LEVEL, HornVoice } from "./horn-voice";
 import { KnockVoice } from "./knock-voice";
+import { DRIVING_SAMPLE, MotorVoice } from "./motor-voice";
 import { SlideVoice } from "./slide-voice";
 import { TyreVoice } from "./tyre-voice";
 
@@ -53,7 +54,7 @@ interface Voices extends Output {
 /** Every sound is synthesized, except the crickets, cars and trucks, and an exhaust and a crash once their recordings have loaded. */
 export class Sound {
   private voices: Voices | null = null;
-  private engine: EngineVoice | PedalVoice | null = null;
+  private engine: EngineVoice | PedalVoice | MotorVoice | null = null;
   private horn: HornVoice | null = null;
   private engineSound: EngineSound | null = null;
   private isMuted = false;
@@ -74,7 +75,7 @@ export class Sound {
     if (engineSound !== this.engineSound) {
       this.engine?.stop();
       const { context, groups } = this.voices;
-      this.engine = engineSound.isPedalled ? new PedalVoice(context, groups.engine) : new EngineVoice(context, groups.engine, engineSound);
+      this.engine = createEngine(context, groups.engine, engineSound);
       this.horn?.stop();
       this.horn = new HornVoice(this.voices.context, this.voices.groups.others, horn);
       this.engineSound = engineSound;
@@ -115,7 +116,8 @@ export class Sound {
     const isSliding = !isRiding && this.isSampling("road");
     const isSamplingEngine = !isRiding && this.isSampling("engine");
     const isPedalled = this.engine instanceof PedalVoice;
-    this.engine?.update(isSamplingEngine && isPedalled ? { ...telemetry, ...PEDALLING_SAMPLE } : telemetry, isRiding || isSamplingEngine);
+    const sample = isPedalled ? PEDALLING_SAMPLE : this.engine instanceof MotorVoice ? DRIVING_SAMPLE : {};
+    this.engine?.update(isSamplingEngine ? { ...telemetry, ...sample } : telemetry, isRiding || isSamplingEngine);
     tyres.update(isSliding ? { ...telemetry, ...SLIDING } : telemetry, isRiding || isSliding);
     knocks.update(telemetry, isRiding, !isPedalled);
     slide.update(telemetry, isRiding);
@@ -161,6 +163,11 @@ export class Sound {
     master.gain.value = this.isMuted ? 0 : MASTER_LEVEL * gainOf(this.masterVolume);
     for (const group of SOUND_GROUPS) groups[group].gain.value = gainOf(this.volumes[group]);
   }
+}
+
+function createEngine(context: AudioContext, destination: AudioNode, sound: EngineSound): EngineVoice | PedalVoice | MotorVoice {
+  if (sound.isElectric) return new MotorVoice(context, destination);
+  return sound.isPedalled ? new PedalVoice(context, destination) : new EngineVoice(context, destination, sound);
 }
 
 /** An iPhone on silent mutes web audio unless the page says it plays media. */

@@ -13,6 +13,11 @@ export default {
   startHeight: 60,
   ...shape,
   climate: "highland",
+  skies: [
+    { s: 0, sky: "sunrise" }, { s: 1400, sky: "morning" }, { s: 3800, sky: "bright" }, { s: 6000, sky: "bright" },
+    { s: 7600, sky: "cloudy" }, { s: 9000, sky: "cloudy" }, { s: 10100, sky: "overcast" }, { s: 10720, sky: "overcast" },
+    { s: 11200, sky: "dusk" }, { s: 11600, sky: "sunset" },
+  ],
   tea: [{ start: 4860, end: 9890 }, { start: 11010, end: 11610 }],
   mist: [{ start: 9680, end: 10510 }, { start: 10510, end: 11080 }],
   landmarks: [

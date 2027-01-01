@@ -2,7 +2,7 @@ import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../road/r
 import { brakePower, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
 import { bounceOffBarrier, fallDown, GRAVITY, slideDown, type Fall } from "./crash";
 import {
-  BITE_SECONDS, clutchKick, engineBrakingShare, hasClutch, isShiftingUp, kickGear, nextClutch, nextEffort, nextEngineSpeed, nextFreeEngineSpeed,
+  BITE_SECONDS, clutchKick, engineBrakingShare, fullDrive, hasClutch, isShiftingUp, kickGear, nextClutch, nextEffort, nextEngineSpeed, nextFreeEngineSpeed,
   nextGear, nextShift,
 } from "./engine";
 import type { BikeTuning } from "./tuning";
@@ -316,7 +316,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const sprinting = tuning.sprint ? throttle * state.standing : 0;
   const breath = clamp(state.breath + (sprinting > 0 ? -sprinting / SPRINT_SECONDS : 1 / REST_SECONDS) * STEP_SECONDS, 0, 1);
   const push = throttle * (1 + (tuning.sprint ?? 0) * state.standing * Math.min(state.breath / PANTING, 1));
-  const drive = isFreewheeling ? 0 : push * Math.min(tuning.maxDrive, tuning.power / Math.max(speed, 1));
+  const drive = isFreewheeling ? 0 : push * fullDrive(speed, tuning);
   const { wheelie, wheelieRate } = wheelieStep(state, input, throttle, rearLever, drive, isClutchIn, kick, tuning);
   const standing = approach(state.standing, input.isStanding ? 1 : 0, STEP_SECONDS / STANDING_SECONDS);
 

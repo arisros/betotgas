@@ -95,3 +95,12 @@ test("a sample plays one group and ends by itself", () => {
   FakeContext.latest.currentTime = 2;
   expect(output!.isSampling("nature")).toBe(false);
 });
+
+test("an electric bike has a motor on the channel of the engine", () => {
+  const { sound: petrol, horn } = BIKES.get("matic");
+  startOnPhone({});
+  const connect = vi.spyOn(FakeNode.prototype, "connect");
+  new Sound().start({ sound: { ...petrol, isElectric: true }, horn });
+  expect(connect.mock.calls.filter(([target]) => target === (output!.groups.engine as unknown))).toHaveLength(1);
+  connect.mockRestore();
+});

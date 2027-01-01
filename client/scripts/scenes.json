@@ -22,6 +22,8 @@
   { "name": "raja-cockpit", "s": 82, "speed": 12, "bike": "raja", "keys": ["KeyC"] },
   { "name": "chopper", "s": 82, "speed": 12, "bike": "chopper" },
   { "name": "chopper-cockpit", "s": 82, "speed": 12, "bike": "chopper", "keys": ["KeyC"] },
+  { "name": "kilat", "s": 82, "speed": 12, "bike": "kilat" },
+  { "name": "kilat-cockpit", "s": 82, "speed": 12, "bike": "kilat", "keys": ["KeyC"] },
   { "name": "tawon", "s": 82, "speed": 12, "bike": "tawon" },
   { "name": "tawon-standing", "s": 82, "speed": 12, "bike": "tawon", "keys": ["KeyF"] },
   { "name": "tawon-standing-bend", "s": 205, "speed": 12, "bike": "tawon", "keys": ["KeyF"], "thumbSteer": -200 },

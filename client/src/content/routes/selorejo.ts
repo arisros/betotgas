@@ -11,6 +11,10 @@ export default {
   ...shape,
   climate: "lowland",
   air: "morning",
+  skies: [
+    { s: 0, sky: "sunrise" }, { s: 900, sky: "morning" }, { s: 1700, sky: "bright" }, { s: 2400, sky: "cloudy" },
+    { s: 2780, sky: "overcast" }, { s: 3150, sky: "overcast" }, { s: 3700, sky: "dusk" }, { s: 4300, sky: "sunset" },
+  ],
   skyline,
   water: {
     level: -55,

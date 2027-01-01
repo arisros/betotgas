@@ -8,6 +8,10 @@ export default {
   startHeight: 60,
   ...shape,
   air: "morning",
+  skies: [
+    { s: 0, sky: "morning" }, { s: 900, sky: "bright" }, { s: 1700, sky: "cloudy" }, { s: 2200, sky: "overcast" },
+    { s: 2630, sky: "overcast" }, { s: 3300, sky: "dusk" }, { s: 3960, sky: "sunset" },
+  ],
   mist: [{ start: 1000, end: 2000 }],
   landmarks: [
     { s: 1295, name: "Tikungan Balik" }, { s: 1939, name: "Kipar" },

@@ -214,7 +214,7 @@ export class Game {
       camera, drawDistance: stage.camera.far, rearWheel: bike.rearWheelPosition(this.rearWheel), s: ride.s, speed: this.screen === "pause" ? 0 : ride.speed,
       rubs: this.screen === "pause" ? [] : bike.rubsOf(poseOf(ride, this.input), this.telemetry, this.road),
     }, seconds);
-    this.atmosphere.update(camera, bike.root.position, this.road.mistAt(ride.s));
+    this.atmosphere.update(camera, bike.root.position, this.road.mistAt(ride.s), ride.s);
     for (const listener of this.frameListeners) listener(seconds, now);
     bike.showInMirrors(this.mirrors.update(bike.rearView));
     // After the listeners, which switch on the lights that the shaders are made for.
