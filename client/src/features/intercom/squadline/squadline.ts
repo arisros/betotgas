@@ -15,7 +15,7 @@ export interface Options extends Partial<SoundSettings> {
   exchange(offer: string): Promise<string>;
   /** Voices that can be heard at the same time. */
   slots?: number;
-  /** How long the microphone stays open after `hush()`. Opening it again can take over a second on an iPhone. */
+  /** Milliseconds the microphone stays open after `hush()`, or Infinity until `close()`. Opening it again can make the browser ask again. */
   keepMicrophone?: number;
 }
 
@@ -147,6 +147,7 @@ export class Squadline {
         return void this.#open();
       case "closeMicrophoneSoon":
         clearTimeout(this.#pause);
+        if (this.#options.keepMicrophone === Infinity) return;
         this.#pause = setTimeout(() => this.#happen({ type: "paused" }), this.#options.keepMicrophone);
         return;
       case "closeMicrophone":

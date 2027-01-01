@@ -1,10 +1,21 @@
-.intercom-talk[data-look="waiting"] { opacity: 0.55; }
+.intercom-talk[data-look="waiting"] { border-style: dashed; }
+.intercom-talk[data-look="failed"] { border-color: #e2473d; }
 .intercom-talk[data-look="opening"] { border-color: var(--marking); color: var(--marking); }
 .intercom-talk[data-look="live"] { background: #2fbf5a; border-color: #2fbf5a; color: var(--paper); }
 
 /* Beside the turn signals. */
-#controls > #intercom-ride { --size: 46px; left: calc(var(--left) + 112px); margin-bottom: 162px; font-size: 1rem; }
-#intercom-ride span { display: none; }
+#controls > #intercom-ride {
+  --size: 46px;
+  left: calc(var(--left) + 112px);
+  width: auto;
+  margin-bottom: 162px;
+  padding-inline: 12px 15px;
+  flex-direction: row;
+  gap: 6px;
+  border-radius: 23px;
+  font-size: 1rem;
+  white-space: nowrap;
+}
 @media (max-width: 480px) {
   #controls > #intercom-ride { bottom: 51vh; bottom: 51dvh; margin-bottom: 0; }
 }

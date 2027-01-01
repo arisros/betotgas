@@ -47,6 +47,21 @@ it("talks with one press and stops with the next", async () => {
   expect(track.readyState).toBe("ended");
 });
 
+it("asks for the microphone once when it may stay open, and sends nothing between two turns", async () => {
+  const voice = await connected({ keepMicrophone: Infinity });
+  await voice.talk();
+  const track = FakeConnection.last.sent.at(-1)!;
+  voice.hush();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(track.readyState).toBe("live");
+  expect(FakeConnection.last.sent.at(-1)).toBeNull();
+  await voice.talk();
+  expect(FakeConnection.last.sent.at(-1)).toBe(track);
+  expect(browser.getUserMedia).toHaveBeenCalledTimes(1);
+  voice.close();
+  expect(track.readyState).toBe("ended");
+});
+
 it("lets an iPhone record, and gives the page its own kind of sound back at the end", async () => {
   const voice = await connected();
   expect(browser.audioSession.type).toBe("playback");
