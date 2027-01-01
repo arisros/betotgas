@@ -47,15 +47,27 @@ it("talks with one press and stops with the next", async () => {
   expect(track.readyState).toBe("ended");
 });
 
-it("lets an iPhone record, and gives the page its own kind of sound back at the end", async () => {
+it("lets an iPhone on silent play again as soon as the microphone closes", async () => {
   const voice = await connected();
-  expect(browser.audioSession.type).toBe("playback");
+  for (let turn = 0; turn < 2; turn++) {
+    expect(browser.audioSession.type).toBe("playback");
+    await voice.talk();
+    voice.hush();
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(browser.audioSession.type).toBe("auto");
+    await vi.advanceTimersByTimeAsync(200);
+  }
   await voice.talk();
-  expect(browser.audioSession.type).toBe("auto");
-  voice.hush();
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(browser.audioSession.type).toBe("auto");
   voice.close();
+  expect(browser.audioSession.type).toBe("playback");
+});
+
+it("lets an iPhone play again when the microphone is taken away after talking", async () => {
+  const voice = await connected();
+  await voice.talk();
+  const track = FakeConnection.last.sent.at(-1)!;
+  voice.hush();
+  (track as unknown as { onended(): void }).onended();
   expect(browser.audioSession.type).toBe("playback");
 });
 

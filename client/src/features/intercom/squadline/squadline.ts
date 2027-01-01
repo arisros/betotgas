@@ -112,7 +112,8 @@ export class Squadline {
     const isRunning = state.status !== "off" && state.status !== "failed";
     this.#watch(isRunning);
     effects.forEach((effect) => this.#run(effect));
-    if (!isRunning || happening.type === "notOpened") restoreSound();
+    const needsMicrophone = state.isOpen || state.microphone === "opening";
+    if (!isRunning || !needsMicrophone) restoreSound();
     if (state.microphone !== "opening") {
       this.#settled.forEach((settle) => settle());
       this.#settled.clear();
