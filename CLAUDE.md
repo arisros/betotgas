@@ -35,7 +35,8 @@ Create `client/src/features/<name>/index.ts` with a default export that has `mou
 - Add a camera with `game.cameraViews`, a pause menu entry with `slots.pause`, a lobby entry with `slots.lobby`, a result after the finish with `slots.finish`, and a choice on the settings screen with `slots.settings` and `game/setting-rows.ts`.
 - Set `isOffByDefault: true` while it is unfinished, and open the game with `?with=<name>` to try it.
 - Keep a choice on the phone with `defineSetting` from `game/settings.ts`.
-- Change the route with `chooseRoute` from `game/chosen-route.ts`, or `visitRoute` to follow a room. Both load the page again. `game/route-map.ts` draws the shape of a road.
+- Change the route with `chooseRoute` from `game/chosen-route.ts`, or `visitRoute` to follow a room. Both load the page again. `game/route-map.ts` draws the shape of a road. The leader of a room takes everyone along with `game.changeRoomRoute`.
+- Put the rider on another bike with `game.switchBike`, once `game.models.looks` has it. The room hears about it by itself.
 - Keep what the rider earned or built with `game.progress`, under the feature's own name. It follows the rider to a new phone.
 - Talk to the same feature on the other phones with `game.roomMessages`.
 - If a feature needs something `Game` does not offer, change `Game` in its own pull request first.

@@ -151,6 +151,32 @@ impl Rooms {
         }
     }
 
+    pub fn change_profile(&mut self, code: &str, id: u8, profile: Profile) {
+        if let Some(room) = self.rooms.get_mut(code)
+            && let Some(player) = &mut room.players[id as usize]
+            && player.profile != profile
+        {
+            player.profile = profile;
+            room.broadcast_roster();
+        }
+    }
+
+    /// Only the rider in the first seat decides, as they do about the start.
+    pub fn change_route(&mut self, code: &str, id: u8, route: String) {
+        let Some(room) = self.rooms.get_mut(code) else {
+            return;
+        };
+        let leader = room.players.iter().position(Option::is_some);
+        if leader != Some(id as usize) || room.route == route {
+            return;
+        }
+        room.route = route;
+        for player in room.players.iter_mut().flatten() {
+            player.state = None;
+        }
+        room.broadcast_roster();
+    }
+
     pub fn relay_message(&self, code: &str, from: u8, message: &RoomMessage) {
         let Some(room) = self.rooms.get(code) else {
             return;
@@ -235,7 +261,11 @@ impl Room {
                 })
             })
             .collect();
-        let roster = Message::text(ServerMessage::Roster { players: &players }.to_json());
+        let roster = ServerMessage::Roster {
+            route: &self.route,
+            players: &players,
+        };
+        let roster = Message::text(roster.to_json());
         for player in self.players.iter().flatten() {
             let _ = player.outbox.try_send(roster.clone());
         }
@@ -282,6 +312,31 @@ mod tests {
             .unwrap();
         let welcome = inbox.try_recv().unwrap().into_text().unwrap();
         assert!(welcome.contains(r#""route":"pantai""#));
+    }
+
+    #[test]
+    fn only_the_first_seat_changes_the_route_and_old_places_are_forgotten() {
+        let mut rooms = Rooms::default();
+        let (outbox, mut inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        for name in ["A", "B"] {
+            rooms.join("ABC234", rider(name), outbox.clone()).unwrap();
+        }
+        rooms.update_state("ABC234", 1, [7; 19]);
+        while inbox.try_recv().is_ok() {}
+
+        rooms.change_route("ABC234", 1, "puncak".into());
+        assert!(inbox.try_recv().is_err());
+
+        rooms.change_route("ABC234", 0, "puncak".into());
+        let roster = inbox.try_recv().unwrap().into_text().unwrap();
+        assert!(roster.contains(r#""type":"roster","route":"puncak""#));
+        while inbox.try_recv().is_ok() {}
+        rooms.broadcast_snapshots(5);
+        assert!(inbox.try_recv().is_err());
+
+        rooms.leave("ABC234", 0);
+        rooms.change_route("ABC234", 1, "lawu".into());
+        assert_eq!(rooms.overview()[0].route, "lawu");
     }
 
     #[test]

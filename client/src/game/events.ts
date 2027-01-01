@@ -9,7 +9,9 @@ export interface GameEvents {
   /** The ride ended and the menu is back, with a message to show or an empty text. */
   leave: string;
   crash: undefined;
-  /** `game.roster`, `game.ownId` or `game.voicePass` changed. */
+  /** The bike was built again from `game.profile`, which can have changed. */
+  profile: undefined;
+  /** `game.roster`, `game.ownId`, `game.voicePass` or `game.changeRoomRoute` changed. */
   roster: undefined;
   /** `game.speaking` changed. */
   speaking: undefined;

@@ -98,6 +98,42 @@ async fn a_message_reaches_the_others_but_not_its_sender() {
 }
 
 #[tokio::test]
+async fn a_friend_sees_my_new_bike_and_the_new_route() {
+    let url = start_server().await;
+    let mut aris = join(&url, "Aris").await;
+    next_matching(&mut aris, |message| text_contains(message, "roster")).await;
+    let mut budi = join(&url, "Budi").await;
+    next_matching(&mut budi, |message| text_contains(message, "roster")).await;
+
+    let new_bike = r##"{"type":"profile","name":"Aris","color":"#33363b","bike":"kilat","outfit":"touring","plate":""}"##;
+    aris.send(Message::text(new_bike)).await.unwrap();
+    next_matching(&mut budi, |message| {
+        text_contains(
+            message,
+            r##""id":0,"name":"Aris","color":"#33363b","bike":"kilat""##,
+        )
+    })
+    .await;
+
+    let new_route = r#"{"type":"route","route":"puncak"}"#;
+    aris.send(Message::text(new_route)).await.unwrap();
+    next_matching(&mut budi, |message| {
+        text_contains(message, r#""type":"roster","route":"puncak""#)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_late_join_is_closed_without_a_rejection() {
+    let (mut socket, _) = connect_async(start_server().await).await.unwrap();
+    let first_answer = timeout(Duration::from_secs(8), socket.next()).await;
+    assert!(!matches!(
+        first_answer.expect("the server closes after five seconds"),
+        Some(Ok(Message::Text(_)))
+    ));
+}
+
+#[tokio::test]
 async fn the_eleventh_rider_is_told_the_room_is_full() {
     let url = start_server().await;
     let mut riders = Vec::new();

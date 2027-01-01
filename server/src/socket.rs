@@ -17,7 +17,8 @@ use crate::{
     caller::CallerDetails,
     monitor::Monitor,
     protocol::{
-        RejectReason, ServerMessage, is_room_code, parse_join, parse_ride_state, parse_room_message,
+        RejectReason, RoomRequest, ServerMessage, is_room_code, parse_join, parse_ride_state,
+        parse_room_request,
     },
     rooms::OUTBOX_MESSAGES,
 };
@@ -55,6 +56,8 @@ async fn serve_player(
         Ok(Some(Ok(Message::Text(text)))) => {
             parse_join(&text).and_then(|join| rooms.lock().join(&code, join, outbox))
         }
+        // A phone that was too busy to answer in time tries again by itself, but only without a rejection.
+        Err(_) => return,
         _ => Err(RejectReason::Invalid),
     };
     let id = match joined {
@@ -106,8 +109,16 @@ async fn receive_frames(
                 None => return,
             },
             Message::Ping(_) | Message::Pong(_) => {}
-            Message::Text(text) => match parse_room_message(&text) {
-                Some(message) => rooms.lock().relay_message(code, id, &message),
+            Message::Text(text) => match parse_room_request(&text) {
+                Some(RoomRequest::Relay(message)) => {
+                    rooms.lock().relay_message(code, id, &message);
+                }
+                Some(RoomRequest::ChangeProfile(profile)) => {
+                    rooms.lock().change_profile(code, id, *profile);
+                }
+                Some(RoomRequest::ChangeRoute(route)) => {
+                    rooms.lock().change_route(code, id, route);
+                }
                 None => return,
             },
             Message::Close(_) => return,
