@@ -1,6 +1,6 @@
 # Credits
 
-Betot Gas uses no outside models or textures. Add a row here before adding any outside work.
+Betot Gas uses no outside models. Add a row here before adding any outside work.
 
 | Asset | Author | Source | Licence | Changes |
 |---|---|---|---|---|
@@ -34,5 +34,6 @@ Betot Gas uses no outside models or textures. Add a row here before adding any o
 | Hills round Payung, `client/src/content/routes/shapes/batu_skyline.ts` | NASA SRTM | <https://www.earthdata.nasa.gov/data/instruments/srtm> | Public domain | Height angles computed from one place on the road |
 | Road heights, `client/src/content/routes/shapes` | NASA SRTM | <https://www.earthdata.nasa.gov/data/instruments/srtm> | Public domain | Sampled along the road and smoothed |
 | Three.js reference notes, `.claude/skills/threejs-graphics/references` | CloudAI-X | <https://github.com/CloudAI-X/threejs-skills> | MIT | Frontmatter removed, cross links pointed at the local files |
+| Cloud shapes and light, `client/src/render/clouds.webp` | Greg Zaal, Jarod Guest, Sergej Majboroda (Poly Haven) | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), [Overcast Soil (Pure Sky)](https://polyhaven.com/a/overcast_soil_puresky), from the tonemapped JPG | CC0 1.0 | Upper half only, scaled down, colours removed and packed into three grey bands |
 
 Libraries: [Three.js](https://threejs.org) (MIT). Models are built with [Sculta](https://github.com/wrong-nebula/sculta).
