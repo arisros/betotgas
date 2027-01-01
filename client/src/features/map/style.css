@@ -63,3 +63,5 @@ body.is-flying #controls > #route-map { opacity: 1; }
 @media (max-height: 460px) {
   #controls > #route-map { top: calc(var(--top) + 48px); }
 }
+
+body.is-minimal #controls > #route-map:not(.is-large) { background: none; text-shadow: 0 1px 6px rgb(0 0 0 / 0.8); }

@@ -55,3 +55,7 @@ body.is-flying[data-screen="ride"] #drone-pads { display: block; }
 @media (max-height: 460px) and (min-width: 560px) {
   #drone-modes { top: calc(var(--top) + 52px); right: calc(var(--right) + 120px); }
 }
+
+/* Minimal: the drone starts from the pause menu, and its button shows only to land it. */
+body.is-minimal:not(.is-droning) #tools > #drone { display: none; }
+body:not(.is-minimal) #drone-from-pause { display: none; }
