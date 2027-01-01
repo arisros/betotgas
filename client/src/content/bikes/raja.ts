@@ -47,7 +47,7 @@ export default {
     },
   },
   tuning: {
-    maxDrive: 4.7,
+    maxDrive: 4.5,
     power: 78,
     airDrag: 0.0017,
     rollingDrag: 0.14,
