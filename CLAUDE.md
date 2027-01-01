@@ -95,4 +95,4 @@ A change to ride feel or frame rate needs a test on a real phone. A desktop or h
 
 ## Skills
 
-`sculta-model` for 3D models, `bike-model` for motorbikes, `rider-outfit` for clothes, helmets and the rider's body, `road-route` for real roads, landmarks and famous buildings, `road-atmosphere` for plants, tea, mist and light, `ride-feel` for physics and handling, `netcode` for multiplayer.
+`sculta-model` for 3D models, `bike-model` for motorbikes, `rider-outfit` for clothes, helmets and the rider's body, `road-route` for real roads, landmarks and famous buildings, `road-atmosphere` for plants, tea, mist and light, `ride-feel` for physics and handling, `netcode` for multiplayer, `pr-follow-up` for comments, conflicts and failed checks on a pull request.
