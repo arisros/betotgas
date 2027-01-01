@@ -5,9 +5,17 @@ export interface TalkLook {
   label: string;
   /** Fits beside the controls while riding. */
   short: string;
+  /** Connected, and the browser allowed the microphone. */
+  isReady: boolean;
 }
 
-export function talkLookOf({ status, isTalking }: Pick<Snapshot, "status" | "isTalking">, isAsking: boolean, way: "hold" | "press"): TalkLook {
+type Voice = Pick<Snapshot, "status" | "isTalking" | "microphone">;
+
+export function talkLookOf(voice: Voice, isAsking: boolean, way: "hold" | "press"): TalkLook {
+  return { ...wordsFor(voice, isAsking, way), isReady: voice.status === "on" && voice.microphone === "ready" };
+}
+
+function wordsFor({ status, isTalking }: Voice, isAsking: boolean, way: "hold" | "press"): Omit<TalkLook, "isReady"> {
   const isHold = way === "hold";
   if (isTalking) return { look: "live", label: isHold ? "Lo lagi ngomong" : "Mic nyala", short: "Mic nyala" };
   if (status === "off" || status === "failed") return { look: "failed", label: "Suara nggak nyambung", short: "Gagal" };

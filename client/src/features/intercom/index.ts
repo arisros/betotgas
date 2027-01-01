@@ -4,6 +4,7 @@ import { settingRow, type Volume, volumeRow, VOLUMES } from "../../game/setting-
 import { defineSetting } from "../../game/settings";
 import { build, showNotice, slots } from "../../game/shell";
 import { createMicrophoneHelp } from "./microphone-help";
+import { isSameGroup, Presence } from "./presence";
 import { createSheet } from "./sheet";
 import { type MicrophoneProblem, Refused, Squadline, type Status } from "./squadline/squadline";
 import { createTalkButton } from "./talk-button";
@@ -12,6 +13,8 @@ import { muteKey, mutesToChange, playerOf } from "./voices";
 
 /** Long enough to answer a message and come back. */
 const HIDDEN_MICROPHONE_MS = 60_000;
+/** Said again now and then, because a message can be lost. */
+const PRESENCE_REPEAT_MS = 5000;
 const PROBLEMS: readonly string[] = ["denied", "missing", "busy"] satisfies MicrophoneProblem[];
 const STATUS: Record<Status, string> = {
   off: "Obrolan lagi mati.",
@@ -45,6 +48,8 @@ export default {
     let isAsking = false;
     let hasTalked = false;
     const muted = new Set<string>();
+    const presence = new Presence();
+    let toldConnected = false;
     const voice = new Squadline({ exchange: (offer) => exchange(pass ?? "", offer), keepMicrophone: Infinity });
 
     const problem = () => (PROBLEMS.includes(voice.state.microphone) ? (voice.state.microphone as MicrophoneProblem) : null);
@@ -122,23 +127,41 @@ export default {
       const { speaking: members, muted: silent, isTalking } = voice.state;
       const heard = members.filter((member) => !silent.includes(member)).map(playerOf);
       const speaking = new Set(heard.filter((id) => isTalking || id !== game.ownId));
-      if (speaking.size === game.speaking.size && [...speaking].every((id) => game.speaking.has(id))) return;
+      if (isSameGroup(speaking, game.speaking)) return;
       game.speaking = speaking;
       game.events.emit("speaking", undefined);
     };
+    const isConnected = () => pass !== null && voice.state.status === "on";
+    const tellPresence = () => {
+      toldConnected = isConnected();
+      game.roomMessages.send("intercom.connected", toldConnected);
+    };
+    const showPresence = () => {
+      const inVoice = presence.riders(game.ownId, isConnected());
+      if (isSameGroup(inVoice, game.inVoice)) return;
+      game.inVoice = inVoice;
+      game.events.emit("inVoice", undefined);
+    };
     const show = () => {
+      showPresence();
       for (const element of [rideButton, lobby, fromPause!]) element.hidden = pass === null;
       const talkLook = talkLookOf(voice.state, isAsking, way.value);
       rideTalk!.show(talkLook, talkLook.short);
       lobbyTalk!.show(talkLook, talkLook.label);
       help.show(problem());
-      sheet.show({ roster: game.roster, ownId: game.ownId, status: STATUS[voice.state.status], speaking: game.speaking, muted });
+      sheet.show({ roster: game.roster, ownId: game.ownId, status: STATUS[voice.state.status], speaking: game.speaking, inVoice: game.inVoice, muted });
     };
     voice.on("change", () => {
       applyMutes();
       showSpeaking();
+      if (isConnected() !== toldConnected) tellPresence();
       show();
     });
+    game.roomMessages.on("intercom.connected", (connected, from) => {
+      presence.hear(connected, from);
+      show();
+    });
+    setInterval(() => pass !== null && tellPresence(), PRESENCE_REPEAT_MS);
 
     const follow = () => {
       const isOver = power.value === "off" || game.roomCode === null;
@@ -152,6 +175,8 @@ export default {
         update();
       }
       if (pass === null) sheet.root.close();
+      presence.keepOnly(game.roster);
+      tellPresence();
       show();
     };
     game.events.on("roster", follow);

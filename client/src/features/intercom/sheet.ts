@@ -1,4 +1,4 @@
-import { build, find } from "../../game/shell";
+import { build, find, icon, MICROPHONE } from "../../game/shell";
 import type { RosterEntry } from "../../net/room";
 import { muteKey } from "./voices";
 
@@ -7,6 +7,7 @@ interface SheetState {
   ownId: number | null;
   status: string;
   speaking: ReadonlySet<number>;
+  inVoice: ReadonlySet<number>;
   muted: ReadonlySet<string>;
 }
 
@@ -20,6 +21,7 @@ export function createSheet(help: HTMLElement, onMute: (rider: RosterEntry) => v
       </header>
       <p role="status"></p>
       <ol></ol>
+      <small>Ada tanda mik di samping nama: udah nyambung ke obrolan.</small>
       <small>Suara lewat server kita dan nggak direkam.</small>
     </dialog>`);
   find(root, "p").after(help);
@@ -31,14 +33,14 @@ export function createSheet(help: HTMLElement, onMute: (rider: RosterEntry) => v
 
   return {
     root,
-    show({ roster, ownId, status, speaking, muted }: SheetState): void {
+    show({ roster, ownId, status, speaking, inVoice, muted }: SheetState): void {
       find(root, "p").textContent = status;
       const riders = roster.filter(({ id }) => id !== ownId);
       const wanted = JSON.stringify([riders.map(({ id, name, color }) => [id, name, color]), [...muted]]);
       if (wanted !== listed) {
         listed = wanted;
         list.replaceChildren(...riders.map((rider) => {
-          const row = build(`<li><i></i><span></span><button type="button"></button></li>`);
+          const row = build(`<li><i></i>${icon(MICROPHONE)}<span></span><button type="button"></button></li>`);
           const isMuted = muted.has(muteKey(rider));
           row.style.setProperty("--color", rider.color);
           row.classList.toggle("is-muted", isMuted);
@@ -50,7 +52,11 @@ export function createSheet(help: HTMLElement, onMute: (rider: RosterEntry) => v
           return row;
         }));
       }
-      riders.forEach(({ id }, index) => list.children[index]!.classList.toggle("is-speaking", speaking.has(id)));
+      riders.forEach(({ id }, index) => {
+        const { classList } = list.children[index]!;
+        classList.toggle("is-speaking", speaking.has(id));
+        classList.toggle("is-in-voice", inVoice.has(id));
+      });
     },
   };
 }

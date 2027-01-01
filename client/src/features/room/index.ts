@@ -2,7 +2,7 @@ import "./style.css";
 import { visitRoute } from "../../game/chosen-route";
 import type { Feature } from "../../game/feature";
 import type { Game } from "../../game/game";
-import { build, find, icon, showNotice, slots } from "../../game/shell";
+import { build, find, icon, MICROPHONE, showNotice, slots } from "../../game/shell";
 import { MAX_PLAYERS, RideFlag } from "../../net/codec";
 import { secondsSince, SEND_INTERVAL_MS, SendClock, type Tick } from "../../net/send-clock";
 import { Room, type RejectReason, type RosterEntry } from "../../net/room";
@@ -47,7 +47,7 @@ function sendRide(room: Room, { ride, input, controls, screen, telemetry, road }
 }
 
 function riderRow({ id, name, color }: RosterEntry, ownId: number): HTMLElement {
-  const row = build(`<li><i></i><span></span></li>`);
+  const row = build(`<li><i></i>${icon(MICROPHONE)}<span></span></li>`);
   row.dataset.rider = String(id);
   find(row, "i").style.setProperty("--color", color);
   find(row, "span").textContent = id === ownId ? `${name} (lo)` : name;
@@ -99,18 +99,21 @@ export default {
       onInvite: () => void invite(game.roomCode, game.road.route.id),
       onLeave: () => game.leave(),
     });
-    const showSpeaking = () => {
+    const showVoices = () => {
       for (const row of document.querySelectorAll<HTMLElement>("#riders li, #lobby li")) {
-        row.classList.toggle("is-speaking", game.speaking.has(Number(row.dataset.rider)));
+        const id = Number(row.dataset.rider);
+        row.classList.toggle("is-speaking", game.speaking.has(id));
+        row.classList.toggle("is-in-voice", game.inVoice.has(id));
       }
     };
-    game.events.on("speaking", showSpeaking);
+    game.events.on("speaking", showVoices);
+    game.events.on("inVoice", showVoices);
     const refreshLobby = () => {
       if (game.screen !== "lobby") return;
       const gathering = { riders: roster, ownId, shares, riding, isReady: preparation.isReady && looks.has(game.profile) };
       if (nextStep(gathering).mustFollow) game.setOff();
       else lobby.show({ ...gathering, ownShare: preparation.share });
-      showSpeaking();
+      showVoices();
     };
     const setRoster = (players: RosterEntry[], id: number | null) => {
       roster = players;
@@ -123,7 +126,7 @@ export default {
       friends.setRoster(players.filter((player) => player.id !== id));
       preparation.prepare(players.length > 0 ? [{ ...game.profile }, ...players] : []);
       sentShare = -1;
-      showSpeaking();
+      showVoices();
       refreshLobby();
       game.events.emit("roster", undefined);
     };
