@@ -11,6 +11,7 @@ export default {
   sound: {
     cylinders: 1,
     strokes: 2,
+    cubicCentimetres: 200,
     recording: "scooter-two-stroke",
     idleRpm: 1200,
     limiterRpm: 7000,
@@ -20,7 +21,7 @@ export default {
       { hertz: 640, decaySeconds: 0.007, gain: 0.6 },
       { hertz: 1250, decaySeconds: 0.0035, gain: 0.3 },
     ],
-    tone: [],
+    tone: [{ hertz: 900, sharpness: 1, decibels: -5 }],
     crackle: 0.42,
     intake: 0.24,
     valves: 0.12,

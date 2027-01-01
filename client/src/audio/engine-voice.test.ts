@@ -17,7 +17,7 @@ class FakeNode {
 }
 
 beforeEach(() => {
-  for (const node of ["GainNode", "OscillatorNode", "BiquadFilterNode", "AudioBufferSourceNode"]) vi.stubGlobal(node, FakeNode);
+  for (const node of ["GainNode", "OscillatorNode", "BiquadFilterNode", "AudioBufferSourceNode", "WaveShaperNode"]) vi.stubGlobal(node, FakeNode);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,7 +39,7 @@ function filtersPassed(bikeId: string): number[] {
   return frequencies;
 }
 
-test("a recording without a tone reaches the speaker as it was recorded", () => {
+test("a recording without a tone only passes the body of the engine", () => {
   expect(filtersPassed("matic")).toEqual([]);
 });
 
