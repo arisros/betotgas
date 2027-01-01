@@ -23,6 +23,7 @@ test("each step gives up exactly one thing", () => {
       quality.hasGlow !== before.hasGlow,
       quality.hasFullPlants !== before.hasFullPlants,
       quality.hasFullSurfaces !== before.hasFullSurfaces,
+      quality.hasReflections !== before.hasReflections,
     ];
     expect(changed.filter(Boolean)).toHaveLength(1);
   });
@@ -66,4 +67,10 @@ test("a phone that misses every eighth frame does not take on a heavier picture"
   const graphics = new Graphics();
   let frame = 0;
   expect(run(graphics, () => (frame++ % 8 === 0 ? 1 / 30 : 1 / 60))).toBe(0);
+});
+
+test("light graphics has no reflections, and they go before the puddle maps they lie on", () => {
+  expect(FASTEST!.hasReflections).toBe(false);
+  expect(QUALITY_STEPS.every((quality) => quality.hasFullSurfaces || !quality.hasReflections)).toBe(true);
+  expect(QUALITY_STEPS.every((quality) => quality.mirrorInterval > 0 || !quality.hasReflections)).toBe(true);
 });

@@ -7,6 +7,7 @@ import { drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/
 import type { Stretch } from "../sim/road/route";
 import { buildingLand } from "./building-land";
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
+import { reflected, reflectOnRoad } from "./reflections";
 import { riverLand } from "./river-land";
 import { junctionsOf, townOf } from "./town-stretch";
 import { waterLand } from "./water-land";
@@ -403,7 +404,7 @@ export function createTerrain(road: Road): Terrain {
     geometry.setAttribute("teaShare", new THREE.Float32BufferAttribute(teaShares, 1));
   }
   return {
-    mesh: new THREE.Mesh(geometry, hasTea ? teaHillMaterial() : new THREE.MeshLambertMaterial({ vertexColors: true })),
+    mesh: reflected(new THREE.Mesh(geometry, hasTea ? teaHillMaterial() : new THREE.MeshLambertMaterial({ vertexColors: true }))),
     heightAt: (x, z) => surfaceAt(x, z).height,
     groundAt,
     distanceToRoad,
@@ -861,7 +862,10 @@ export function createRoadSurface(road: Road, { clearance, hasCentreLine = true 
     ...tarmac, color: 0x565452, roughness: 0.42, metalness: 0.15, normalScale: new THREE.Vector2(0.35, 0.35),
     roughnessMap: puddleTexture(),
   });
-  wet.onBeforeCompile = switchWetMaps;
+  wet.onBeforeCompile = (shader) => {
+    switchWetMaps(shader);
+    reflectOnRoad(shader);
+  };
   const lanes = [-3.2, -2.75, -2.35, -1.6, -0.85, 0, 0.85, 1.6, 2.35, 2.75, 3.2].map((d) => ({ d, y: 0 }));
   const surface = { color: tarmacShade };
   add(ribbon(road, lanes, road.start, wetZone.start, 2, surface), dry);
@@ -869,7 +873,7 @@ export function createRoadSurface(road: Road, { clearance, hasCentreLine = true 
   add(ribbon(road, lanes, wetZone.end, road.end, 2, surface), dry);
 
   const verge = vergeMaterial();
-  for (const side of [1, -1] as const) add(bankGeometry(road, side, clearance), verge);
+  for (const side of [1, -1] as const) reflected(add(bankGeometry(road, side, clearance), verge));
 
   // Drawn before other see-through things, so rain and spray stay in front of the road.
   const flat = { transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true };

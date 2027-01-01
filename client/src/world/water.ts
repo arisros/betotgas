@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
 import type { Road } from "../sim/road/road";
 import { createDamCrest } from "./dam-crest";
+import { reflected, reflectOnWater } from "./reflections";
 import { noise } from "./terrain";
 import { waterLand } from "./water-land";
 
@@ -29,8 +30,10 @@ export function createWater(road: Road): THREE.Group {
   const shape = new THREE.Shape(water.shore.map(([x, z]) => new THREE.Vector2(x, -z)));
   const flat = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, land.level, 0);
   const surface = new TessellateModifier(WATER_EDGE, 12).modify(flat);
-  group.add(new THREE.Mesh(surface, waterMaterial()));
-  if (water.dam) group.add(createDam(road, water.dam), createDamCrest(road, water.dam));
+  const lake = new THREE.Mesh(surface, waterMaterial());
+  lake.userData.isWater = true;
+  group.add(lake);
+  if (water.dam) group.add(reflected(createDam(road, water.dam)), createDamCrest(road, water.dam));
   return group;
 }
 
@@ -45,6 +48,7 @@ function waterMaterial(): THREE.Material {
   vFog.a *= mix(${WATER_FOG_SHARE}, 1.0, smoothstep(${WATER_FADE.map((times, edge) => `min(${times.toFixed(2)} * fogFar, ${WATER_FADE_LIMIT[edge]!.toFixed(2)} * drawFar)`).join(", ")}, fogLength));
 #endif`,
     );
+    reflectOnWater(shader);
   };
   return material;
 }

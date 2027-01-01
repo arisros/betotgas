@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { NAME_LAYER } from "../bike/bike-view";
 import { Graphics,type GraphicsLevel, type Quality } from "./graphics";
 import { MotionBlur } from "./motion-blur";
+import { Reflections } from "./reflections";
 import { SpeedStreaks } from "./speed-streaks";
 
 /** Owns the canvas and the scene, and lowers the graphics when the phone is slow. */
@@ -11,6 +12,7 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private readonly graphics = new Graphics();
   private readonly motionBlur: MotionBlur;
+  private readonly reflections: Reflections;
   private readonly streaks: SpeedStreaks;
   private readonly qualityListeners: ((quality: Quality) => void)[] = [];
 
@@ -21,6 +23,8 @@ export class Stage {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.camera.layers.enable(NAME_LAYER);
+    this.reflections = new Reflections(this.renderer, this.scene);
+    this.onQuality((quality) => this.reflections.setQuality(quality));
     this.motionBlur = new MotionBlur(this.renderer);
     this.onQuality((quality) => this.motionBlur.setQuality(quality));
     this.streaks = new SpeedStreaks(this.renderer);
@@ -62,6 +66,7 @@ export class Stage {
     const restore = revealAll(this.scene);
     this.renderer.render(this.scene, this.camera);
     alsoDraw();
+    this.reflections.warmUp(this.camera);
     this.motionBlur.warmUp(this.camera, sharp);
     this.streaks.warmUp();
     restore();
@@ -69,6 +74,8 @@ export class Stage {
 
   /** What is in `sharp` stays clear when the rest blurs at speed. */
   render(frameSeconds: number, sharp: THREE.Object3D): void {
+    // Before the view, which shows the picture on water and wet road.
+    this.reflections.update(this.camera);
     this.renderer.render(this.scene, this.camera);
     this.motionBlur.draw(this.camera, sharp, frameSeconds);
     // After the blur, so that the streaks stay crisp.
