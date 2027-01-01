@@ -106,7 +106,7 @@ body[data-screen="lobby"] #hud > :not(#notice) { display: none; }
   #riders i { width: 8px; height: 8px; margin-right: 5px; }
   #share { padding: 0; }
   #share span { display: none; }
-  body[data-screen="lobby"] #notice { top: var(--top); left: auto; right: calc(var(--right) + 64px); transform: none; font-size: 1.05rem; }
+  body[data-screen="lobby"] #notice { top: calc(var(--top) + 60px); left: auto; right: var(--right); transform: none; font-size: 1.05rem; }
 }
 /* The large map takes that column, and shows the friends itself. */
 @media (max-height: 460px) and (min-width: 560px) {
@@ -122,6 +122,7 @@ body[data-screen="lobby"] #hud > :not(#notice) { display: none; }
     grid-template-rows: repeat(4, auto);
   }
   #riders:has(li:nth-child(9)) { right: var(--right); grid-template-rows: repeat(5, auto); }
+  body[data-screen="lobby"] #notice { top: calc(var(--top) + 64px); }
   #share { padding: 0; }
   #share span { display: none; }
 }

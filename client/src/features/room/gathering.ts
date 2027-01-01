@@ -28,11 +28,11 @@ export function nextStep({ riders, ownId, leader: lead, shares, riding, isReady 
   }
   if (!isReady) return { canStart: false, mustFollow: false, text: "Lagi download motor dan baju semua rider." };
   if (leader.id !== ownId) return { canStart: false, mustFollow: false, text: `Nunggu ${leader.name}${lead.isStandIn ? " (leader sementara)" : ""} pencet Gas.` };
-  const role = lead.isStandIn ? "Lo leader sementara. " : "";
   const late = riders.filter(({ id }) => id !== ownId && (shares.get(id) ?? 0) < 1).map(({ name }) => name);
   if (late.length > 0) {
     const who = late.length === 1 ? late[0] : `${late.length} rider`;
-    return { canStart: true, mustFollow: false, text: `${role}${who} masih download. Gas aja, nanti nyusul.` };
+    return { canStart: true, mustFollow: false, text: `${who} masih download. Gas aja, nanti nyusul.` };
   }
+  const role = lead.isStandIn ? "Lo leader sementara. " : "";
   return { canStart: true, mustFollow: false, text: role + (riders.length > 1 ? "Semua siap." : "Ajak teman dulu, atau langsung gas.") };
 }
