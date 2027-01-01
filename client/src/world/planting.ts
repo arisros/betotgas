@@ -87,7 +87,7 @@ const hidesTheView = ({ plazas: { finish } }: Road, s: number, side: number) =>
   side === finish.side && s > finish.start - 8 && s < finish.end + 8;
 
 /** All plants of one kind in one stretch, as the version that suits the distance to the camera. */
-function createStretch(plant: Plant, middle: THREE.Vector3, matrices: readonly THREE.Matrix4[], tints: readonly THREE.Color[]): THREE.LOD {
+export function createStretch(plant: Plant, middle: THREE.Vector3, matrices: readonly THREE.Matrix4[], tints: readonly THREE.Color[]): THREE.LOD {
   const { geometry, material, far, goneAt } = plant;
   const stretch = new THREE.LOD();
   stretch.position.copy(middle);

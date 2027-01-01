@@ -20,6 +20,8 @@ import { Scenery } from "./scenery";
 import { Spray } from "./spray";
 import { createRiver } from "./river";
 import { plantTea } from "./tea";
+import { setLeafLight } from "./foliage";
+import { VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
 import { createPlayground, createTown } from "./town";
 import { createRoadSurface, createTerrain, type Terrain } from "./terrain";
@@ -46,6 +48,8 @@ export class World {
   private readonly grillSmoke: GrillSmoke;
   private readonly crossTraffic: CrossTraffic;
   private readonly terrain: Terrain;
+  private readonly vergeGrass: VergeGrass;
+  private readonly teaShoots: THREE.Group;
   private readonly playground: ReturnType<typeof createPlayground>;
 
   constructor(private readonly road: Road, models: Models) {
@@ -55,17 +59,20 @@ export class World {
     this.grillSmoke = new GrillSmoke(road);
     this.crossTraffic = createCrossTraffic(road);
     this.playground = createPlayground(road, terrain);
+    this.vergeGrass = new VergeGrass(road);
     const clearance = clearOfFork(road);
+    const { tea, shoots } = plantTea(road, terrain);
+    this.teaShoots = shoots;
     this.scenery.add(
       terrain.mesh, createRoadSurface(road, { clearance }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
       createProps(road, models), ...createFork(road, terrain, models),
-      createPlazas(road, models), plantTea(road, terrain),createPowerLine(road), createWater(road), createRiver(road, terrain), createTown(road, terrain), createSights(road, terrain),
+      createPlazas(road, models), tea, shoots, createPowerLine(road), createWater(road), createRiver(road, terrain), createTown(road, terrain), createSights(road, terrain),
     );
     splitLargeMeshes(this.scenery);
     this.scenery.settle();
     this.root.add(
       this.scenery, this.rain.lines, this.spray.points, this.friction.root, this.paragliders.root, this.grillSmoke.points,
-      this.crossTraffic.root,
+      this.crossTraffic.root, this.vergeGrass.mesh,
     );
     if (this.playground) this.root.add(this.playground.root);
   }
@@ -76,6 +83,11 @@ export class World {
 
   update({ camera, drawDistance, rearWheel, rubs, s, speed }: WorldView, seconds: number): void {
     this.scenery.showAround(camera, drawDistance);
+    // The stage writes what the graphics level allows on the scene.
+    const hasFullPlants = this.root.parent?.userData.hasFullPlants !== false;
+    this.vergeGrass.update(s, hasFullPlants);
+    this.teaShoots.visible = hasFullPlants;
+    setLeafLight(hasFullPlants);
     const isWet = this.road.surfaceAt(s, 0) === "wet";
     this.spray.update(rearWheel, this.road.at(s).heading, speed, isWet, seconds);
     this.friction.update(rubs, seconds);

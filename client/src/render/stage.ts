@@ -25,6 +25,8 @@ export class Stage {
     this.onQuality((quality) => this.motionBlur.setQuality(quality));
     this.streaks = new SpeedStreaks(this.renderer);
     this.onQuality((quality) => this.streaks.setQuality(quality));
+    // The world reads it from here, since the game does not hand the graphics level to it.
+    this.onQuality(({ hasFullPlants }) => (this.scene.userData.hasFullPlants = hasFullPlants));
     this.resize();
     // An iPhone sends its resize event before the page has its new size.
     new ResizeObserver(() => this.resize()).observe(canvas);
