@@ -25,9 +25,13 @@ async fn start_server() -> String {
 }
 
 async fn join(url: &str, name: &str) -> Socket {
+    join_on_phone(url, name, "").await
+}
+
+async fn join_on_phone(url: &str, name: &str, phone: &str) -> Socket {
     let (mut socket, _) = connect_async(url).await.unwrap();
     let message = format!(
-        r##"{{"type":"join","version":3,"route":"bukit-kopi","name":"{name}","color":"#d8342b","bike":"matic","outfit":"touring","plate":""}}"##
+        r##"{{"type":"join","version":3,"route":"bukit-kopi","phone":"{phone}","name":"{name}","color":"#d8342b","bike":"matic","outfit":"touring","plate":""}}"##
     );
     socket.send(Message::text(message)).await.unwrap();
     socket
@@ -72,6 +76,24 @@ async fn a_friend_sees_my_ride_and_my_departure() {
         text_contains(message, "roster") && !text_contains(message, "Aris")
     })
     .await;
+}
+
+#[tokio::test]
+async fn a_rider_who_connects_again_is_in_the_room_once() {
+    let url = start_server().await;
+    let mut budi = join(&url, "Budi").await;
+    let mut lost = join_on_phone(&url, "Aldi", "a1b2c3").await;
+    next_matching(&mut lost, |message| text_contains(message, "welcome")).await;
+    let mut aldi = join_on_phone(&url, "Aldi", "a1b2c3").await;
+    next_matching(&mut aldi, |message| text_contains(message, "welcome")).await;
+    for is_there in [true, false, true] {
+        let roster = next_matching(&mut budi, |message| {
+            text_contains(message, "roster") && text_contains(message, "Aldi") == is_there
+        });
+        let roster = roster.await.into_text().unwrap();
+        assert_eq!(roster.matches("Aldi").count(), usize::from(is_there));
+        assert!(!roster.contains("a1b2c3"));
+    }
 }
 
 #[tokio::test]

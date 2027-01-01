@@ -19,7 +19,7 @@ use crate::{
     protocol::{
         RejectReason, ServerMessage, is_room_code, parse_join, parse_ride_state, parse_room_message,
     },
-    rooms::OUTBOX_MESSAGES,
+    rooms::{OUTBOX_MESSAGES, Place},
 };
 
 const MAX_FRAME_BYTES: usize = 1024;
@@ -57,8 +57,8 @@ async fn serve_player(
         }
         _ => Err(RejectReason::Invalid),
     };
-    let id = match joined {
-        Ok(id) => id,
+    let place = match joined {
+        Ok(place) => place,
         Err(reason) => {
             monitor.report_rejected(reason.name(), &caller);
             let rejection = ServerMessage::Rejected { reason }.to_json();
@@ -78,15 +78,15 @@ async fn serve_player(
     };
     tokio::select! {
         () = deliver => {}
-        () = receive_frames(stream, &code, id, &rooms) => {}
+        () = receive_frames(stream, &code, place, &rooms) => {}
     }
-    rooms.lock().leave(&code, id);
+    rooms.lock().leave(&code, place);
 }
 
 async fn receive_frames(
     mut stream: SplitStream<WebSocket>,
     code: &str,
-    id: u8,
+    place: Place,
     rooms: &SharedRooms,
 ) {
     let mut window_started = Instant::now();
@@ -102,12 +102,12 @@ async fn receive_frames(
         }
         match message {
             Message::Binary(frame) => match parse_ride_state(&frame) {
-                Some(state) => rooms.lock().update_state(code, id, state),
+                Some(state) => rooms.lock().update_state(code, place, state),
                 None => return,
             },
             Message::Ping(_) | Message::Pong(_) => {}
             Message::Text(text) => match parse_room_message(&text) {
-                Some(message) => rooms.lock().relay_message(code, id, &message),
+                Some(message) => rooms.lock().relay_message(code, place, &message),
                 None => return,
             },
             Message::Close(_) => return,
