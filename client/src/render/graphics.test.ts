@@ -21,6 +21,7 @@ test("each step gives up exactly one thing", () => {
       quality.hasMotionBlur !== before.hasMotionBlur,
       quality.hasOverlay !== before.hasOverlay,
       quality.hasGlow !== before.hasGlow,
+      quality.hasFullPlants !== before.hasFullPlants,
     ];
     expect(changed.filter(Boolean)).toHaveLength(1);
   });

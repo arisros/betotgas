@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BARRIER_OFFSET, TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
 import { rubbleTexture } from "./dam-crest";
-import { riceTuft } from "./props";
+import { createCrops, moveWind } from "./foliage";
 import { riverLand, type RiverData, type RiverLand } from "./river-land";
 import { bankAt, noise, ribbon, type Terrain } from "./terrain";
 
@@ -243,27 +243,6 @@ function createRocks({ river, data }: RiverLand, road: Road, random: () => numbe
   return rocks;
 }
 
-function maizeStalk(): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const colors: number[] = [];
-  positions.push(-0.03, 0, 0, 0.03, 0, 0, 0, 1.7, 0);
-  colors.push(0.3, 0.4, 0.12, 0.3, 0.4, 0.12, 0.45, 0.55, 0.18);
-  for (let leaf = 0; leaf < 5; leaf++) {
-    const turn = leaf * 2.4;
-    const height = 0.3 + leaf * 0.26;
-    const [x, z] = [Math.sin(turn), Math.cos(turn)];
-    positions.push(0, height, 0, x * 0.28 - z * 0.07, height + 0.28, z * 0.28 + x * 0.07, x * 0.62, height + 0.12, z * 0.62);
-    colors.push(0.2, 0.32, 0.08, 0.34, 0.48, 0.12, 0.4, 0.55, 0.16);
-  }
-  positions.push(-0.09, 1.95, 0, 0.09, 1.95, 0, 0, 1.6, 0);
-  colors.push(0.75, 0.65, 0.3, 0.75, 0.65, 0.3, 0.55, 0.5, 0.2);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(positions.map((_, index) => (index % 3 === 1 ? 1 : 0)), 3));
-  return geometry;
-}
-
 /** Paddies with low earth edges, and maize in rows. */
 function createFields(road: Road, { fields, channel }: RiverData, random: () => number): THREE.Object3D[] {
   const earth: THREE.BufferGeometry[] = [];
@@ -301,13 +280,15 @@ function createFields(road: Road, { fields, channel }: RiverData, random: () => 
       }
     }
   }
-  const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const crops = createCrops();
   const planted = (["rice", "maize"] as const).map((crop) => {
-    const mesh = new THREE.InstancedMesh(crop === "rice" ? riceTuft() : maizeStalk(), leaves, plants[crop].length);
+    const { geometry, material } = crops[crop];
+    const mesh = new THREE.InstancedMesh(geometry, material, plants[crop].length);
     plants[crop].forEach(({ matrix, color }, index) => {
       mesh.setMatrixAt(index, matrix);
       mesh.setColorAt(index, color);
     });
+    mesh.onBeforeRender = moveWind;
     return mesh;
   });
   return [new THREE.Mesh(mergeGeometries(earth), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), ...planted];
