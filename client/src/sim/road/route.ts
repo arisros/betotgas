@@ -123,6 +123,8 @@ export interface RouteSpec {
   forest?: readonly Stretch[];
   /** Where tea covers the slopes on both sides. */
   tea?: readonly Stretch[];
+  /** Rice terraces on one side. A side of 1 is right. A cliff, a building or a stop leaves a gap in them. */
+  paddies?: readonly (Stretch & { side: -1 | 1 })[];
   /** Where mist closes in. It is thickest in the middle of a stretch. */
   mist?: readonly Stretch[];
   /** Known places and bends in the order they are passed. The map names them. */
