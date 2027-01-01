@@ -75,7 +75,7 @@ async fn watch(game: &Game) -> serde_json::Value {
 /// Joins the room and gives the welcome message.
 async fn enter(game: &Game) -> (Socket, serde_json::Value) {
     let (mut socket, _) = connect_async(&game.address).await.unwrap();
-    let join = r##"{"type":"join","version":3,"route":"bukit-kopi","name":"A","color":"#d8342b","bike":"matic","outfit":"touring","plate":""}"##;
+    let join = r##"{"type":"join","version":4,"route":"bukit-kopi","name":"A","color":"#d8342b","bike":"matic","outfit":"touring","plate":""}"##;
     socket.send(Message::text(join)).await.unwrap();
     let welcome = timeout(Duration::from_secs(2), socket.next()).await;
     let welcome = welcome.unwrap().unwrap().unwrap().into_text().unwrap();

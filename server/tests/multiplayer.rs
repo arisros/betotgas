@@ -31,7 +31,7 @@ async fn join(url: &str, name: &str) -> Socket {
 async fn join_on_phone(url: &str, name: &str, phone: &str) -> Socket {
     let (mut socket, _) = connect_async(url).await.unwrap();
     let message = format!(
-        r##"{{"type":"join","version":3,"route":"bukit-kopi","phone":"{phone}","name":"{name}","color":"#d8342b","bike":"matic","outfit":"touring","plate":""}}"##
+        r##"{{"type":"join","version":4,"route":"bukit-kopi","phone":"{phone}","name":"{name}","color":"#d8342b","bike":"matic","outfit":"touring","plate":""}}"##
     );
     socket.send(Message::text(message)).await.unwrap();
     socket

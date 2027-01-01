@@ -1,4 +1,4 @@
-# Wire protocol, version 3
+# Wire protocol, version 4
 
 One WebSocket per player at `/ws/{code}`. Control messages are JSON text frames. Ride state is binary, little-endian, and travels over the ride lane where there is one.
 
@@ -8,7 +8,7 @@ A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds
 
 | From | Message | Meaning |
 |---|---|---|
-| Client | `{"type":"join","version":3,"route":"bukit-kopi","phone":"5d0c9a7be1f24c6688a1b03f","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}` | Must be the first frame, within 5 seconds. After that the socket closes without a `rejected`, and the client may try again |
+| Client | `{"type":"join","version":4,"route":"bukit-kopi","phone":"5d0c9a7be1f24c6688a1b03f","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}` | Must be the first frame, within 5 seconds. After that the socket closes without a `rejected`, and the client may try again |
 | Server | `{"type":"welcome","id":3,"route":"bukit-kopi","voice":"5f0c..."}` | Your player id, 0 to 9, the route of the room, and a pass for its voice. `voice` is missing when the server has none, see `docs/INTERCOM.md` |
 | Client | `{"type":"profile","name":"Aris","color":"#33363b","bike":"kilat","outfit":"touring","plate":"D 1 KOPI"}` | The rider changed their bike or clothes. It has the same fields as `join`, without `version`, `route` and `phone`, and replaces all of them |
 | Client | `{"type":"route","route":"puncak"}` | Takes the whole room to another route. Ignored unless the sender is the `leader` of the last roster |
