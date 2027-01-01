@@ -47,6 +47,54 @@ it("talks with one press and stops with the next", async () => {
   expect(track.readyState).toBe("ended");
 });
 
+it("asks for the microphone once when it may stay open, and sends nothing between two turns", async () => {
+  const voice = await connected({ keepMicrophone: Infinity });
+  await voice.talk();
+  const track = FakeConnection.last.sent.at(-1)!;
+  voice.hush();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(track.readyState).toBe("live");
+  expect(FakeConnection.last.sent.at(-1)).toBeNull();
+  await voice.talk();
+  expect(FakeConnection.last.sent.at(-1)).toBe(track);
+  expect(browser.getUserMedia).toHaveBeenCalledTimes(1);
+  voice.close();
+  expect(track.readyState).toBe("ended");
+});
+
+it.each(["the app", "the server"])("keeps the microphone when %s ends the connection, and talks again without asking", async (who) => {
+  const voice = await connected({ keepMicrophone: Infinity });
+  await voice.talk();
+  const track = FakeConnection.last.sent.at(-1)!;
+  if (who === "the app") voice.disconnect();
+  else FakeConnection.last.says({ type: "bye", reason: "left" });
+  expect(voice.state).toMatchObject({ status: "off", isTalking: false });
+  expect(track.readyState).toBe("live");
+  expect(browser.audioSession.type).toBe("auto");
+  voice.listen();
+  await settle();
+  FakeConnection.last.becomes("connected");
+  await voice.talk();
+  expect(FakeConnection.last.sent.at(-1)).toBe(track);
+  expect(browser.getUserMedia).toHaveBeenCalledTimes(1);
+  voice.disconnect();
+  voice.close();
+  expect(track.readyState).toBe("ended");
+  expect(browser.audioSession.type).toBe("playback");
+});
+
+it("gives the microphone back on request, but not in the middle of a turn", async () => {
+  const voice = await connected({ keepMicrophone: Infinity });
+  await voice.talk();
+  const track = FakeConnection.last.sent.at(-1)!;
+  voice.releaseMicrophone();
+  expect(track.readyState).toBe("live");
+  voice.hush();
+  voice.releaseMicrophone();
+  expect(track.readyState).toBe("ended");
+  expect(await voice.talk()).toBe(true);
+});
+
 it("lets an iPhone record, and gives the page its own kind of sound back at the end", async () => {
   const voice = await connected();
   expect(browser.audioSession.type).toBe("playback");

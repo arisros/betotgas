@@ -6,9 +6,12 @@ import { build, showNotice, slots } from "../../game/shell";
 import { createMicrophoneHelp } from "./microphone-help";
 import { createSheet } from "./sheet";
 import { type MicrophoneProblem, Refused, Squadline, type Status } from "./squadline/squadline";
-import { createTalkButton, type TalkLook } from "./talk-button";
+import { createTalkButton } from "./talk-button";
+import { talkLookOf } from "./talk-look";
 import { muteKey, mutesToChange, playerOf } from "./voices";
 
+/** Long enough to answer a message and come back. */
+const HIDDEN_MICROPHONE_MS = 60_000;
 const PROBLEMS: readonly string[] = ["denied", "missing", "busy"] satisfies MicrophoneProblem[];
 const STATUS: Record<Status, string> = {
   off: "Obrolan lagi mati.",
@@ -42,7 +45,7 @@ export default {
     let isAsking = false;
     let hasTalked = false;
     const muted = new Set<string>();
-    const voice = new Squadline({ exchange: (offer) => exchange(pass ?? "", offer) });
+    const voice = new Squadline({ exchange: (offer) => exchange(pass ?? "", offer), keepMicrophone: Infinity });
 
     const problem = () => (PROBLEMS.includes(voice.state.microphone) ? (voice.state.microphone as MicrophoneProblem) : null);
     const explain = () => {
@@ -79,7 +82,7 @@ export default {
       update();
     };
 
-    const buttons = ["intercom-ride", "intercom-lobby"].map((id) => createTalkButton(id, { onPress: press, onRelease: release }));
+    const [rideTalk, lobbyTalk] = ["intercom-ride", "intercom-lobby"].map((id) => createTalkButton(id, { onPress: press, onRelease: release }));
     const help = createMicrophoneHelp({
       onRetry: () => void voice.talk().then(() => isAsking || voice.hush()),
       onMicrophone: (stream) => voice.useMicrophone(stream),
@@ -96,11 +99,11 @@ export default {
       opener.addEventListener("click", () => sheet.root.showModal());
       return opener;
     });
-    const [rideButton, lobbyButton] = buttons.map(({ root }) => root);
+    const rideButton = rideTalk!.root;
     const [fromPause, fromLobby] = openers;
     const lobby = build(`<div id="intercom-gathering"></div>`);
-    lobby.append(lobbyButton!, fromLobby!);
-    slots.controls.append(rideButton!);
+    lobby.append(lobbyTalk!.root, fromLobby!);
+    slots.controls.append(rideButton);
     slots.lobby.append(lobby);
     slots.pause.append(fromPause!);
     slots.screens.append(sheet.root);
@@ -123,15 +126,11 @@ export default {
       game.speaking = speaking;
       game.events.emit("speaking", undefined);
     };
-    const lookOf = (): [TalkLook, string] => {
-      const { status, isTalking } = voice.state;
-      if (isTalking) return ["live", way.value === "hold" ? "Lo lagi ngomong" : "Mic nyala"];
-      if (isAsking) return ["opening", "Bentar..."];
-      return [status === "on" ? "quiet" : "waiting", way.value === "hold" ? "Tahan buat ngomong" : "Pencet buat ngomong"];
-    };
     const show = () => {
-      for (const element of [rideButton!, lobby, fromPause!]) element.hidden = pass === null;
-      for (const button of buttons) button.show(...lookOf());
+      for (const element of [rideButton, lobby, fromPause!]) element.hidden = pass === null;
+      const talkLook = talkLookOf(voice.state, isAsking, way.value);
+      rideTalk!.show(talkLook, talkLook.short);
+      lobbyTalk!.show(talkLook, talkLook.label);
       help.show(problem());
       sheet.show({ roster: game.roster, ownId: game.ownId, status: STATUS[voice.state.status], speaking: game.speaking, muted });
     };
@@ -142,9 +141,11 @@ export default {
     });
 
     const follow = () => {
-      const wanted = power.value === "on" ? game.voicePass : null;
+      const isOver = power.value === "off" || game.roomCode === null;
+      const wanted = isOver ? null : game.voicePass;
+      if (isOver) voice.close();
       if (wanted !== pass) {
-        voice.close();
+        voice.disconnect();
         pass = wanted;
         isAsking = false;
         if (pass) voice.listen();
@@ -167,7 +168,12 @@ export default {
       muted.clear();
       update();
     });
-    document.addEventListener("visibilitychange", update);
+    let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+    document.addEventListener("visibilitychange", () => {
+      update();
+      clearTimeout(hiddenTimer);
+      if (document.hidden) hiddenTimer = setTimeout(() => voice.releaseMicrophone(), HIDDEN_MICROPHONE_MS);
+    });
     window.addEventListener("blur", release);
     game.onKey("KeyT", press);
     window.addEventListener("keyup", ({ code }) => code === "KeyT" && release());

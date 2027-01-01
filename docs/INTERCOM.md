@@ -26,7 +26,7 @@ sequenceDiagram
 
 ## Privacy
 
-- The microphone is off until the rider presses the button, and closes 3 seconds after they stop.
+- The microphone is off until the rider first presses the button. It then stays open until they leave the room or the game is out of sight for a minute, because a browser can ask for permission each time it opens. Nothing is sent while the button is up, but the phone shows that the microphone is on.
 - The server decrypts a voice to forward it, and never stores it.
 - A pass belongs to one connection to a room. It ends when the rider leaves.
 
