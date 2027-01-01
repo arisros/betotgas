@@ -38,6 +38,8 @@ pub struct Config {
     pub max_packets: u32,
     /// TCP connections at the same time.
     pub max_tcp: usize,
+    /// TCP connections from one address that do not belong to a member yet. Phones on mobile data can share an address.
+    pub max_tcp_strangers: usize,
     /// How long a member may send nothing at all before they count as gone.
     pub idle: Duration,
 }
@@ -51,7 +53,8 @@ impl Default for Config {
             limits: Limits::default(),
             max_offer: 32 * 1024,
             max_packets: 200,
-            max_tcp: 1000,
+            max_tcp: 500,
+            max_tcp_strangers: 64,
             idle: Duration::from_secs(15),
         }
     }

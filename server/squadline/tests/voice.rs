@@ -294,3 +294,54 @@ async fn broken_tcp_connections_do_not_disturb_the_server() {
     let rider = ride(voice, "a", Protocol::Tcp, None, Duration::from_secs(2)).await;
     assert!(rider.is_connected);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn strangers_on_tcp_are_let_go_while_a_rider_goes_on_talking() {
+    let voice = Voice::bind(Config {
+        max_tcp_strangers: 3,
+        ..config()
+    })
+    .await
+    .unwrap();
+    let nowhere = "127.0.0.1:9".parse().unwrap();
+    let (_, offer) = Rider::new(Protocol::Udp, nowhere, 1, Instant::now());
+    let server = tcp_address(&voice.join("other", "x", &offer).await.unwrap());
+    let length = Duration::from_secs(8);
+    let talks = tokio::spawn(ride(voice.clone(), "a", Protocol::Tcp, Some(1), length));
+    let listens = tokio::spawn(ride(voice.clone(), "b", Protocol::Udp, None, length));
+    sleep(Duration::from_millis(1500)).await;
+
+    let began = Instant::now();
+    let strangers: Vec<_> = (0..5)
+        .map(|_| {
+            tokio::spawn(async move {
+                let mut stream = TcpStream::connect(server).await.unwrap();
+                let (mut reading, mut writing) = stream.split();
+                let keep_busy = async {
+                    while writing.write_all(&[0, 1, 99]).await.is_ok() {
+                        sleep(Duration::from_millis(200)).await;
+                    }
+                    std::future::pending::<()>().await;
+                };
+                let mut nothing = [0; 1];
+                tokio::select! {
+                    _ = reading.read(&mut nothing) => {}
+                    () = keep_busy => {}
+                }
+                began.elapsed()
+            })
+        })
+        .collect();
+    let mut lasted = vec![];
+    for stranger in strangers {
+        let time = timeout(length, stranger).await.expect("it is let go");
+        lasted.push(time.unwrap());
+    }
+    lasted.sort();
+    assert!(lasted[1] < Duration::from_secs(2), "{lasted:?}");
+    assert!(lasted[2] > Duration::from_secs(4), "{lasted:?}");
+
+    assert!(talks.await.unwrap().is_connected);
+    let listener = listens.await.unwrap();
+    assert!(listener.heard.len() > 150, "{}", listener.heard.len());
+}
