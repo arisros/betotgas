@@ -32,6 +32,8 @@ export interface Building {
   height: number;
   /** Metres of level land around it. */
   radius: number;
+  /** Only a small plot of its own: the level land ends close around it, and no cliff makes way for a garden. */
+  plot?: boolean;
   /** Two lines on a wall beside the road, before the building. */
   sign?: readonly [string, string];
 }

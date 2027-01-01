@@ -10,6 +10,8 @@ describe.each(places)("the land of $building.model", ({ route, building }) => {
   const road = createRoad(route);
   const { model, s, d, height, radius } = building;
   const floor = road.toWorld(s, d);
+  // A river or a bridge shapes the lanes too, with or without the building.
+  const plain = createRoad({ ...route, buildings: undefined });
 
   it("has a model", () => {
     expect([...BUILDINGS.keys()]).toContain(model);
@@ -25,14 +27,14 @@ describe.each(places)("the land of $building.model", ({ route, building }) => {
       const { x, z } = road.at(at);
       expect(Math.hypot(x - floor.x, z - floor.z), `at ${at}`).toBeGreaterThan(radius + 8);
       for (const side of [-1, 1]) {
-        expect(Math.abs(bankAt(road, at, side * 5.8) + 0.1), `at ${at}`).toBeLessThan(0.15);
+        expect(Math.abs(bankAt(road, at, side * 5.8) - bankAt(plain, at, side * 5.8)), `at ${at}`).toBeLessThan(0.15);
       }
     }
   });
 });
 
 it("changes nothing on a route without large buildings", () => {
-  const road = createRoad(ROUTES.get("bukit-kopi"));
+  const road = createRoad({ ...ROUTES.get("bukit-kopi"), buildings: undefined });
   for (let s = 0; s < road.length; s += 37) {
     for (const d of [-14, 8, 20]) expect(bankAt(road, s, d)).toBe(bankHeight(road.pads, s, d, road.cliffShareAt(s, d)));
   }
