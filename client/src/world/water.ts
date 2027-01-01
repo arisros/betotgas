@@ -10,8 +10,10 @@ const DAM_SPACING = 5;
 const WATER_EDGE = 30;
 /** A lake shows through haze that swallows the bank around it, so it takes only part of the fog. */
 const WATER_FOG_SHARE = 0.4;
-/** Times the end of the fog. The water starts to fade at the first and is gone at the second, before the draw distance cuts it off. */
+/** Times the end of the fog. The water starts to fade at the first and is gone at the second. */
 const WATER_FADE = [1, 1.45] as const;
+/** The same two as shares of the draw distance at most, so a clear day cannot show where the water is cut off. */
+const WATER_FADE_LIMIT = [0.7, 0.95] as const;
 const STONE = new THREE.Color(0xaaa596);
 const MOSS = new THREE.Color(0x747458);
 /** Light and dark courses down the face, so it reads as laid stone and not as a bank of earth. */
@@ -39,7 +41,8 @@ function waterMaterial(): THREE.Material {
       "#include <fog_vertex>",
       `#include <fog_vertex>
 #ifdef USE_FOG
-  vFog.a *= mix(${WATER_FOG_SHARE}, 1.0, smoothstep(${WATER_FADE.map((times) => `${times.toFixed(2)} * fogFar`).join(", ")}, fogLength));
+  float drawFar = projectionMatrix[3][2] / (projectionMatrix[2][2] + 1.0);
+  vFog.a *= mix(${WATER_FOG_SHARE}, 1.0, smoothstep(${WATER_FADE.map((times, edge) => `min(${times.toFixed(2)} * fogFar, ${WATER_FADE_LIMIT[edge]!.toFixed(2)} * drawFar)`).join(", ")}, fogLength));
 #endif`,
     );
   };

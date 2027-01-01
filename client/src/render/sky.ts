@@ -18,6 +18,15 @@ const MOUNTAIN_SEGMENTS = 72;
 const SKYLINE_SEGMENTS = 360;
 /** The green that forest keeps through kilometres of air. */
 const FOREST_FAR = 0x3f5a50;
+/** How far up a silhouette the row that shades its slopes runs. */
+const SLOPE_ROW = 0.55;
+/** How much of its own colour a mountain has at its foot on a clear day, and in the valley below that. */
+const FOOT_SHARE = 0.15;
+const VALLEY_SHARE = 0.3;
+/** A clear day has less of the sun's glow in the air, so the sky stays blue and the forest is not bleached. */
+export const CLEAR_GLOW = 0.4;
+/** The weather changes a little before the mountains are painted again. */
+const REPAINT_STEP = 0.02;
 
 const glsl = (values: THREE.Vector3 | THREE.Color) => `vec3(${values.toArray().map((value) => value.toFixed(5)).join(", ")})`;
 
@@ -71,6 +80,7 @@ function createDome(air: Air, haze: THREE.Color):THREE.Mesh<THREE.BufferGeometry
     uniforms: {
       haze: { value: haze },
       mist: { value: 0 },
+      weather: { value: 1 },
       zenith: { value: air.zenith },
       sunDirection: { value: air.sunDirection },
       hasClouds: { value: false },
@@ -85,7 +95,7 @@ function createDome(air: Air, haze: THREE.Color):THREE.Mesh<THREE.BufferGeometry
       }`,
     fragmentShader: `
       uniform vec3 haze, zenith, sunDirection;
-      uniform float mist;
+      uniform float mist, weather;
       uniform bool hasClouds;
       uniform sampler2D cloudMap;
       uniform vec2 cloudDrift;
@@ -94,16 +104,22 @@ function createDome(air: Air, haze: THREE.Color):THREE.Mesh<THREE.BufferGeometry
       void main() {
         vec3 view = normalize(direction);
         float facing = max(dot(view, sunDirection), 0.0);
-        vec3 color = mix(haze, zenith, smoothstep(0.06, 0.6, view.y)) + sunGlow(view);
+        vec3 sky = mix(${glsl(air.clear.zenith)}, zenith, weather);
+        float height = smoothstep(mix(0.03, 0.06, weather), mix(0.48, 0.6, weather), view.y);
+        float glow = mix(${CLEAR_GLOW.toFixed(2)}, 1.0, weather);
+        vec3 color = mix(haze, sky, height) + glow * sunGlow(view);
         color += vec3(1.0, 0.7, 0.35) * 0.6 * pow(facing, 90.0);
         color = mix(color, vec3(5.0, 3.6, 1.9), smoothstep(0.9985, 0.9991, facing));
         if (hasClouds) {
           vec2 place = view.xz / (max(view.y, 0.0) + 0.15);
           float thickness = 0.65 * texture2D(cloudMap, place * 0.13 + vec2(cloudDrift.x, 0.0)).r
             + 0.35 * texture2D(cloudMap, place * 0.37 + vec2(cloudDrift.y, 0.4)).r;
-          float cover = smoothstep(0.46, 0.58, thickness) * smoothstep(0.05, 0.2, view.y);
-          vec3 cloud = mix(${glsl(air.thinCloud)}, ${glsl(air.thickCloud)}, smoothstep(0.5, 0.68, thickness));
-          color = mix(color, cloud + 0.6 * sunGlow(view), 0.85 * cover);
+          float cover = smoothstep(mix(0.49, 0.46, weather), mix(0.55, 0.58, weather), thickness) * smoothstep(0.05, 0.2, view.y);
+          vec3 cloud = mix(
+            mix(${glsl(air.clear.thinCloud)}, ${glsl(air.thinCloud)}, weather),
+            mix(${glsl(air.clear.thickCloud)}, ${glsl(air.thickCloud)}, weather),
+            smoothstep(0.5, 0.68, thickness));
+          color = mix(color, cloud + 0.6 * sunGlow(view), mix(0.95, 0.85, weather) * cover);
         }
         color = mix(color, haze, mist);
         gl_FragColor = vec4(color, 1.0);
@@ -121,32 +137,60 @@ function ridgeHeight(turn: number, roughness: number): number {
   return 0.35 + 0.35 * wave(1.5, 0.4) + 0.2 * wave(4, 1.1) + 0.12 * wave(11, 2.2) + 0.05 * wave(31, 0.7);
 }
 
-/** A silhouette that fades into the haze at its foot. `peaks` has the direction and the height of each point along the top. */
-function createSilhouette(air: Air, radius: number, base: number, top: THREE.Color, peaks: readonly (readonly [number, number])[]) {
+/**
+ * A silhouette that fades into the haze at its foot. `peaks` has the direction and the height of each point along
+ * the top. It keeps its colours for rain and for a clear day, and `paint` mixes them.
+ */
+function createSilhouette(
+  air: Air, radius: number, base: number, top: THREE.Color, clearTop: THREE.Color,
+  peaks: readonly (readonly [number, number])[],
+) {
   const positions: number[] = [];
-  const colors: number[] = [];
+  const hazy: number[] = [];
+  const clear: number[] = [];
   const indices: number[] = [];
+  const clearFoot = air.clear.distance.clone().lerp(clearTop, FOOT_SHARE);
+  const clearValley = air.clear.distance.clone().lerp(clearTop, VALLEY_SHARE);
   peaks.forEach(([turn, peak], segment) => {
     const x = Math.sin(turn) * radius;
     const z = Math.cos(turn) * radius;
-    positions.push(x, base, z, x, 2, z, x, peak, z);
-    for (const [y, color] of [[base, air.haze], [2, air.haze], [peak, top]] as const) {
-      colors.push(...addSunGlow(air, color.clone(), new THREE.Vector3(x, y, z).normalize()).toArray());
+    const slope = 2 + (peak - 2) * SLOPE_ROW;
+    positions.push(x, base, z, x, 2, z, x, slope, z, x, peak, z);
+    // Spurs and gullies, lighter and darker, so a slope of forest is not one flat colour.
+    const spur = 1 + 0.16 * Math.sin(turn * 29) * Math.sin(turn * 11 + radius);
+    const rows = [
+      [base, air.haze, clearValley],
+      [2, air.haze, clearFoot],
+      [slope, air.haze.clone().lerp(top, SLOPE_ROW), clearFoot.clone().lerp(clearTop, 0.75).multiplyScalar(spur)],
+      [peak, top, clearTop],
+    ] as const;
+    for (const [y, inRain, onClearDay] of rows) {
+      const direction = new THREE.Vector3(x, y, z).normalize();
+      hazy.push(...addSunGlow(air, inRain.clone(), direction).toArray());
+      clear.push(...onClearDay.clone().lerp(addSunGlow(air, onClearDay.clone(), direction), CLEAR_GLOW).toArray());
     }
     if (segment === peaks.length - 1) return;
-    for (const row of [0, 1]) {
-      const corner = segment * 3 + row;
-      indices.push(corner, corner + 1, corner + 3, corner + 1, corner + 4, corner + 3);
+    for (const row of [0, 1, 2]) {
+      const corner = segment * 4 + row;
+      indices.push(corner, corner + 1, corner + 4, corner + 1, corner + 5, corner + 4);
     }
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(hazy, 3));
   geometry.setIndex(indices);
-  return new THREE.Mesh(
+  const mesh = new THREE.Mesh(
     geometry,
     new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false }),
   );
+  const paint = (weather: number) => {
+    const colors = geometry.getAttribute("color") as THREE.BufferAttribute;
+    for (let at = 0; at < hazy.length; at++) {
+      (colors.array as Float32Array)[at] = THREE.MathUtils.lerp(clear[at]!, hazy[at]!, weather);
+    }
+    colors.needsUpdate = true;
+  };
+  return Object.assign(mesh, { paint });
 }
 
 function createRidge(air: Air, index: number) {
@@ -156,7 +200,9 @@ function createRidge(air: Air, index: number) {
     const peak = height * air.ridgeHeight * ridgeHeight(seamless * Math.PI * 2 + index, roughness);
     return [(segment / RIDGE_SEGMENTS) * Math.PI * 2, peak] as const;
   });
-  const ridge = createSilhouette(air, radius, base, new THREE.Color(air.ridges[index]), peaks);
+  const ridge = createSilhouette(
+    air, radius, base, new THREE.Color(air.ridges[index]), new THREE.Color(air.clear.ridges[index]), peaks,
+  );
   ridge.renderOrder = -8 + index;
   return ridge;
 }
@@ -172,7 +218,7 @@ function createMountain(air: Air, { bearing, rise }: NonNullable<RouteSpec["moun
     const share = slope ** 1.6 * (1 - 0.06 * Math.max(across, 0)) + (gullies - shoulder) * slope;
     return [Math.PI - bearing - across * MOUNTAIN_REACH, 2 + height * share] as const;
   });
-  const mountain = createSilhouette(air, MOUNTAIN_RADIUS, -40, air.mountain, peaks);
+  const mountain = createSilhouette(air, MOUNTAIN_RADIUS, -40, air.mountain, air.clear.mountain, peaks);
   mountain.renderOrder = -9;
   return mountain;
 }
@@ -187,7 +233,7 @@ function createSkyline(air: Air, rises: NonNullable<RouteSpec["skyline"]>) {
     return [Math.PI - (segment / SKYLINE_SEGMENTS) * Math.PI * 2, 2 + Math.tan(rise) * MOUNTAIN_RADIUS + trees] as const;
   });
   const color = new THREE.Color(air.ridges[2]).lerp(new THREE.Color(FOREST_FAR), 0.6);
-  const hills = createSilhouette(air, MOUNTAIN_RADIUS, -40, color, peaks);
+  const hills = createSilhouette(air, MOUNTAIN_RADIUS, -40, color, air.clear.forest, peaks);
   hills.renderOrder = -5;
   return hills;
 }
@@ -196,6 +242,8 @@ function createSkyline(air: Air, rises: NonNullable<RouteSpec["skyline"]>) {
 export class Sky extends THREE.Group {
   private readonly dome: ReturnType<typeof createDome>;
   private readonly ridges: ReturnType<typeof createSilhouette>[];
+  /** The weather the mountains are painted for. A new sky is painted for rain. */
+  private painted = 1;
 
   /** The dome reads `haze` every frame, so it can change colour. */
   constructor(air: Air, mountain?: RouteSpec["mountain"], haze = air.haze, skyline?: RouteSpec["skyline"]) {
@@ -213,10 +261,19 @@ export class Sky extends THREE.Group {
     if (hasClouds) uniforms.cloudMap!.value ??= cloudMap();
   }
 
-  /** Mist goes from 0, clear, to 1, where the mountains, the clouds and the sun are gone. */
-  update(mist: number, seconds: number): void {
+  /**
+   * Mist goes from 0, clear, to 1, where the mountains, the clouds and the sun are gone. Weather goes from 0, a
+   * clear day, to 1, mist or rain.
+   */
+  update(mist: number, seconds: number, weather: number): void {
     const { uniforms } = this.dome.material;
     uniforms.mist!.value = mist;
+    uniforms.weather!.value = weather;
+    const isAtAnEnd = weather === 0 || weather === 1;
+    if (Math.abs(weather - this.painted) > (isAtAnEnd ? 0 : REPAINT_STEP)) {
+      this.painted = weather;
+      for (const ridge of this.ridges) ridge.paint(weather);
+    }
     uniforms.cloudDrift!.value.set((seconds * LARGE_CLOUD_SPEED) % 1, (seconds * SMALL_CLOUD_SPEED) % 1);
     for (const { material } of this.ridges) {
       const isFading = mist > 0;
