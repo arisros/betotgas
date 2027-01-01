@@ -26,7 +26,7 @@ A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds
 
 A new route makes the server forget every ride state, because those places are on the old road.
 
-`leader` is the rider who may start the ride and change the route. The first rider of a room leads it. When their connection is lost the lowest player id stands in, which is `isStandIn`, and a join with the same `phone` within 2 minutes gives the lead back. After that, or when the leader sends `leave`, the lead passes on for good.
+`leader` is the rider who may start the ride and change the route. The first rider of a room leads it. When their connection is lost the rider who has been there the longest stands in, which is `isStandIn`, and a join with the same `phone` within 2 minutes gives the lead back. After that, or when the leader sends `leave`, the lead passes on for good.
 
 `phone` is a random id that the phone keeps to itself, and the server never passes it on. A join with the `phone` of a rider who is already in the room replaces that rider, since their old connection is lost. The others get a roster without the rider and then one with them. It can be empty or missing, and then nobody is replaced.
 

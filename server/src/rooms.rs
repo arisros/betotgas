@@ -352,20 +352,22 @@ impl Room {
         self.players.iter().all(Option::is_none)
     }
 
-    /// The first seat stands in while the leader is away.
+    /// Whoever is here the longest stands in while the leader is away.
     fn leader(&self) -> Option<Leader> {
-        let seats = || self.players.iter().enumerate();
-        let holds_lead = |player: &Player| player.connection == self.lead.connection;
-        let own = seats().find(|(_, player)| player.as_ref().is_some_and(holds_lead));
-        let (id, _) = own.or_else(|| seats().find(|(_, player)| player.is_some()))?;
+        let leads = |connection| connection == self.lead.connection;
+        let seats = self.players.iter().enumerate();
+        let (id, connection) = seats
+            .filter_map(|(id, player)| Some((id, player.as_ref()?.connection)))
+            .min_by_key(|&(_, connection)| (!leads(connection), connection))?;
         Some(Leader {
             id: id as u8,
-            is_stand_in: own.is_none(),
+            is_stand_in: !leads(connection),
         })
     }
 
     fn pass_lead_on(&mut self) {
-        let next = self.players.iter().flatten().next();
+        let riders = self.players.iter().flatten();
+        let next = riders.min_by_key(|player| player.connection);
         self.lead = next.map_or_else(Lead::default, |player| Lead {
             connection: player.connection,
             phone: player.phone.clone(),
@@ -501,8 +503,9 @@ mod tests {
         rooms.leave("ABC234", aris, Departure::Lost);
         assert_eq!(leader_of(&rooms), (1, true));
         join(&mut rooms, "Sekar", "c3").unwrap();
-        assert_eq!(leader_of(&rooms), (0, true));
+        assert_eq!(leader_of(&rooms), (1, true));
         rooms.leave("ABC234", budi, Departure::Left);
+        assert_eq!(leader_of(&rooms), (0, true));
         join(&mut rooms, "Aris", "a1").unwrap();
         assert_eq!(leader_of(&rooms), (1, false));
 
