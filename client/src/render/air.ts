@@ -1,8 +1,23 @@
 import { Color, Vector3 } from "three";
 import type { RouteSpec } from "../sim/road/route";
 
+/** The colours of a clear day, when one can see far. Mist and rain hide them. */
+export interface ClearView {
+  /** The little haze there is, at the far end of the road and at the foot of the mountains. */
+  distance: Color;
+  zenith: Color;
+  thinCloud: Color;
+  thickCloud: Color;
+  /** From the farthest row of mountains to the nearest: pale blue to blue-green. */
+  ridges: readonly [number, number, number];
+  mountain: Color;
+  /** The measured hills of a place, the nearest forest on the horizon. */
+  forest: Color;
+}
+
 /** The colours and the sun of a time of day. */
 export interface Air {
+  clear: ClearView;
   haze: Color;
   mist: Color;
   zenith: Color;
@@ -30,6 +45,15 @@ export interface Air {
 const linear = (red: number, green: number, blue: number) => new Color().setRGB(red, green, blue);
 
 const DUSK: Air = {
+  clear: {
+    distance: new Color(0x9db2c8),
+    zenith: new Color(0x3d74b8),
+    thinCloud: linear(1, 0.88, 0.72),
+    thickCloud: linear(0.42, 0.44, 0.58),
+    ridges: [0x8ea6c2, 0x688a9c, 0x466b66],
+    mountain: new Color(0x587599),
+    forest: new Color(0x3c6058),
+  },
   haze: new Color(0xdcbd92),
   mist: new Color(0xc6cac8),
   zenith: new Color(0x6f95b5),
@@ -50,6 +74,15 @@ const DUSK: Air = {
 };
 
 const MORNING: Air = {
+  clear: {
+    distance: new Color(0x93b6d6),
+    zenith: new Color(0x2a70c4),
+    thinCloud: linear(1, 0.96, 0.92),
+    thickCloud: linear(0.48, 0.57, 0.74),
+    ridges: [0x82a8cc, 0x578da6, 0x357068],
+    mountain: new Color(0x47709c),
+    forest: new Color(0x2f6255),
+  },
   haze: new Color(0xc9d3d8),
   mist: new Color(0xcfd8dc),
   zenith: new Color(0x5a8cc0),

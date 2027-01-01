@@ -55,7 +55,10 @@ describe("connecting", () => {
 
   it.each([["left"], ["replaced"]] as const)("does not fight when the server says %s", (reason) => {
     const bye: Happening = { type: "message", message: { type: "bye", reason } };
-    expect(after("listen", "connected", hello, bye)).toMatchObject({ status: "off", reason, slots: [], did: ["disconnect", "closeMicrophone"] });
+    expect(after("listen", "connected", hello, bye)).toMatchObject({ status: "off", reason, slots: [], did: ["disconnect"] });
+    expect(after("talk", "opened", "connected", hello, bye)).toMatchObject({
+      status: "off", isTalking: false, wantsToTalk: false, did: ["disconnect", "closeMicrophoneSoon", "stopSending"],
+    });
   });
 
   it("comes back later when the server stops", () => {

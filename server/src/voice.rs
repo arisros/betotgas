@@ -1,13 +1,16 @@
 use std::net::SocketAddr;
 
 use axum::{
+    Extension,
     extract::State,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use squadline::{Config, JoinError, Limits, Port, Voice};
 
-use crate::{SharedRooms, rooms::MAX_PLAYERS};
+use crate::{
+    SharedRooms, caller::CallerDetails, monitor::Monitor, rooms::MAX_PLAYERS, talks::Talker,
+};
 
 /// An offer has about 6 kB.
 pub const MAX_OFFER_BYTES: usize = 32 * 1024;
@@ -60,7 +63,13 @@ pub async fn open_voice(listen: Option<SocketAddr>, public: Option<SocketAddr>) 
 }
 
 /// Takes the offer of a phone and gives back the answer.
-pub async fn join(State(rooms): State<SharedRooms>, headers: HeaderMap, offer: String) -> Response {
+pub async fn join(
+    State(rooms): State<SharedRooms>,
+    Extension(monitor): Extension<Monitor>,
+    caller: CallerDetails,
+    headers: HeaderMap,
+    offer: String,
+) -> Response {
     let token = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok()?.strip_prefix("Bearer "))
@@ -72,13 +81,17 @@ pub async fn join(State(rooms): State<SharedRooms>, headers: HeaderMap, offer: S
     let Some(voice) = voice else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Some((room, member)) = member else {
+    let Some((seat, rider)) = member else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let answer = voice.join(&room, &member, &offer).await;
+    let is_new = monitor.expect_talker(seat.clone(), Talker { rider, caller });
+    let answer = voice.join(&seat.0, &seat.1, &offer).await;
+    if answer.is_err() && is_new {
+        monitor.forget_talker(&seat);
+    }
     // The rider may have left while the answer was made.
     if rooms.lock().voice_member(token).is_none() {
-        voice.leave(&room, &member);
+        voice.leave(&seat.0, &seat.1);
         return StatusCode::UNAUTHORIZED.into_response();
     }
     match answer {

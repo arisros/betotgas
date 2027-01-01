@@ -18,6 +18,7 @@
 
 #![warn(missing_docs)]
 
+mod call;
 mod config;
 mod control;
 mod engine;
@@ -26,12 +27,14 @@ mod peers;
 mod task;
 mod tcp;
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::{fmt, io};
 
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::{broadcast, oneshot, watch};
 
+pub use call::{Call, Transport};
 pub use config::{Config, Limits, Port};
 use task::{Command, Task};
 
@@ -58,6 +61,15 @@ pub enum Event {
         /// Who.
         member: String,
     },
+    /// A member is gone without ever being connected.
+    Failed {
+        /// The room.
+        room: String,
+        /// Who.
+        member: String,
+        /// Why.
+        reason: Reason,
+    },
     /// A connected member is gone.
     Left {
         /// The room.
@@ -66,6 +78,8 @@ pub enum Event {
         member: String,
         /// Why.
         reason: Reason,
+        /// The whole call, with averages for delay and loss.
+        call: Call,
     },
     /// A member started or stopped speaking.
     Speaking {
@@ -231,6 +245,13 @@ impl Voice {
     #[must_use]
     pub fn stats(&self) -> Stats {
         *self.stats.borrow()
+    }
+
+    /// How everyone is connected now, by room and member.
+    pub async fn calls(&self) -> HashMap<(String, String), Call> {
+        let (reply, calls) = oneshot::channel();
+        let _ = self.commands.send(Command::Calls { reply });
+        calls.await.unwrap_or_default()
     }
 
     /// Where phones send their UDP packets.

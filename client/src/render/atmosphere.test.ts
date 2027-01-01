@@ -25,3 +25,26 @@ it("moves the thick air with the road, for every material at once", () => {
   expect(first!.air!.value.w).toBe(50);
   expect(first!.airSun!.value.x).toBe(0);
 });
+
+const fogOf = (mist: number, step = 0) => {
+  atmosphere.setQuality(QUALITY_STEPS[step]!);
+  atmosphere.update(new THREE.Vector3(), new THREE.Vector3(), mist);
+  const { near, far } = scene.fog as THREE.Fog;
+  return [near, far];
+};
+
+it("keeps a clear day clear for 100 m, and hides the end of every draw distance", () => {
+  for (const [step, { drawDistance }] of QUALITY_STEPS.entries()) {
+    const [near, far] = fogOf(0, step);
+    expect(near).toBeGreaterThan(90);
+    expect(far).toBeLessThan(drawDistance);
+  }
+});
+
+it("leaves thick mist as it was, and gets there early in a stretch", () => {
+  for (const mist of [0.5, 1]) {
+    const [near, far] = fogOf(mist);
+    expect(near).toBeCloseTo(THREE.MathUtils.lerp(14, 4, mist));
+    expect(far).toBeCloseTo(THREE.MathUtils.lerp(340 * 0.62, 85, mist));
+  }
+});

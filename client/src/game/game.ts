@@ -65,6 +65,8 @@ export class Game {
   voicePass: string | null = null;
   /** Player ids of the riders who talk now. */
   speaking: ReadonlySet<number> = new Set();
+  /** Player ids of the riders who are connected to the voice, this rider too. */
+  inVoice: ReadonlySet<number> = new Set();
 
   /** What a thrown rider cannot pass through. The feature that draws it keeps it up to date every frame. */
   solids: readonly Solid[] = [];

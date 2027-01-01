@@ -1,8 +1,5 @@
-import { build, find, icon } from "../../game/shell";
-
-const MICROPHONE = `<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>`;
-
-export type TalkLook = "waiting" | "quiet" | "opening" | "live";
+import { build, find, icon, MICROPHONE } from "../../game/shell";
+import type { TalkLook } from "./talk-look";
 
 export interface TalkEvents {
   onPress(): void;
@@ -11,7 +8,7 @@ export interface TalkEvents {
 
 export interface TalkButton {
   readonly root: HTMLElement;
-  show(look: TalkLook, label: string): void;
+  show(talkLook: TalkLook, text: string): void;
 }
 
 /** A finger may slide off the button while it holds, and letting go anywhere counts. */
@@ -39,11 +36,12 @@ export function createTalkButton(id: string, { onPress, onRelease }: TalkEvents)
   });
   return {
     root,
-    show(look, label) {
+    show({ look, label, isReady }, text) {
       root.dataset.look = look;
+      root.classList.toggle("is-ready", isReady);
       root.setAttribute("aria-pressed", String(look === "live"));
-      root.setAttribute("aria-label", label);
-      find(root, "span").textContent = label;
+      root.setAttribute("aria-label", isReady ? `Mikrofon siap. ${label}` : label);
+      find(root, "span").textContent = text;
     },
   };
 }

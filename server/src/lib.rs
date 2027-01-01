@@ -9,6 +9,7 @@ mod protocol;
 mod rooms;
 mod socket;
 mod store;
+mod talks;
 mod visit;
 mod voice;
 
@@ -30,6 +31,7 @@ pub use monitor::{Monitor, monitor_page};
 pub use progress::ProgressApi;
 use rooms::Rooms;
 pub use store::{StoreResult, restore};
+pub use talks::watch_voice;
 use tokio::time::MissedTickBehavior;
 use tower::ServiceExt;
 use tower_http::{

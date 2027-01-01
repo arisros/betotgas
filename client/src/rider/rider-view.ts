@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { OutfitSpec } from "../content/catalog";
 import type { Models } from "../content/models";
 import type { WornOutfit } from "../content/rider-look";
+import { finishCloth, finishLeather } from "../content/surfaces";
 import type { BodyPoint, Ragdoll, Vector } from "../sim/ride/ragdoll";
 import { bodyPlanOf, type BodyPlan, type Layer } from "./body";
 import { swingBehindEye } from "./cockpit-arms";
@@ -232,6 +233,9 @@ export class RiderView {
         material.color.set(color);
         this.clothes.push(material);
       }
+      // After the colour, because a clone leaves the shader changes behind.
+      if (CLOTH.has(name) || name === "sarong") finishCloth(material);
+      if (name === "leather") finishLeather(material);
       if (name === "skin") makeSkin(material);
       if (name === "visor") makeVisorGlass(material);
       materials.set(name, material);

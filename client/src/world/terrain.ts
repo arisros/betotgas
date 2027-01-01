@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
+import { drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
 import type { Stretch } from "../sim/road/route";
 import { buildingLand } from "./building-land";
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
@@ -564,6 +565,39 @@ function reliefOf(source: THREE.CanvasTexture, strength: number): THREE.CanvasTe
   return relief;
 }
 
+/** The tops of the light stones are polished, and the dark bitumen between them is dull. */
+function polishOf(source: THREE.CanvasTexture): THREE.CanvasTexture {
+  const { width, height } = source.image;
+  const { data } = source.image.getContext("2d")!.getImageData(0, 0, width, height);
+  const polish = paintTexture(width, height, [1, 1], (context) => {
+    fillPixels(context, (u, v) => {
+      const stone = data[(Math.round(v * height) * width + Math.round(u * width)) * 4]! / 255;
+      const rough = 255 * (1 - 0.4 * smoothstep(stone, 0.45, 0.68));
+      return [255, rough, 255];
+    });
+  });
+  polish.repeat.copy(source.repeat);
+  polish.colorSpace = THREE.NoColorSpace;
+  return polish;
+}
+
+/** Metres. */
+const PUDDLE_TILE = 8;
+
+/** Red darkens the tarmac under water and green makes it glossy there. Water gathers in the tyre tracks. */
+function puddleTexture(): THREE.DataTexture {
+  const texture = drawData((u, v) => {
+    const d = (u > 0.5 ? u - 1 : u) * PUDDLE_TILE;
+    const track = Math.exp(-(((Math.abs(Math.abs(d) - 1.6) - 0.75) / 0.35) ** 2));
+    const pool = 0.65 * tileNoise(u, v, 6, 5, 41) + 0.35 * tileNoise(u, v, 16, 11, 43) + 0.16 * track;
+    const water = smoothstep(pool, 0.54, 0.72);
+    const stones = 0.65 + 0.35 * tileNoise(u, v, 128, 128, 47);
+    return [1 - 0.25 * water, THREE.MathUtils.lerp(stones, 0.08, water), 1];
+  });
+  texture.repeat.setScalar(1 / PUDDLE_TILE);
+  return texture;
+}
+
 /** White paint, with holes where tyres and rain took it off. */
 function paintWearTexture(): THREE.CanvasTexture {
   return paintTexture(256, 256, [1.85, 1.85], (context) => {
@@ -821,10 +855,13 @@ export function createRoadSurface(road: Road, { clearance, hasCentreLine = true 
   const map = asphaltTexture();
   const normalMap = reliefOf(map, 1.6);
   const tarmac = { map, normalMap, vertexColors: true };
-  const dry = new THREE.MeshStandardMaterial({ ...tarmac, color: 0x8d8982, roughness: 0.68 });
+  const dry = new THREE.MeshStandardMaterial({ ...tarmac, color: 0x8d8982, roughness: 0.8, roughnessMap: polishOf(map) });
+  dry.onBeforeCompile = switchRoughness;
   const wet = new THREE.MeshStandardMaterial({
-    ...tarmac, color: 0x565452, roughness: 0.3, metalness: 0.15, normalScale: new THREE.Vector2(0.35, 0.35),
+    ...tarmac, color: 0x565452, roughness: 0.42, metalness: 0.15, normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: puddleTexture(),
   });
+  wet.onBeforeCompile = switchWetMaps;
   const lanes = [-3.2, -2.75, -2.35, -1.6, -0.85, 0, 0.85, 1.6, 2.35, 2.75, 3.2].map((d) => ({ d, y: 0 }));
   const surface = { color: tarmacShade };
   add(ribbon(road, lanes, road.start, wetZone.start, 2, surface), dry);

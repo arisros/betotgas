@@ -1,5 +1,5 @@
 import { BIKES } from "../../content/catalog";
-import { build, find, slots } from "../../game/shell";
+import { build, find, icon, MICROPHONE, slots } from "../../game/shell";
 import type { RosterEntry } from "../../net/room";
 import { nextStep, type Gathering } from "./gathering";
 
@@ -20,7 +20,7 @@ export interface Lobby {
 }
 
 function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null): HTMLElement {
-  const row = build(`<li><i></i><span><b></b><small></small></span><em></em></li>`);
+  const row = build(`<li><i></i>${icon(MICROPHONE)}<span><b></b><small></small></span><em></em></li>`);
   row.dataset.rider = String(id);
   row.style.setProperty("--color", color);
   find(row, "b").textContent = id === ownId ? `${name} (lo)` : name;
