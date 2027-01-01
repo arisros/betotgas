@@ -15,6 +15,7 @@ use str0m::{Candidate, Event as RtcEvent, Input, Output, Rtc};
 use crate::call::{Call, Meter};
 use crate::control::{CHANNEL, FromMember, MAX_MESSAGE, ToMember, VERSION};
 use crate::line::Line;
+use crate::repeat;
 use crate::{Config, Event, JoinError, Reason, Stats};
 
 const VOICE_LEVEL: i8 = -50;
@@ -56,6 +57,8 @@ struct Session {
     member: String,
     rtc: Rtc,
     opus: Pt,
+    /// Missing when the phone cannot read repeats.
+    red: Option<Pt>,
     lines: Vec<Line>,
     channel: Option<ChannelId>,
     is_connected: bool,
@@ -180,7 +183,7 @@ impl Engine {
             .set_ice_lite(true)
             .set_rtp_mode(true)
             .clear_codecs()
-            .enable_opus(true, false)
+            .enable_opus(true, true)
             .set_stats_interval(Some(MEASURE))
             .build(now);
         let udp = Candidate::host(self.udp, "udp").map_err(|_| JoinError::BadAddress)?;
@@ -204,9 +207,14 @@ impl Engine {
             .params()
             .iter()
             .find(|codec| codec.spec().codec == Codec::Opus);
-        let opus = opus.ok_or_else(|| bad(&"no Opus"))?.pt();
+        let opus = opus.ok_or_else(|| bad(&"no Opus"))?;
+        let (opus, red) = (opus.pt(), opus.red());
         let ufrag = rtc.direct_api().local_ice_credentials().ufrag;
         let answer = answer.to_sdp_string();
+        let answer = match red {
+            Some(red) => repeat::only_for_listeners(&answer, red),
+            None => answer,
+        };
         let media = answer
             .lines()
             .filter_map(|line| rtc.media(line.strip_prefix("a=mid:")?.into()));
@@ -222,6 +230,7 @@ impl Engine {
             member: member.to_owned(),
             rtc,
             opus,
+            red,
             lines,
             channel: None,
             is_connected: false,
@@ -518,14 +527,17 @@ impl Engine {
                 voice_activity: extensions.voice_activity,
                 ..ExtensionValues::default()
             };
+            let repeated = session.red.and_then(|red| {
+                let earlier = line.earlier(&place, &packet.payload)?;
+                Some((
+                    red,
+                    repeat::with_earlier(session.opus, &earlier, &packet.payload)?,
+                ))
+            });
+            let (format, payload) =
+                repeated.unwrap_or_else(|| (session.opus, packet.payload.to_vec()));
             if let Some(stream) = session.rtc.direct_api().stream_tx_by_mid(line.mid, None) {
-                let write = RtpWrite::new(
-                    session.opus,
-                    place.seq.into(),
-                    place.time,
-                    now,
-                    packet.payload.clone(),
-                );
+                let write = RtpWrite::new(format, place.seq.into(), place.time, now, payload);
                 stream.write_rtp(
                     write
                         .marker(packet.header.marker || place.is_first)
