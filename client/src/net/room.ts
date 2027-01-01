@@ -47,6 +47,8 @@ export class Room {
     readonly code: string,
     private readonly profile: RiderProfile,
     private readonly route: string,
+    /** The same for every connection of this phone. */
+    private readonly phone: string,
     private readonly events: RoomEvents,
   ) {
     this.connect();
@@ -80,7 +82,7 @@ export class Room {
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     socket.onopen = () =>
-      socket.send(JSON.stringify({ type: "join", version: PROTOCOL_VERSION, route: this.route, ...this.profile }));
+      socket.send(JSON.stringify({ type: "join", version: PROTOCOL_VERSION, route: this.route, phone: this.phone, ...this.profile }));
     socket.onmessage = ({ data }) => {
       if (typeof data === "string") this.receiveControl(data);
       else this.receiveSnapshot(data);
