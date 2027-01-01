@@ -238,6 +238,10 @@ impl Engine {
         self.waiting.clear();
     }
 
+    pub fn is_member(&self, protocol: Protocol, address: SocketAddr) -> bool {
+        self.by_address.contains_key(&(protocol, address))
+    }
+
     pub fn receive(&mut self, protocol: Protocol, source: SocketAddr, bytes: &[u8], now: Instant) {
         self.stats.packets_in += 1;
         self.stats.bytes_in += bytes.len() as u64;

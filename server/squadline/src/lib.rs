@@ -22,6 +22,7 @@ mod config;
 mod control;
 mod engine;
 mod line;
+mod peers;
 mod task;
 mod tcp;
 

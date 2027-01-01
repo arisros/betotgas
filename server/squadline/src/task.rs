@@ -1,21 +1,22 @@
-use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use str0m::net::Protocol;
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::mpsc::{Receiver, Sender, UnboundedReceiver, channel};
 use tokio::sync::{broadcast, oneshot, watch};
-use tokio::time::sleep_until;
+use tokio::time::{MissedTickBehavior, interval, sleep_until};
 
 use crate::engine::{Engine, Packet};
+use crate::peers::Peers;
 use crate::tcp::{FromPeer, close, serve};
 use crate::{Config, Event, JoinError, Port, Stats};
 
 const MAX_DATAGRAM: usize = 2000;
 const AT_ONCE: usize = 64;
 const TCP_QUEUE: usize = 1024;
+const SWEEP: Duration = Duration::from_secs(1);
 
 pub(crate) enum Command {
     Join {
@@ -37,8 +38,7 @@ pub(crate) struct Task {
     engine: Engine,
     udp: UdpSocket,
     tcp: Option<TcpListener>,
-    max_tcp: usize,
-    peers: HashMap<SocketAddr, Sender<Vec<u8>>>,
+    peers: Peers,
     to_inbox: Sender<(SocketAddr, FromPeer)>,
     inbox: Receiver<(SocketAddr, FromPeer)>,
     events: broadcast::Sender<Event>,
@@ -74,15 +74,14 @@ impl Task {
             tcp = Some(listener);
         }
         let (to_inbox, inbox) = channel(TCP_QUEUE);
-        let max_tcp = config.max_tcp;
+        let peers = Peers::new(config.max_tcp, config.max_tcp_strangers);
         let engine = Engine::new(config, udp_address, tcp_address, Instant::now());
         Ok((
             Self {
                 engine,
                 udp,
                 tcp,
-                max_tcp,
-                peers: HashMap::new(),
+                peers,
                 to_inbox,
                 inbox,
                 events,
@@ -95,6 +94,8 @@ impl Task {
     pub async fn run(mut self, mut commands: UnboundedReceiver<Command>) {
         let mut buffer = [0; MAX_DATAGRAM];
         let mut closing = None;
+        let mut sweep = interval(SWEEP);
+        sweep.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             let wake_at = self.engine.wake_at();
             tokio::select! {
@@ -118,14 +119,17 @@ impl Task {
                 }
                 Some((peer, message)) = self.inbox.recv() => match message {
                     FromPeer::Frame(bytes) => self.engine.receive(Protocol::Tcp, peer, &bytes, Instant::now()),
-                    FromPeer::Closed => drop(self.peers.remove(&peer)),
+                    FromPeer::Closed => self.peers.remove(peer),
                 },
                 Some(Ok((stream, peer))) = accept(self.tcp.as_ref()) => {
-                    if self.peers.len() < self.max_tcp {
-                        self.peers.insert(peer, serve(stream, peer, self.to_inbox.clone()));
+                    if self.peers.has_room_for(peer) {
+                        self.peers.add(peer, serve(stream, peer, self.to_inbox.clone()), Instant::now());
                     } else {
                         close(stream);
                     }
+                }
+                _ = sweep.tick(), if !self.peers.is_empty() => {
+                    self.peers.sweep(Instant::now(), |peer| self.engine.is_member(Protocol::Tcp, peer));
                 }
                 () = async { sleep_until(wake_at.unwrap_or_else(Instant::now).into()).await }, if wake_at.is_some() => {}
             }
@@ -152,8 +156,8 @@ impl Task {
         {
             if protocol == Protocol::Udp {
                 let _ = self.udp.send_to(&bytes, to).await;
-            } else if let Some(peer) = self.peers.get(&to) {
-                let _ = peer.try_send(bytes);
+            } else {
+                self.peers.send(to, bytes);
             }
         }
         for event in self.engine.events.drain(..) {
