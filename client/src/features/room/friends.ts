@@ -12,6 +12,7 @@ interface Friend {
   profile: RosterEntry;
   /** Null until their bike and clothes are on this phone. */
   view: BikeView | null;
+  /** The view is not their own look, or no longer, and waits for that to arrive. */
   isStandIn: boolean;
   motion: FriendMotion | null;
   wheelie: number;
@@ -28,8 +29,13 @@ export class Friends {
     const present = new Map(players.map((player) => [player.id, player]));
     for (const id of [...this.friends.keys()]) if (!present.has(id)) this.remove(id);
     for (const [id, player] of present) {
-      const known = this.friends.get(id)?.profile;
-      if (known && JSON.stringify(known) === JSON.stringify(player)) continue;
+      const known = this.friends.get(id);
+      if (known && JSON.stringify(known.profile) === JSON.stringify(player)) continue;
+      if (known?.profile.name === player.name) {
+        known.profile = player;
+        known.isStandIn = true;
+        continue;
+      }
       this.remove(id);
       this.friends.set(id, { profile: player, view: null, isStandIn: false, motion: null, wheelie: 0, standing: 0 });
     }

@@ -35,6 +35,7 @@ body[data-screen="lobby"] #menu > :not(h1, #lobby) { display: none; }
 body[data-screen="lobby"] #hud { display: block; }
 body[data-screen="lobby"] #hud > :not(#notice) { display: none; }
 #lobby > :is(p, ol), #lobby-start, #lobby-extras { grid-column: 1 / -1; }
+#lobby-extras { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 #lobby-extras:empty { display: none; }
 #lobby-room { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 #lobby-room strong { font: 600 2rem/1 var(--display); letter-spacing: 0.08em; color: var(--marking); user-select: text; -webkit-user-select: text; }
@@ -70,10 +71,9 @@ body[data-screen="lobby"] #hud > :not(#notice) { display: none; }
   #lobby ol { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   #lobby li { min-height: 34px; padding: 2px 9px; }
   #lobby li small { display: none; }
-  #lobby > #lobby-start { grid-column: span 2; }
-  #lobby button { font-size: 0.92rem; }
+  #lobby > #lobby-start { grid-column: span 2; }  #lobby button { font-size: 0.92rem; }
 }
-@media (max-height: 340px) {
+@media (max-height: 460px) {
   #lobby ol:has(li:nth-child(9)) { gap: 4px 6px; }
   #lobby ol:has(li:nth-child(9)) li { min-height: 26px; padding-block: 0; }
 }

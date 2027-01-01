@@ -18,6 +18,9 @@ const ICONS = {
   helmet: `<path d="M20 11.500A8.500 8.500 0 0 0 3.500 13v3.500a3 3 0 0 0 3 3h8.500l5-3.500zM20 11.500h-7.500a2 2 0 0 0-2 2v.5a2 2 0 0 0 2 2H20" />`,
 };
 
+/** A bike that comes in one colour brings it along. */
+export const onBike = ({ color }: RiderProfile, bike: string) => ({ bike, color: BIKES.get(bike).color ?? color });
+
 interface GarageEvents {
   openRoute(id: string): void;
   /** What was chosen did not arrive, and the rider keeps what they had. */
@@ -51,16 +54,20 @@ export function createGarage(game: Game, { openRoute, onLoadFailed }: GarageEven
     }
     if (!isLatest()) return;
     showShare(null);
-    shown = { ...profile };
     game.rebuildBike();
   };
+  // Also when the rider changed bikes in a room, which a late failure here must not undo.
+  game.events.on("profile", () => {
+    shown = { ...profile };
+    garage.refresh();
+  });
   const garage = createTabs([
     { id: "route", name: "Rute", iconPaths: ICONS.route, rows: [
       createChoices({ id: "routes", title: "Rute", shows: "route", choices: ROUTES.all, current: () => road.route.id, choose: openRoute }),
       createRouteNote(road.route, road.length),
     ] },
     { id: "bike", name: "Motor", iconPaths: ICONS.bike, rows: [
-      createChoices({ id: "bikes", title: "Motor", shows: "bike", choices: BIKES.all, current: () => profile.bike, choose: (bike) => change({ bike, color: BIKES.get(bike).color ?? profile.color }) }),
+      createChoices({ id: "bikes", title: "Motor", shows: "bike", choices: BIKES.all, current: () => profile.bike, choose: (bike) => change(onBike(profile, bike)) }),
     ] },
     { id: "color", name: "Warna", iconPaths: ICONS.color, rows: [
       createChoices({

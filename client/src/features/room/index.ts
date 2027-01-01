@@ -7,7 +7,7 @@ import { MAX_PLAYERS, RideFlag } from "../../net/codec";
 import { secondsSince, SEND_INTERVAL_MS, SendClock, type Tick } from "../../net/send-clock";
 import { Room, type RejectReason, type RosterEntry } from "../../net/room";
 import { Friends } from "./friends";
-import { nextStep } from "./gathering";
+import { leaderOf, nextStep } from "./gathering";
 import { createLobby } from "./lobby";
 import { Preparation } from "./preparation";
 import { checkRoute, rejoinAfterLoading, takeRejoin } from "./room-route";
@@ -119,6 +119,8 @@ export default {
       roster = players;
       ownId = id;
       Object.assign(game, { roster, ownId });
+      const isLeading = id !== null && leaderOf(players)?.id === id;
+      game.changeRoomRoute = isLeading ? (route) => room?.changeRoute(route) : null;
       for (const known of [shares, riding]) {
         for (const rider of known.keys()) if (!players.some((player) => player.id === rider)) known.delete(rider);
       }
@@ -146,13 +148,27 @@ export default {
       refreshLobby();
     });
     game.events.on("screen", refreshLobby);
+    game.events.on("profile", () => room?.changeProfile(game.profile));
+
+    /** True when this phone is on the route of the room. Otherwise it leaves, to follow the room or for good. */
+    const isOnRouteOf = (code: string, roomRoute: string | undefined, isBackOnTheRoad: boolean): boolean => {
+      const check = checkRoute(roomRoute, game.road.route, isBackOnTheRoad);
+      if (check === "same") return true;
+      if (check === "follow") {
+        room?.leave();
+        rejoinAfterLoading(code);
+        visitRoute(roomRoute!);
+      } else game.leave(ROUTE_PROBLEMS[check]);
+      return false;
+    };
 
     game.events.on("start", (code) => {
       if (!code) return;
       let wasConnected = false;
       lobby.open(code, game.road.route.name);
       room = new Room(code, { ...game.profile }, game.road.route.id, {
-        onRoster(players, id) {
+        onRoster(players, id, roomRoute) {
+          if (!isOnRouteOf(code, roomRoute, false)) return;
           game.parkingSpot = id;
           setRoster(players, id);
         },
@@ -162,14 +178,7 @@ export default {
           refreshLobby();
         },
         onConnectionChange(isConnected, roomRoute, voicePass) {
-          const check = isConnected ? checkRoute(roomRoute, game.road.route, wasConnected) : "same";
-          if (check === "unknown" || check === "moved") return game.leave(ROUTE_PROBLEMS[check]);
-          if (check === "follow") {
-            room?.leave();
-            rejoinAfterLoading(code);
-            visitRoute(roomRoute!);
-            return;
-          }
+          if (isConnected && !isOnRouteOf(code, roomRoute, game.isPlaying)) return;
           game.voicePass = voicePass ?? null;
           if (isConnected) showNotice(wasConnected ? "Nyambung lagi" : "");
           else {
@@ -200,8 +209,14 @@ export default {
     });
 
     const rejoinCode = takeRejoin();
-    // The game shows its menu right after the features are mounted, so this has to wait for that.
-    if (rejoinCode) queueMicrotask(() => game.start(rejoinCode));
+    // The first frame prepares the shaders, which can hold a slow phone for longer than the server waits for a join.
+    let framesBeforeRejoin = rejoinCode ? 2 : 0;
+    game.onFrame(() => {
+      if (framesBeforeRejoin === 0 || --framesBeforeRejoin > 0) return;
+      queueMicrotask(() => {
+        if (rejoinCode && game.screen === "menu") game.start(rejoinCode);
+      });
+    });
 
     const sendClock = new SendClock();
     let rodeAt = 0;
