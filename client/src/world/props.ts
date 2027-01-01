@@ -557,11 +557,23 @@ function createNameWall(road: Road, { s, d }: Building, [name, place]: readonly 
   return wall;
 }
 
+/** Names of the shop models. Their pictures are lost in a merge, and each stands on a route many times. */
+const SHOP = "toko_";
+
+/** A copy that draws from the same buffers as every other, and is left out when it is out of sight. */
+function createShop(road: Road, { model, s, d, y, turn }: Item): THREE.Object3D {
+  const shop = model.clone();
+  const world = road.toWorld(s, d);
+  shop.position.set(world.x, world.y + y, world.z);
+  shop.rotation.y = turn - road.at(s).heading;
+  return shop;
+}
+
 function createBuildings(road: Road, models: Models): THREE.Object3D[] {
   return (road.route.buildings ?? []).flatMap((building) => {
     const { model, s, d, turn, height, sign } = building;
     const item = { model: models.buildings.get(model)!, s, d, y: height, turn: facingRoad(Math.sign(d)) + turn };
-    const drawn: THREE.Object3D[] = [mergeModels(road, [item])];
+    const drawn: THREE.Object3D[] = [model.startsWith(SHOP) ? createShop(road, item) : mergeModels(road, [item])];
     if (sign) drawn.push(createNameWall(road, building, sign));
     return drawn;
   });

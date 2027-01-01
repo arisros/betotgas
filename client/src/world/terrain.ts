@@ -153,6 +153,10 @@ function gardenShareAt(road: Road, s: number, d: number): number {
 /** From 0 to 1 where short grass grows around a large building. */
 export function lawnShareAt(road: Road, s: number, d: number): number {
   if (!road.route.buildings) return 0;
+  // Nothing grows between the road and a shop, or nobody would see it.
+  const isFrontage = road.route.buildings.some((building) =>
+    building.plot && building.d * d > 0 && Math.abs(d) < Math.abs(building.d) && Math.abs(building.s - s) < building.radius);
+  if (isFrontage) return 1;
   const { x, z } = road.toWorld(s, d);
   return Math.max(buildingLand(road).shareAt(x, z), gardenShareAt(road, s, d));
 }
