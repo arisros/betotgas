@@ -1,9 +1,10 @@
 # Credits
 
-Betot Gas uses no outside models. Add a row here before adding any outside work.
+The only outside model is the bus. Add a row here before adding any outside work.
 
 | Asset | Author | Source | Licence | Changes |
 |---|---|---|---|---|
+| The bus, `models/vendor/bus.glb` | Poly by Google | [Bus](https://poly.pizza/m/4CPpvEmrMoF) | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Resized and repainted, its texture replaced by plain colours, and a stripe added. The name on it is our own |
 | Barlow and Barlow Condensed fonts | The Barlow Project Authors | <https://github.com/jpt/barlow> | SIL OFL 1.1 | None |
 | Kaushan Script font, on the back of the trucks | Pablo Impallari and Igino Marini | <https://github.com/googlefonts/KaushanScript> | SIL OFL 1.1 | None |
 | Exhaust loops, `client/src/audio/recordings/single-cylinder.mp3` | richwise | [Single Cylinder Motorcycle](https://freesound.org/s/361407/), from the preview file | CC0 1.0 | Single firings cut out, filtered and rebuilt into ten loops at five engine speeds |
