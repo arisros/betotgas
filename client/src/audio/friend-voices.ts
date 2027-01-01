@@ -1,3 +1,4 @@
+import { motorLoudness, motorRate } from "./motor-voice";
 import { freewheelRate, isRolling } from "./pedal-voice";
 import { BIKES, type BikeSpec } from "../content/catalog";
 import type { RideState } from "../sim/ride/bike";
@@ -95,13 +96,15 @@ class PassingBike {
   }
 
   update({ engine, speed }: FriendBike, pan: number, closeness: number, level: number, pitch: number): void {
-    const { idleRpm, limiterRpm, isPedalled } = this.spec.sound;
+    const { idleRpm, limiterRpm, isPedalled, isElectric } = this.spec.sound;
     // A friend who pauses or drops out keeps the last engine speed they sent.
     const rpm = idleRpm + (speed < 1 ? 0 : engine) * (limiterRpm - idleRpm);
     const now = this.context.currentTime;
-    this.source.playbackRate.setTargetAtTime((isPedalled ? freewheelRate(speed) : rpm / this.loop.rpm) * this.ownPitch * pitch, now, 0.08);
+    const rate = isPedalled ? freewheelRate(speed) : isElectric ? motorRate(speed) : rpm / this.loop.rpm;
+    const loudness = isPedalled ? Number(isRolling(speed)) : isElectric ? motorLoudness(speed) : 1;
+    this.source.playbackRate.setTargetAtTime(rate * this.ownPitch * pitch, now, 0.08);
     this.muffler.frequency.setTargetAtTime(900 + closeness * 5000, now, 0.08);
-    this.volume.gain.setTargetAtTime(isPedalled && !isRolling(speed) ? 0 : level, now, 0.08);
+    this.volume.gain.setTargetAtTime(level * loudness, now, 0.08);
     this.panner.pan.setTargetAtTime(pan, now, 0.05);
   }
 
@@ -214,7 +217,6 @@ export class FriendVoices {
   }
 
   private playEngine(id: number, friend: FriendBike, spec: BikeSpec, pan: number, distance: number, share: number, pitch: number): void {
-    if (spec.sound.isElectric) return releaseFrom(this.engines, id);
     let engine = this.engines.get(id);
     if (distance > (engine ? RELEASE_DISTANCE : EARSHOT) || (engine && engine.spec !== spec)) return releaseFrom(this.engines, id);
     const closeness = closenessOf(distance);

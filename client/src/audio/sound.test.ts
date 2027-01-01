@@ -96,17 +96,11 @@ test("a sample plays one group and ends by itself", () => {
   expect(output!.isSampling("nature")).toBe(false);
 });
 
-test("an electric bike has nothing on the channel of the engine", () => {
+test("an electric bike has a motor on the channel of the engine", () => {
   const { sound: petrol, horn } = BIKES.get("matic");
-  const enginesOf = (engine: EngineSound) => {
-    startOnPhone({});
-    const connect = vi.spyOn(FakeNode.prototype, "connect");
-    const sound = new Sound();
-    sound.start({ sound: engine, horn });
-    const engines = connect.mock.calls.filter(([target]) => target === (output!.groups.engine as unknown)).length;
-    connect.mockRestore();
-    return engines;
-  };
-  expect(enginesOf(petrol)).toBeGreaterThan(0);
-  expect(enginesOf({ ...petrol, isElectric: true })).toBe(0);
+  startOnPhone({});
+  const connect = vi.spyOn(FakeNode.prototype, "connect");
+  new Sound().start({ sound: { ...petrol, isElectric: true }, horn });
+  expect(connect.mock.calls.filter(([target]) => target === (output!.groups.engine as unknown))).toHaveLength(1);
+  connect.mockRestore();
 });
