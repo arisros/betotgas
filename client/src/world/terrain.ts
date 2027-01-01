@@ -931,7 +931,6 @@ export function railStretches(road: Road, side: number, clearance?: Clearance): 
   // The rail is not drawn across a side street. The bike is still held to the road there.
   const gaps: Stretch[] = [];
   const wanted = [
-    ...road.openings(side),
     ...(clearance ? inTheWay(road, side, clearance) : []),
     ...junctionsOf(road).filter((at) => at.sides.includes(side as -1 | 1)).map(({ s, half }) => ({ start: s - half - 1, end: s + half + 1 })),
   ].sort((a, b) => a.start - b.start);
@@ -940,8 +939,11 @@ export function railStretches(road: Road, side: number, clearance?: Clearance): 
     if (last && start <= last.end) gaps[gaps.length - 1] = { start: last.start, end: Math.max(last.end, end) };
     else gaps.push({ start, end });
   }
-  const edges = [road.start, ...gaps.flatMap(({ start, end }) => [start, end]), road.end];
-  const stretches = Array.from({ length: edges.length / 2 }, (_, index) => ({ start: edges[index * 2]!, end: edges[index * 2 + 1]! }));
+  const stretches = road.rails(side).flatMap((rail) => gaps.reduce(
+    (left, gap) => left.flatMap(({ start, end }) => [{ start, end: Math.min(end, gap.start) }, { start: Math.max(start, gap.end), end }])
+      .filter(({ start, end }) => end > start),
+    [rail],
+  ));
   // The top of a dam has its own wall and fence, drawn with the water.
   const dam = road.route.water?.dam;
   const atPost = (s: number) => Math.round(s / RAIL_PANEL) * RAIL_PANEL;

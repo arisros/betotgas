@@ -15,6 +15,10 @@ export const RAIL_POST_SPACING = 4;
 const OPENING_FLARE = 3;
 /** A shorter piece of rail between two openings is left out. */
 const SHORTEST_RAIL = 8;
+/** A road that turns at least this much, in radians for each metre, is on a bend for the rail. */
+export const RAIL_BEND = 1 / 150;
+/** Metres of rail before and after a bend. */
+export const RAIL_LEAD = 12;
 export const FINISH_MARGIN = 25;
 
 /** The parking areas, on the left. A ride starts beside the first one and comes to rest beside the second. */
@@ -79,6 +83,10 @@ export interface Road {
   pads: readonly Pad[];
   /** Where the rail is left out, in front of plazas and buildings. A side of 1 is right. */
   openings(side: number): readonly Stretch[];
+  /** Where the rail stands: on bends above a drop, and along a bridge or a dam, which have walls of their own. */
+  rails(side: number): readonly Stretch[];
+  /** Whether there is something to hit at the edge: a rail or a front. Without it the edge only holds a bike. */
+  isWalled(s: number, side: number): boolean;
   /** Metres from the centre line to the edge of the tarmac. */
   halfWidthAt(s: number): number;
   /** The place `metres` further on. Where the road forks, `d` says which way a bike takes. */
@@ -273,6 +281,32 @@ export function createRoad(route: RouteSpec): Road {
   const openings = { left: openingsOn(-1), right: openingsOn(1) };
   const openingsAt = (side: number) => (side > 0 ? openings.right : openings.left);
 
+  const isBend = (s: number) => Math.abs(interpolate(tracks.curvature, s)) >= RAIL_BEND;
+  const walls = [...(route.bridges ?? []), ...(route.water?.dam ? [route.water.dam] : [])];
+  const railsOn = (side: -1 | 1): Stretch[] => {
+    const isWanted = (post: number) => {
+      const [s, next] = [post * RAIL_POST_SPACING, (post + 1) * RAIL_POST_SPACING];
+      if (openingsAt(side).some((open) => next > open.start && s < open.end)) return false;
+      if (walls.some((wall) => next > wall.start && s < wall.end)) return true;
+      if (![s, next].every((at) => cliffShareAt(at, side) < 0.5 && bankShareAt(FLAT_SHARE, at, side) < 0.5)) return false;
+      for (let at = s - RAIL_LEAD; at <= next + RAIL_LEAD; at += 2) if (isBend(at)) return true;
+      return false;
+    };
+    const found: Stretch[] = [];
+    let from: number | null = null;
+    const last = Math.floor(end / RAIL_POST_SPACING);
+    for (let post = Math.ceil(start / RAIL_POST_SPACING); post <= last; post++) {
+      if (post < last && isWanted(post)) from ??= post * RAIL_POST_SPACING;
+      else if (from !== null) {
+        if (post * RAIL_POST_SPACING - from >= SHORTEST_RAIL) found.push({ start: from, end: post * RAIL_POST_SPACING });
+        from = null;
+      }
+    }
+    return found;
+  };
+  const rails = { left: railsOn(-1), right: railsOn(1) };
+  const railsAt = (side: number) => (side > 0 ? rails.right : rails.left);
+
   const road: Road = {
     route,
     length,
@@ -281,6 +315,8 @@ export function createRoad(route: RouteSpec): Road {
     plazas,
     pads: [...route.stops, ...padsOf(plazas.start), ...padsOf(plazas.finish)],
     openings: openingsAt,
+    rails: railsAt,
+    isWalled: (s, side) => [...railsAt(side), ...openingsAt(side)].some(({ start, end }) => s >= start && s <= end),
     halfWidthAt: () => TARMAC_HALF_WIDTH,
     advance: (s, metres) => Math.min(Math.max(s + metres, start + 1), end - 1),
     progress: (s) => s,
@@ -288,8 +324,9 @@ export function createRoad(route: RouteSpec): Road {
     isForkMouth: () => false,
     forkPlace: (along) => along,
     edgeAt(s, side) {
-      const inside = openingsAt(side).reduce((most, { start, end }) => Math.max(most, Math.min(s - start, end - s)), 0);
-      return BARRIER_OFFSET + (FORECOURT_OFFSET - BARRIER_OFFSET) * Math.min(inside / OPENING_FLARE, 1);
+      // The edge leads back in before a rail starts, so nobody meets its end.
+      const clear = railsAt(side).reduce((least, rail) => Math.min(least, Math.max(rail.start - s, s - rail.end, 0)), Infinity);
+      return BARRIER_OFFSET + (FORECOURT_OFFSET - BARRIER_OFFSET) * Math.min(clear / OPENING_FLARE, 1);
     },
     at,
     toWorld(s, d) {

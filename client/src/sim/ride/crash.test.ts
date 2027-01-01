@@ -10,7 +10,7 @@ const kmh = (value: number) => value / 3.6;
 
 function plainRoad({ curvature = 0, grade = 0, surface = "dry" as Surface, grip = 1 } = {}): Road {
   return {
-    ...realRoad, length: 100_000, bumpHeight: () => 0, gripAt: () => grip, steadyGripAt: () => grip, surfaceAt: () => surface,
+    ...realRoad, length: 100_000, bumpHeight: () => 0, edgeAt: () => BARRIER_OFFSET, isWalled: () => true, gripAt: () => grip, steadyGripAt: () => grip, surfaceAt: () => surface,
     at: () => ({ x: 0, y: 0, z: 0, heading: 0, curvature, grade }),
   };
 }
