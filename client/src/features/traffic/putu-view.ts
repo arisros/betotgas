@@ -226,6 +226,7 @@ function lanternGlowSprite(): THREE.Sprite {
     map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
   sprite.scale.set(0.5, 0.5, 1);
+  sprite.userData.glow = { points: [0, 0, 0, 0, 0, 0], color: 0xffdc78, width: 3, height: 3 };
   sprite.position.set(LANTERN_AT[0], LANTERN_AT[1], LANTERN_AT[2]);
   return sprite;
 }

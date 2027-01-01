@@ -19,6 +19,7 @@ export class Rain {
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     this.lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xfff8ec, transparent: true }));
     this.lines.frustumCulled = false;
+    this.lines.userData.isRain = true;
   }
 
   update(camera: THREE.Vector3, wetZone: RouteSpec["wetZone"], s: number, seconds: number): void {

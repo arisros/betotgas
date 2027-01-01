@@ -20,6 +20,7 @@ test("each step gives up exactly one thing", () => {
       quality.mirrorInterval !== before.mirrorInterval,
       quality.hasMotionBlur !== before.hasMotionBlur,
       quality.hasOverlay !== before.hasOverlay,
+      quality.hasGlow !== before.hasGlow,
     ];
     expect(changed.filter(Boolean)).toHaveLength(1);
   });

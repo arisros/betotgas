@@ -16,6 +16,7 @@ import { MAX_CONVOY_BIKES } from "../../sim/traffic/convoy";
 import { KINDS, type Vehicle, type VehicleKind } from "../../sim/traffic/fleet";
 import { BusView } from "./bus-view";
 import { ConvoyView } from "./convoy-view";
+import { glowAsBrake } from "./lamp-glow";
 import { SuvArt } from "./suv-art";
 import { BRUSH_FONT, TruckArt } from "./truck-art";
 
@@ -154,6 +155,7 @@ export class FleetView {
       chickenTruck: meshesOf("chickenTruck"), pigPickup: meshesOf("pigPickup"), motorbike: meshesOf("motorbike"),
       suv: meshesOf("suv"),
     };
+    for (const meshes of Object.values(this.kinds)) glowAsBrake(meshes.brake);
     this.shadow = instances(softShadow(), new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }), mostVehicles + 1 + SUVS + MAX_CONVOY_BIKES);

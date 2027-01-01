@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { canvasTexture, glowTexture } from "./canvas-texture";
+import { glowAsHeadlights } from "./lamp-glow";
 
 /** Our own name. No real vehicle or maker has it. */
 const NAME = "PANAS JOBO JERO";
@@ -44,6 +45,7 @@ export class SuvArt {
     this.glows = new THREE.InstancedMesh(mergeGeometries(flares), new THREE.MeshBasicMaterial({
       map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }), count);
+    glowAsHeadlights(this.glows, HEADLIGHTS);
     this.names.frustumCulled = this.glows.frustumCulled = false;
     this.clear();
   }
