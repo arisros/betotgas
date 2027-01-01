@@ -226,6 +226,11 @@ export function setLeafLight(isFull: boolean): void {
   sunThrough.value = isFull ? 1 : 0;
 }
 
+/** The edge of a leaf fades over one pixel around the cut. What three.js does fades inwards, which thins the leaves. */
+const SOFT_CUT_GLSL = `
+  diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 0.0001) + 0.5, 0.0, 1.0);
+  if (diffuseColor.a == 0.0) discard;`;
+
 function swayAndShine(material: THREE.Material, goneDistance: { value: number }): void {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { windTime, goneDistance, sunThrough });
@@ -250,6 +255,7 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
         varying float vThin;`)
       .replace("#include <map_fragment>", `#include <map_fragment>
         if (vThin < 0.5) diffuseColor = vec4(diffuse * 0.55, opacity);`)
+      .replace("#include <alphatest_fragment>", SOFT_CUT_GLSL)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if (vThin < 0.5) totalEmissiveRadiance = emissive * 0.35;`)
       // Both faces of a leaf are lit from the side of the crown it grows on.
@@ -270,7 +276,8 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
 function leafMaterial(kind: LeafKind, goneAt: number, goneDistance = { value: goneAt }): THREE.MeshLambertMaterial {
   const map = leafTexture(kind);
   const material = new THREE.MeshLambertMaterial({
-    map, alphaTest: ALPHA_CUT, side: THREE.DoubleSide, vertexColors: true,
+    // Coverage gives each leaf a soft edge. A hard cut shows every pixel.
+    map, alphaTest: ALPHA_CUT, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true,
     emissive: 0xd8c890, emissiveMap: map, emissiveIntensity: 0.2,
   });
   swayAndShine(material, goneDistance);

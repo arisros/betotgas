@@ -4,6 +4,7 @@ export default {
   id: "bukit-kopi",
   name: "Bukit Kopi",
   startHeight: 60,
+  skies: [{ s: 0, sky: "dusk" }, { s: 380, sky: "cloudy" }, { s: 660, sky: "overcast" }, { s: 840, sky: "overcast" }, { s: 1180, sky: "sunset" }],
   segments: [
     [80, 0], [60, 90], [30, 0], [70, -70], [50, 0], [60, 55], [30, 0],
     [65, -48], [40, 0], [90, 130], [60, 0], [70, -60], [25, 0], [60, 50],

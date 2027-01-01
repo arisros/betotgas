@@ -22,6 +22,11 @@ const route: RouteSpec = {
   air: "morning",
   skyline,
   guidePosts: true,
+  skies: [
+    { s: 0, sky: "morning" }, { s: 900, sky: "bright" }, { s: 1900, sky: "cloudy" }, { s: 2450, sky: "overcast" },
+    { s: 2830, sky: "overcast" }, { s: 3700, sky: "cloudy" }, { s: 4700, sky: "bright" }, { s: 6000, sky: "bright" },
+    { s: 7200, sky: "dusk" }, { s: 8200, sky: "sunset" },
+  ],
   mist: [{ start: 1200, end: 1800 }],
   speedBumps: [],
   // The shortcut down through Songgoriti: narrow, and steep enough to cook the brakes.

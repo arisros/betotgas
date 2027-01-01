@@ -78,6 +78,9 @@ export interface Fork {
   gravel?: readonly Patch[];
 }
 
+/** How the sky looks. "bright" has the sun high, and "overcast" is a closed grey sky that fits rain. */
+export type SkyKind = "sunrise" | "morning" | "bright" | "cloudy" | "overcast" | "dusk" | "sunset";
+
 /** Everything that makes one road different from another. */
 export interface RouteSpec {
   /** Lowercase letters, digits and dashes, at most 24. Sent to the server. */
@@ -102,6 +105,11 @@ export interface RouteSpec {
   climate?: "lowland" | "highland" | "mountain";
   /** The time of day. Warm late afternoon without it. */
   air?: "dusk" | "morning";
+  /**
+   * How the sky changes along the way, in the order it is passed. It reaches each one at its `s` and changes evenly
+   * in between, so name a sky twice to hold it. It depends on the place only, so friends side by side see the same.
+   */
+  skies?: readonly { s: number; sky: SkyKind }[];
   /** A single mountain on the horizon. Both are radians: right of the direction the road starts in, and above the horizon. */
   mountain?: { bearing: number; rise: number };
   /**
