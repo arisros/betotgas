@@ -25,6 +25,8 @@ pub struct Rider {
     pub is_connected: bool,
     pub messages: Vec<Value>,
     pub heard: Vec<Heard>,
+    /// The times of what came twice, which is enough to fill a gap.
+    pub repeated: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,7 +52,7 @@ impl Rider {
         let mut rtc = Rtc::builder()
             .set_rtp_mode(true)
             .clear_codecs()
-            .enable_opus(true, false)
+            .enable_opus(true, true)
             .build(now);
         let candidate = match protocol {
             Protocol::Tcp => Candidate::builder()
@@ -62,10 +64,11 @@ impl Rider {
         };
         rtc.add_local_candidate(candidate.unwrap());
         let mut change = rtc.sdp_api();
-        let microphone = change.add_media(MediaKind::Audio, Direction::SendOnly, None, None, None);
+        // str0m keeps the formats of the first line for all of them, and only listening lines have repeats.
         let slots = (0..slots)
             .map(|_| change.add_media(MediaKind::Audio, Direction::RecvOnly, None, None, None))
             .collect();
+        let microphone = change.add_media(MediaKind::Audio, Direction::SendOnly, None, None, None);
         change.add_channel("squadline".into());
         let (offer, pending) = change.apply().unwrap();
         let rider = Self {
@@ -82,6 +85,7 @@ impl Rider {
             is_connected: false,
             messages: vec![],
             heard: vec![],
+            repeated: vec![],
         };
         (rider, offer.to_sdp_string())
     }
@@ -185,9 +189,24 @@ impl Rider {
                     .unwrap()
                     .mid();
                 let slot = self.slots.iter().position(|slot| *slot == mid).unwrap();
+                let payload = &packet.payload;
+                let is_repeating = self
+                    .rtc
+                    .codec_config()
+                    .params()
+                    .iter()
+                    .any(|codec| codec.red() == Some(packet.header.payload_type));
+                let voice = if is_repeating {
+                    let sizes = u32::from_be_bytes([0, payload[1], payload[2], payload[3]]);
+                    self.repeated
+                        .push(packet.header.timestamp.wrapping_sub(sizes >> 10));
+                    payload[5 + (sizes & 0x3ff) as usize]
+                } else {
+                    payload[0]
+                };
                 self.heard.push(Heard {
                     slot,
-                    voice: packet.payload[0],
+                    voice,
                     seq: *packet.seq_no,
                     time: packet.header.timestamp,
                 });

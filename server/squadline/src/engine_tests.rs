@@ -569,6 +569,25 @@ fn speech_gets_through_a_bad_network() {
 }
 
 #[test]
+fn a_lost_packet_is_heard_from_the_next_one() {
+    let mut world = World::with(&["a", "b"]);
+    world.speaks("a", 1);
+    world.run(1000);
+    world.rider("b").heard.clear();
+    world.rider("b").repeated.clear();
+    (world.loss, world.jitter_ms) = (0.1, 30);
+    world.run(20_000);
+    let listener = world.rider("b");
+    let arrived: std::collections::BTreeSet<_> =
+        listener.heard.iter().map(|heard| heard.time).collect();
+    let mut known = arrived.clone();
+    known.extend(&listener.repeated);
+    assert!((380..=430).contains(&arrived.len()), "{}", arrived.len());
+    assert!(known.len() > arrived.len() + 25, "{} known", known.len());
+    assert!(listener.heard.iter().all(|heard| heard.voice == 1));
+}
+
+#[test]
 fn a_call_is_measured_while_it_lasts_and_as_a_whole() {
     let mut world = World::with(&["a", "b"]);
     (world.loss, world.jitter_ms) = (0.1, 60);

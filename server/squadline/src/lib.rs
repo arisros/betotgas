@@ -24,6 +24,7 @@ mod control;
 mod engine;
 mod line;
 mod peers;
+mod repeat;
 mod task;
 mod tcp;
 
