@@ -1,0 +1,13 @@
+[package]
+name = "squadline-core"
+description = "The rules of a voice room: who hears whom, and in which slot"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dev-dependencies]
+proptest = "1"
+
+[lints.rust]
+unsafe_code = "forbid"

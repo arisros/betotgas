@@ -20,6 +20,9 @@ export const SOUND_GROUPS = ["engine", "road", "nature", "others"] as const;
 export type SoundGroup = (typeof SOUND_GROUPS)[number];
 
 const MASTER_LEVEL = 0.8;
+/** How loud the game stays while a friend talks. */
+const UNDER_VOICES = 0.4;
+const DUCK_SECONDS = 0.12;
 const SAMPLE_SECONDS = 1.2;
 /** A tyre that slides at speed, because a parked bike has nothing to hear. */
 const SLIDING = { speed: 14, gripUse: 1, rearSlip: 0.5, surface: "dry", isDown: false } as const satisfies Partial<Telemetry>;
@@ -40,6 +43,8 @@ export let output: Output | null = null;
 
 interface Voices extends Output {
   master: GainNode;
+  /** After the master volume, so it needs no volume of its own. */
+  ducking: GainNode;
   tyres: TyreVoice;
   knocks: KnockVoice;
   slide: SlideVoice;
@@ -52,6 +57,7 @@ export class Sound {
   private horn: HornVoice | null = null;
   private engineSound: EngineSound | null = null;
   private isMuted = false;
+  private isDucked = false;
   private masterVolume = 1;
   private readonly volumes: Record<SoundGroup, number> = { engine: 1, road: 1, nature: 1, others: 1 };
   private sample: { group: SoundGroup; until: number } | null = null;
@@ -62,6 +68,7 @@ export class Sound {
       ignoreSilentSwitch();
       this.voices = output = createVoices((group) => this.isSampling(group));
       this.applyVolumes();
+      this.applyDucking();
       void this.addCrashRecording(this.voices);
     }
     if (engineSound !== this.engineSound) {
@@ -127,6 +134,12 @@ export class Sound {
     this.applyVolumes();
   }
 
+  /** Makes room for the voices of friends, which do not pass through here. */
+  setDucked(isDucked: boolean): void {
+    this.isDucked = isDucked;
+    this.applyDucking();
+  }
+
   /** Lets the rider hear a group for a moment, after `start`. */
   playSample(group: SoundGroup): void {
     if (this.voices) this.sample = { group, until: this.voices.context.currentTime + SAMPLE_SECONDS };
@@ -134,6 +147,12 @@ export class Sound {
 
   private isSampling(group: SoundGroup): boolean {
     return this.sample?.group === group && this.voices!.context.currentTime < this.sample.until;
+  }
+
+  private applyDucking(): void {
+    if (!this.voices) return;
+    const { ducking, context } = this.voices;
+    ducking.gain.setTargetAtTime(this.isDucked ? UNDER_VOICES : 1, context.currentTime, DUCK_SECONDS);
   }
 
   private applyVolumes(): void {
@@ -153,7 +172,8 @@ function ignoreSilentSwitch(): void {
 function createVoices(isSampling: Output["isSampling"]): Voices {
   const context = new AudioContext();
   const master = new GainNode(context);
-  master.connect(context.destination);
+  const ducking = new GainNode(context);
+  master.connect(ducking).connect(context.destination);
   const createGroup = () => {
     const group = new GainNode(context);
     group.connect(master);
@@ -169,5 +189,5 @@ function createVoices(isSampling: Output["isSampling"]): Voices {
   const knocks = new KnockVoice(context, groups.road, noise);
   const slide = new SlideVoice(context, groups.road);
   noise.start();
-  return { context, master, groups, isSampling, tyres, knocks, slide };
+  return { context, master, ducking, groups, isSampling, tyres, knocks, slide };
 }

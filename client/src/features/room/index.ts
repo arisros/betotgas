@@ -48,6 +48,7 @@ function sendRide(room: Room, { ride, input, controls, screen, telemetry, road }
 
 function riderRow({ id, name, color }: RosterEntry, ownId: number): HTMLElement {
   const row = build(`<li><i></i><span></span></li>`);
+  row.dataset.rider = String(id);
   find(row, "i").style.setProperty("--color", color);
   find(row, "span").textContent = id === ownId ? `${name} (lo)` : name;
   return row;
@@ -98,15 +99,23 @@ export default {
       onInvite: () => void invite(game.roomCode, game.road.route.id),
       onLeave: () => game.leave(),
     });
+    const showSpeaking = () => {
+      for (const row of document.querySelectorAll<HTMLElement>("#riders li, #lobby li")) {
+        row.classList.toggle("is-speaking", game.speaking.has(Number(row.dataset.rider)));
+      }
+    };
+    game.events.on("speaking", showSpeaking);
     const refreshLobby = () => {
       if (game.screen !== "lobby") return;
       const gathering = { riders: roster, ownId, shares, riding, isReady: preparation.isReady && looks.has(game.profile) };
       if (nextStep(gathering).mustFollow) game.setOff();
       else lobby.show({ ...gathering, ownShare: preparation.share });
+      showSpeaking();
     };
     const setRoster = (players: RosterEntry[], id: number | null) => {
       roster = players;
       ownId = id;
+      Object.assign(game, { roster, ownId });
       for (const known of [shares, riding]) {
         for (const rider of known.keys()) if (!players.some((player) => player.id === rider)) known.delete(rider);
       }
@@ -114,7 +123,9 @@ export default {
       friends.setRoster(players.filter((player) => player.id !== id));
       preparation.prepare(players.length > 0 ? [{ ...game.profile }, ...players] : []);
       sentShare = -1;
+      showSpeaking();
       refreshLobby();
+      game.events.emit("roster", undefined);
     };
     /** Repeated now and then, because a message can be lost and the server drops a phone that stays silent. */
     const sendShare = () => {
@@ -147,7 +158,7 @@ export default {
           for (const { id } of states) if (id !== ownId) riding.add(id);
           refreshLobby();
         },
-        onConnectionChange(isConnected, roomRoute) {
+        onConnectionChange(isConnected, roomRoute, voicePass) {
           const check = isConnected ? checkRoute(roomRoute, game.road.route, wasConnected) : "same";
           if (check === "unknown" || check === "moved") return game.leave(ROUTE_PROBLEMS[check]);
           if (check === "follow") {
@@ -156,6 +167,7 @@ export default {
             visitRoute(roomRoute!);
             return;
           }
+          game.voicePass = voicePass ?? null;
           if (isConnected) showNotice(wasConnected ? "Nyambung lagi" : "");
           else {
             setRoster([], null);
@@ -177,6 +189,7 @@ export default {
       game.parkingSpot = 0;
       game.roomMessages.connect(null);
       room = null;
+      game.voicePass = null;
       setRoster([], null);
       share.hidden = true;
       showNotice("");

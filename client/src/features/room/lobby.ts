@@ -21,6 +21,7 @@ export interface Lobby {
 
 function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null): HTMLElement {
   const row = build(`<li><i></i><span><b></b><small></small></span><em></em></li>`);
+  row.dataset.rider = String(id);
   row.style.setProperty("--color", color);
   find(row, "b").textContent = id === ownId ? `${name} (lo)` : name;
   find(row, "small").textContent = BIKES.get(bike).name;
@@ -38,6 +39,7 @@ export function createLobby({ onStart, onInvite, onLeave }: LobbyEvents): Lobby 
       <button type="button" id="lobby-invite">Ajak teman</button>
       <button type="button" id="lobby-leave">Keluar</button>
     </section>`);
+  find(element, "#lobby-status").after(slots.lobby);
   slots.menu.append(element);
   const list = find(element, "ol");
   const status = find(element, "#lobby-status");

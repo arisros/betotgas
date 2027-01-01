@@ -2,12 +2,13 @@ use std::{
     env,
     net::SocketAddr,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use axum::http::HeaderName;
 use betotgas_server::{
-    CallerHeaders, Monitor, ProgressApi, SharedRooms, StoreResult, app, monitor_page, restore,
-    send_snapshots,
+    CallerHeaders, Monitor, ProgressApi, SharedRooms, StoreResult, app, monitor_page, open_voice,
+    restore, send_snapshots,
 };
 use tokio::{
     net::TcpListener,
@@ -48,7 +49,14 @@ async fn serve(data_dir: Option<&Path>) -> StoreResult<()> {
     };
     let stats_dir = env::var_os("BETOTGAS_STATS_DIR").map(PathBuf::from);
     let monitor = Monitor::open(stats_dir.as_deref(), caller_headers)?;
-    let rooms = SharedRooms::default();
+    let voice = open_voice(
+        address_named_by("BETOTGAS_VOICE_ADDRESS")?,
+        address_named_by("BETOTGAS_VOICE_PUBLIC_ADDRESS")?,
+    )
+    .await;
+    let rooms = voice
+        .clone()
+        .map_or_else(SharedRooms::default, SharedRooms::with_voice);
     let service = app(
         &client_dir,
         rooms.clone(),
@@ -75,7 +83,16 @@ async fn serve(data_dir: Option<&Path>) -> StoreResult<()> {
         _ = terminate.recv() => (),
         _ = tokio::signal::ctrl_c() => (),
     }
+    if let Some(voice) = voice {
+        // Phones that hear the goodbye come back sooner.
+        let _ = tokio::time::timeout(Duration::from_secs(2), voice.close()).await;
+    }
     Ok(())
+}
+
+fn address_named_by(variable: &str) -> StoreResult<Option<SocketAddr>> {
+    let address = env::var(variable).ok();
+    Ok(address.map(|address| address.parse()).transpose()?)
 }
 
 fn header_named_by(variable: &str) -> StoreResult<Option<HeaderName>> {

@@ -24,6 +24,8 @@ export const slots = {
   controls: byId("controls"),
   /** Sections of the settings screen. Build their rows with `setting-rows.ts`. */
   settings: { sound: settingsSection("Suara"), controls: settingsSection("Kendali"), view: settingsSection("Tampilan") },
+  /** Shown in the lobby, above its buttons. */
+  lobby: Object.assign(document.createElement("div"), { id: "lobby-extras" }),
   /** Shown inside the pause menu. */
   pause: Object.assign(document.createElement("div"), { id: "pause-extras" }),
   /** Shown with the results after the finish. */

@@ -1,3 +1,7 @@
+[workspace]
+members = ["squadline", "squadline-core"]
+default-members = [".", "squadline", "squadline-core"]
+
 [package]
 name = "betotgas-server"
 version = "0.1.0"
@@ -13,13 +17,20 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11.3"
+squadline = { path = "squadline" }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["fs", "set-header"] }
 
 [dev-dependencies]
+str0m = { version = "=0.26.0", default-features = false }
 tempfile = "3.27.0"
 tokio-tungstenite = "0.29"
+
+# Encryption without optimizing makes the voice tests ten times slower.
+[profile.dev.package]
+aws-lc-sys = { opt-level = 2 }
+str0m = { opt-level = 2 }
 
 [profile.release]
 lto = "thin"

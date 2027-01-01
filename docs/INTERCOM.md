@@ -1,0 +1,60 @@
+# Intercom
+
+Riders in a room talk to each other. Every phone sends its voice once, to our server, and the server forwards it to the others.
+
+```mermaid
+sequenceDiagram
+    participant Phone
+    participant Server
+    participant Friends
+    Phone->>Server: join the room (WebSocket)
+    Server->>Phone: welcome, with a voice pass
+    Phone->>Server: POST /api/voice, with the pass and an offer
+    Server->>Phone: answer
+    Phone->>Server: voice (UDP, or TCP where UDP is blocked)
+    Server->>Friends: the same voice, to at most 4 at once
+```
+
+## Why through the server
+
+| | Through our server | Phone to phone |
+|---|---|---|
+| Upload in a room of 10 | 1 stream | 9 streams |
+| Two phones behind the NAT of a mobile network | Works, both reach the server | Often fails without a relay |
+| Riders see each other's address | No | Yes |
+| Cost for us | A public UDP port and its traffic | None, until a relay is needed |
+
+## Privacy
+
+- The microphone is off until the rider presses the button, and closes 3 seconds after they stop.
+- The server decrypts a voice to forward it, and never stores it.
+- A pass belongs to one connection to a room. It ends when the rider leaves.
+
+## Running it
+
+Voice is off until the server has an address for it. Without one, nothing about it shows in the game.
+
+| Variable | Meaning |
+|---|---|
+| `BETOTGAS_VOICE_ADDRESS` | Address and port to listen on, for both UDP and TCP |
+| `BETOTGAS_VOICE_PUBLIC_ADDRESS` | The address that phones use, when it is not the one above, such as behind a NAT or in a container |
+
+The port has to be open to the internet for UDP and TCP. An HTTP proxy cannot carry it. If the port cannot be opened, the server says so and runs on without voice.
+
+A browser gives a page the microphone only over https or on this computer.
+
+## Measured
+
+On a laptop, with made-up riders. Phones on mobile data are not measured yet.
+
+| Check | Result |
+|---|---|
+| 10 rooms of 10, one talking in each | 14% of one core, 26 MB |
+| One hour in a room of 10 (simulated) | No packet lost, memory flat at 17 MB |
+| Data for a phone while one friend talks | About 31 kbit/s |
+
+## Code
+
+- `server/squadline` and `server/squadline-core` forward the voices and know nothing about the game. They move to a repository of their own later.
+- `client/src/features/intercom/squadline` is the browser side of the same library. The two share the messages in `docs/voice-fixtures.json`.
+- `server/src/voice.rs` decides who may join.

@@ -17,8 +17,8 @@ export interface RoomEvents {
   onRoster(players: RosterEntry[], ownId: number): void;
   onStates(states: PlayerState[], ownId: number): void;
   onMessage(name: string, data: unknown, fromPlayer: number): void;
-  /** The route is the one the first rider in the room chose. */
-  onConnectionChange(isConnected: boolean, route?: string): void;
+  /** The route is the one the first rider in the room chose. The voice pass is missing when the server has no voice. */
+  onConnectionChange(isConnected: boolean, route?: string, voicePass?: string): void;
   onRejected(reason: RejectReason): void;
 }
 
@@ -99,7 +99,7 @@ export class Room {
     if (message.type === "welcome") {
       this.ownId = message.id;
       this.failedAttempts = 0;
-      this.events.onConnectionChange(true, message.route);
+      this.events.onConnectionChange(true, message.route, message.voice);
     } else if (message.type === "roster" && this.ownId !== null) {
       this.events.onRoster(message.players, this.ownId);
     } else if (message.type === "message") {

@@ -3,7 +3,7 @@ import { BIKES } from "../content/catalog";
 import { output, Sound, SOUND_GROUPS } from "./sound";
 
 class FakeNode {
-  gain = { value: 0 };
+  gain = { value: 0, setTargetAtTime: (value: number) => void (this.gain.value = value) };
   connect<T>(target: T): T {
     return target;
   }
@@ -77,6 +77,14 @@ test("sound that is switched on again has the volume it had", () => {
   expect(master.gain.value).toBe(0);
   sound.setMuted(false);
   expect(master.gain.value).toBeCloseTo(0.2);
+});
+
+test("the game makes room for friends who talk, also when they began before it", () => {
+  const sound = startOnPhone({}, (sound) => sound.setDucked(true));
+  const { ducking } = output as unknown as { ducking: FakeNode };
+  expect(ducking.gain.value).toBe(0.4);
+  sound.setDucked(false);
+  expect(ducking.gain.value).toBe(1);
 });
 
 test("a sample plays one group and ends by itself", () => {

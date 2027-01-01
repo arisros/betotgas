@@ -58,6 +58,9 @@ pub enum ServerMessage<'a> {
     Welcome {
         id: u8,
         route: &'a str,
+        /// Opens the voice of the room. Missing when this server has none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        voice: Option<&'a str>,
     },
     Roster {
         players: &'a [RosterEntry],

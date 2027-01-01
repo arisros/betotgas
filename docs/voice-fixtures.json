@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "channel": "squadline",
+  "toMember": [
+    { "type": "hello", "version": 1, "slots": 4 },
+    { "type": "slot", "kind": "audio", "slot": 2, "member": "galih" },
+    { "type": "slot", "kind": "audio", "slot": 2, "member": null },
+    { "type": "speaking", "member": "galih", "isSpeaking": true },
+    { "type": "speaking", "member": "galih", "isSpeaking": false },
+    { "type": "bye", "reason": "left" },
+    { "type": "bye", "reason": "replaced" },
+    { "type": "bye", "reason": "closed" }
+  ],
+  "fromMember": [
+    { "type": "mute", "member": "galih", "isMuted": true },
+    { "type": "mute", "member": "galih", "isMuted": false },
+    { "type": "somethingNewer", "value": 1 }
+  ]
+}

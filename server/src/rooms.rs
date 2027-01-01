@@ -2,12 +2,14 @@ use std::collections::HashMap;
 
 use axum::extract::ws::Message;
 use serde::Serialize;
+use squadline::Voice;
 use tokio::sync::mpsc;
 
 use crate::protocol::{
     Join, Profile, RejectReason, RelayedState, RoomMessage, RosterEntry, ServerMessage,
     encode_snapshot,
 };
+use crate::voice::VoicePass;
 
 pub const MAX_PLAYERS: usize = 10;
 const MAX_ROOMS: usize = 200;
@@ -17,6 +19,7 @@ struct Player {
     profile: Profile,
     outbox: mpsc::Sender<Message>,
     state: Option<RelayedState>,
+    voice: Option<VoicePass>,
 }
 
 #[derive(Default)]
@@ -43,9 +46,32 @@ pub struct RiderOverview {
 #[derive(Default)]
 pub struct Rooms {
     rooms: HashMap<String, Room>,
+    voice: Option<Voice>,
+    /// Counted for ever, so that nobody gets the voice of the rider who had the player id before.
+    riders_so_far: u64,
 }
 
 impl Rooms {
+    pub fn with_voice(voice: Voice) -> Self {
+        Self {
+            voice: Some(voice),
+            ..Self::default()
+        }
+    }
+
+    pub const fn voice(&self) -> Option<&Voice> {
+        self.voice.as_ref()
+    }
+
+    /// The room and the voice member that a pass belongs to, as long as its rider is there.
+    pub fn voice_member(&self, token: &str) -> Option<(String, String)> {
+        self.rooms.iter().find_map(|(code, room)| {
+            let mut passes = room.players.iter().flatten().flat_map(|rider| &rider.voice);
+            let pass = passes.find(|pass| pass.token == token)?;
+            Some((code.clone(), pass.member.clone()))
+        })
+    }
+
     pub fn join(
         &mut self,
         code: &str,
@@ -64,9 +90,13 @@ impl Rooms {
             .iter()
             .position(Option::is_none)
             .ok_or(RejectReason::Full)?;
+        self.riders_so_far += 1;
+        let voice =
+            (self.voice.as_ref()).and_then(|_| VoicePass::new(id as u8, self.riders_so_far));
         let welcome = ServerMessage::Welcome {
             id: id as u8,
             route: &room.route,
+            voice: voice.as_ref().map(|pass| pass.token.as_str()),
         }
         .to_json();
         let _ = outbox.try_send(Message::text(welcome));
@@ -74,6 +104,7 @@ impl Rooms {
             profile,
             outbox,
             state: None,
+            voice,
         });
         room.has_new_state = true;
         room.broadcast_roster();
@@ -84,7 +115,10 @@ impl Rooms {
         let Some(room) = self.rooms.get_mut(code) else {
             return;
         };
-        room.players[id as usize] = None;
+        let rider = room.players[id as usize].take();
+        if let (Some(voice), Some(pass)) = (&self.voice, rider.and_then(|rider| rider.voice)) {
+            voice.leave(code, &pass.member);
+        }
         if room.players.iter().all(Option::is_none) {
             self.rooms.remove(code);
         } else {
