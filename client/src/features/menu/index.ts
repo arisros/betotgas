@@ -5,6 +5,7 @@ import { saveProfile } from "../../game/profile";
 import { build, find, icon, slots } from "../../game/shell";
 import { createRoomCode, normalizeRoomCode } from "../../net/room";
 import { createGarage } from "./garage";
+import { offerRoomChanges } from "./room-changes";
 
 const GROUP = icon(`<circle cx="9" cy="8" r="3.500" /><path d="M2.500 19.500c0-3.800 2.800-6.500 6.500-6.500s6.500 2.700 6.500 6.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 13.600c2.200 1 3.500 3.200 3.500 5.900" />`);
 const THROTTLE = icon(`<path d="M6 12l6-6 6 6M6 19l6-6 6 6" />`);
@@ -88,5 +89,6 @@ export default {
     });
     alone.addEventListener("click", () => start(null));
     game.events.on("leave", (text) => (message.textContent = text));
+    offerRoomChanges(game);
   },
 } satisfies Feature;

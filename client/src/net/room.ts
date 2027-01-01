@@ -16,8 +16,16 @@ export interface RosterEntry extends RiderProfile {
   id: number;
 }
 
+/** The rider who may start the ride and change the route. */
+export interface Leader {
+  id: number;
+  /** Only until the leader of the room is back. */
+  isStandIn: boolean;
+}
+
 export interface RoomEvents {
-  onRoster(players: RosterEntry[], ownId: number): void;
+  /** The route changes when the leader takes the room to another one. */
+  onRoster(players: RosterEntry[], ownId: number, route: string, leader: Leader): void;
   onStates(states: PlayerState[], ownId: number): void;
   onMessage(name: string, data: unknown, fromPlayer: number): void;
   /** The route is the one the first rider in the room chose. The voice pass is missing when the server has no voice. */
@@ -47,10 +55,12 @@ export class Room {
   /** Intervals that passed without a send. The next one counts them, because friends tell the time by the sequence. */
   private skipped = 0;
   private hasLeft = false;
+  /** The profile as the server last got it. */
+  private toldProfile = "";
 
   constructor(
     readonly code: string,
-    private readonly profile: RiderProfile,
+    private profile: RiderProfile,
     private readonly route: string,
     /** The same for every connection of this phone. */
     private readonly phone: string,
@@ -82,11 +92,37 @@ export class Room {
     this.socket.send(JSON.stringify({ type: "message", name, data }));
   }
 
+  /** Without a connection the others see it once this phone is back. */
+  changeProfile(profile: RiderProfile): void {
+    this.profile = { ...profile };
+    this.tellProfile();
+  }
+
+  /** The server listens to the leader only. */
+  changeRoute(route: string): void {
+    if (this.ownId === null || this.socket?.readyState !== WebSocket.OPEN) return;
+    this.socket.send(JSON.stringify({ type: "route", route }));
+  }
+
+  /** For good, so a leader gives up the lead. */
   leave(): void {
+    if (this.ownId !== null && this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "leave" }));
+    this.disconnect();
+  }
+
+  /** To come back soon. The room keeps the lead for this phone. */
+  disconnect(): void {
     this.hasLeft = true;
     clearTimeout(this.retryTimer);
     this.closeLane();
     this.socket?.close();
+  }
+
+  private tellProfile(): void {
+    const wanted = JSON.stringify(this.profile);
+    if (wanted === this.toldProfile || this.ownId === null || this.socket?.readyState !== WebSocket.OPEN) return;
+    this.toldProfile = wanted;
+    this.socket.send(JSON.stringify({ type: "profile", ...this.profile }));
   }
 
   private connect(): void {
@@ -94,8 +130,10 @@ export class Room {
     const socket = new WebSocket(`${scheme}://${location.host}/ws/${this.code}`);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
-    socket.onopen = () =>
+    socket.onopen = () => {
+      this.toldProfile = JSON.stringify(this.profile);
       socket.send(JSON.stringify({ type: "join", version: PROTOCOL_VERSION, route: this.route, phone: this.phone, ...this.profile }));
+    };
     socket.onmessage = ({ data }) => {
       if (typeof data === "string") this.receiveControl(data);
       else this.receiveSnapshot(data);
@@ -120,13 +158,14 @@ export class Room {
     if (message.type === "welcome") {
       this.ownId = message.id;
       this.failedAttempts = 0;
+      this.tellProfile();
       this.closeLane();
       if (message.voice && "RTCPeerConnection" in globalThis) {
         this.lane = new RideLane(message.voice, (snapshot) => this.receiveSnapshot(snapshot));
       }
       this.events.onConnectionChange(true, message.route, message.voice);
     } else if (message.type === "roster" && this.ownId !== null) {
-      this.events.onRoster(message.players, this.ownId);
+      this.events.onRoster(message.players, this.ownId, message.route, message.leader);
     } else if (message.type === "message") {
       this.events.onMessage(message.name, message.data, message.from);
     } else if (message.type === "rejected") {
