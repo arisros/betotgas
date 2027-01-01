@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surfaceDetail } from "../content/surfaces";
 import type { Models } from "../content/models";
 import type { Rub } from "../sim/ride/rub";
 import type { Road } from "../sim/road/road";
@@ -88,6 +89,7 @@ export class World {
     this.vergeGrass.update(s, hasFullPlants);
     this.teaShoots.visible = hasFullPlants;
     setLeafLight(hasFullPlants);
+    surfaceDetail.value = this.root.parent?.userData.hasFullSurfaces === false ? 0 : 1;
     const isWet = this.road.surfaceAt(s, 0) === "wet";
     this.spray.update(rearWheel, this.road.at(s).heading, speed, isWet, seconds);
     this.friction.update(rubs, seconds);

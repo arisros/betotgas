@@ -25,7 +25,9 @@ export class Tyre {
       if (!(node instanceof THREE.Mesh) || !/^(tyre|tread)_/.test(node.name)) return;
       const axleOffset = { value: node.position.clone() };
       const material = (node.material as THREE.Material).clone();
-      material.onBeforeCompile = (shader) => {
+      const surface = (node.material as THREE.Material).onBeforeCompile;
+      material.onBeforeCompile = (shader, renderer) => {
+        surface.call(material, shader, renderer);
         Object.assign(shader.uniforms, this.uniforms, { axleOffset });
         shader.vertexShader = shader.vertexShader
           .replace("#include <common>", "#include <common>\nuniform vec3 axleOffset, roadDirection;\nuniform float roadDistance, pressed;")
