@@ -45,7 +45,7 @@ The server puts the packet before into each packet to a listener (RFC 2198), so 
 
 ## Running it
 
-Voice is off until the server has an address for it. Without one, nothing about it shows in the game.
+Voice is off until the server has an address for it. Without one, nothing about it shows in the game. The ride lane in `docs/PROTOCOL.md` uses the same port.
 
 | Variable | Meaning |
 |---|---|

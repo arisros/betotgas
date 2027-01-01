@@ -244,6 +244,13 @@ pub fn parse_ride_state(frame: &[u8]) -> Option<RelayedState> {
     }
 }
 
+/// States can overtake each other when a phone sends them on two ways.
+pub fn is_newer_state(state: &RelayedState, latest: &RelayedState) -> bool {
+    let sequence = |state: &RelayedState| u16::from_le_bytes([state[1], state[2]]);
+    let ahead = sequence(state).wrapping_sub(sequence(latest));
+    ahead > 0 && ahead < 0x8000
+}
+
 pub fn encode_snapshot(server_milliseconds: u32, states: &[(u8, RelayedState)]) -> Vec<u8> {
     let mut frame = Vec::with_capacity(6 + states.len() * RIDE_STATE_BYTES);
     frame.push(SNAPSHOT_TYPE);

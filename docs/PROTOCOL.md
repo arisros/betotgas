@@ -1,6 +1,6 @@
 # Wire protocol, version 3
 
-One WebSocket per player at `/ws/{code}`. Control messages are JSON text frames. Ride state is binary, little-endian.
+One WebSocket per player at `/ws/{code}`. Control messages are JSON text frames. Ride state is binary, little-endian, and travels over the ride lane where there is one.
 
 A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds 10 players and disappears when the last one leaves, or 2 minutes after its leader lost the connection if nobody is there by then.
 
@@ -64,6 +64,31 @@ Sent every 100 ms if any state changed. It includes the receiver, who ignores th
 | 2 | u32 | Server time in milliseconds, wraps |
 | 6 + 20i | u8 | Player id |
 | 7 + 20i | 19 bytes | Bytes 1 to 19 of that player's last ride state |
+
+## Ride lane
+
+A WebSocket holds everything back until a lost packet has been sent again. The ride lane is a second way for ride states and snapshots, over UDP, where a lost one is simply skipped. It works without the intercom and needs no microphone.
+
+```mermaid
+sequenceDiagram
+    participant Phone
+    participant Server
+    Server->>Phone: welcome, with a voice pass (WebSocket)
+    Phone->>Server: POST /api/ride, with the pass and an offer
+    Server->>Phone: answer
+    Phone->>Server: ride states (ride lane and WebSocket)
+    Server->>Phone: snapshots (ride lane and WebSocket)
+    Note over Phone: a snapshot came over the lane
+    Phone->>Server: ride states (ride lane only)
+    Server->>Phone: snapshots (ride lane only)
+```
+
+- The phone sends the pass as `Authorization: Bearer <pass>` and opens a data channel with the label `squadline-data`, unordered and with 0 retransmits. The lane uses the port of the voice server, and there is none without it.
+- The frames are the same as on the WebSocket, one in each message.
+- The phone also sends its states over the WebSocket until a snapshot has come over the lane within the last second, and one every 5 seconds after that, because the server closes a silent socket.
+- The server sends snapshots over each way on which a state came within the last second, and over the WebSocket when there is none.
+- A state or snapshot can come twice or late. Both sides ignore a state whose sequence is not newer than the last one.
+- A client or server without the lane works with one that has it, so the version stays 3.
 
 ## Limits
 
