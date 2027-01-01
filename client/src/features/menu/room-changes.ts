@@ -38,8 +38,10 @@ function createOpeners(text: string, places: readonly HTMLElement[], open: () =>
 function offerBikes(game: Game, places: readonly HTMLElement[]): void {
   const { profile, models: { looks } } = game;
   let latestChoice = 0;
+  let downloadingBike: string | null = null;
   const choose = async (id: string) => {
     const thisChoice = ++latestChoice;
+    downloadingBike = id;
     const isLatest = () => thisChoice === latestChoice;
     const choice = onBike(profile, id);
     const showShare = (share: number) => {
@@ -72,11 +74,12 @@ function offerBikes(game: Game, places: readonly HTMLElement[]): void {
     sheet.root.close();
   };
   const bikes = createChoices({
-    id: "room-bikes", title: "Motor", shows: "bike", choices: BIKES.all, current: () => profile.bike, choose: (id) => void choose(id),
+    id: "room-bikes", title: "Motor", shows: "bike", choices: BIKES.all, current: () => downloadingBike ?? profile.bike, choose: (id) => void choose(id),
   });
   const sheet = createSheet("change-bike", "Ganti motor", bikes);
   const cancelDownload = () => {
     latestChoice++;
+    downloadingBike = null;
     sheet.root.classList.remove("is-downloading");
   };
   find(sheet.root, ".cancel").addEventListener("click", cancelDownload);
