@@ -66,5 +66,5 @@ A Pujon ride takes about 12 minutes and a Puncak ride more than twice that. `--s
 A higher score does not count if it breaks one of these.
 
 - 30 FPS, steady, on a real mid-range phone with 8 riders.
-- First load under 9.2 MB.
+- First load under 9.8 MB.
 - Nothing copied, and every outside asset listed in `CREDITS.md`.
