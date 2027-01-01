@@ -25,7 +25,6 @@ const STATUS: Record<Status, string> = {
 };
 
 const power = defineSetting("intercom", ["on", "off"]);
-const way = defineSetting("intercom-way", ["hold", "press"]);
 const volume = defineSetting<Volume>("intercom-volume", VOLUMES);
 
 async function exchange(pass: string, offer: string): Promise<string> {
@@ -37,14 +36,11 @@ async function exchange(pass: string, offer: string): Promise<string> {
 
 /** Lets the riders of a room talk to each other through the server. Without a voice pass nothing shows. */
 export default {
-  isOffByDefault: true,
   mount(game) {
     if (!("RTCPeerConnection" in window)) return;
     let pass: string | null = null;
-    /** A finger or the key holds the button. */
-    let isHeld = false;
-    /** Switched on with one press. */
-    let isLeftOn = false;
+    /** Stays on through the lobby and the ride, until the rider mutes it or leaves. */
+    let isOn = false;
     let isAsking = false;
     let hasTalked = false;
     const muted = new Set<string>();
@@ -58,39 +54,35 @@ export default {
       showNotice("Mikrofon belum nyala. Buka Jeda, terus Obrolan.");
     };
     const talk = async () => {
-      const isReady = await voice.talk();
-      if (problem()) {
-        isHeld = isLeftOn = false;
-        update();
-        explain();
-      } else if (!hasTalked && voice.state.microphone === "ready") {
-        hasTalked = true;
-        if (!isReady) showNotice(`Mikrofon siap. ${way.value === "hold" ? "Tahan" : "Pencet"} tombolnya buat ngomong.`);
-        else if (way.value === "press") showNotice("Mic nyala terus. Pakai earphone biar nggak gema.");
-      }
+      if (!(await voice.talk())) return;
+      showNotice(hasTalked ? "Mic nyala." : "Mic nyala terus sampai lo mute. Pakai earphone biar nggak gema.");
+      hasTalked = true;
     };
     const update = () => {
-      const shouldTalk = pass !== null && !document.hidden && (isHeld || isLeftOn);
+      const shouldTalk = pass !== null && !document.hidden && isOn;
       if (shouldTalk === isAsking) return;
       isAsking = shouldTalk;
       if (shouldTalk) void talk();
       else voice.hush();
       show();
     };
-    const press = () => {
-      if (way.value === "press") isLeftOn = !isLeftOn;
-      else isHeld = true;
+    const turn = (on: boolean) => {
+      isOn = on;
       update();
     };
-    const release = () => {
-      isHeld = false;
-      update();
+    const press = () => {
+      if (pass === null) return;
+      turn(!isOn);
+      if (!isOn) showNotice("Lo mute. Yang lain nggak denger lo.");
     };
 
-    const [rideTalk, lobbyTalk] = ["intercom-ride", "intercom-lobby"].map((id) => createTalkButton(id, { onPress: press, onRelease: release }));
+    const [rideTalk, lobbyTalk] = ["intercom-ride", "intercom-lobby"].map((id) => createTalkButton(id, press));
     const help = createMicrophoneHelp({
-      onRetry: () => void voice.talk().then(() => isAsking || voice.hush()),
-      onMicrophone: (stream) => voice.useMicrophone(stream),
+      onRetry: () => turn(true),
+      onMicrophone: (stream) => {
+        voice.useMicrophone(stream);
+        turn(true);
+      },
     });
     const sheet = createSheet(help.root, (rider) => {
       const key = muteKey(rider);
@@ -114,7 +106,6 @@ export default {
     slots.screens.append(sheet.root);
     slots.settings.sound.append(
       settingRow("Ngobrol di room", power, [["on", "Nyala"], ["off", "Mati"]]),
-      settingRow("Cara ngomong", way, [["hold", "Tahan tombol"], ["press", "Sekali pencet"]]),
       volumeRow("Suara obrolan", volume, () => voice.resume()),
     );
 
@@ -145,7 +136,7 @@ export default {
     const show = () => {
       showPresence();
       for (const element of [rideButton, lobby, fromPause!]) element.hidden = pass === null;
-      const talkLook = talkLookOf(voice.state, isAsking, way.value);
+      const talkLook = talkLookOf(voice.state, isAsking);
       rideTalk!.show(talkLook, talkLook.short);
       lobbyTalk!.show(talkLook, talkLook.label);
       help.show(problem());
@@ -156,6 +147,9 @@ export default {
       showSpeaking();
       if (isConnected() !== toldConnected) tellPresence();
       show();
+      if (!isOn || !problem()) return;
+      turn(false);
+      explain();
     });
     game.roomMessages.on("intercom.connected", (connected, from) => {
       presence.hear(connected, from);
@@ -166,7 +160,10 @@ export default {
     const follow = () => {
       const isOver = power.value === "off" || game.roomCode === null;
       const wanted = isOver ? null : game.voicePass;
-      if (isOver) voice.close();
+      if (isOver) {
+        isOn = false;
+        voice.close();
+      }
       if (wanted !== pass) {
         voice.disconnect();
         pass = wanted;
@@ -181,15 +178,9 @@ export default {
     };
     game.events.on("roster", follow);
     power.watch(follow);
-    way.watch(() => {
-      isHeld = isLeftOn = false;
-      update();
-      show();
-    });
     volume.watch((value) => (voice.volume = Number(value) / 100));
-    game.events.on("screen", release);
     game.events.on("leave", () => {
-      isHeld = isLeftOn = hasTalked = false;
+      isOn = hasTalked = false;
       muted.clear();
       update();
     });
@@ -199,9 +190,7 @@ export default {
       clearTimeout(hiddenTimer);
       if (document.hidden) hiddenTimer = setTimeout(() => voice.releaseMicrophone(), HIDDEN_MICROPHONE_MS);
     });
-    window.addEventListener("blur", release);
     game.onKey("KeyT", press);
-    window.addEventListener("keyup", ({ code }) => code === "KeyT" && release());
     for (const tap of ["pointerup", "click"]) document.addEventListener(tap, () => voice.resume());
   },
 } satisfies Feature;

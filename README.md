@@ -50,6 +50,7 @@
 | Push backwards with the feet | Stop, then hold Mundur | Stop, then hold R |
 | Cockpit camera | Handlebar icon | C |
 | Horn | Horn icon | H |
+| Talk to the room, or mute | Microphone icon | T |
 
 The front brake stops you fastest, but a full squeeze while leaning in the rain puts you on the ground.
 

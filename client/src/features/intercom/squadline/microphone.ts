@@ -26,7 +26,7 @@ function allowRecording(): void {
   session.type = "auto";
 }
 
-/** Gives the page back the kind of sound it had chosen. */
+/** Gives the page back the kind of sound it had chosen. Without a microphone, "auto" follows the silent switch of an iPhone. */
 export function restoreSound(): void {
   const session = audioSession();
   if (session && before !== undefined) session.type = before;
