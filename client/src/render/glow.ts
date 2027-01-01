@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { REFLECTED_LAYER } from "./reflections";
 
 /**
  * What an object puts in `userData.glow` to bloom. It glows while it and everything above it is visible. Other
@@ -102,6 +103,7 @@ export class Glow {
       uniforms: { amount: { value: 0 }, grow: { value: 1 }, fadeFrom: { value: REACH } },
     }));
     this.mesh.name = "glow";
+    this.mesh.layers.enable(REFLECTED_LAYER);
     this.mesh.frustumCulled = false;
     // The last moment before the scene is sorted and uploaded, when every lamp has its place for this picture.
     scene.onBeforeRender = (_renderer, _scene, camera) => this.gather(camera);

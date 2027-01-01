@@ -16,6 +16,7 @@ import { createPotholes } from "./potholes";
 import { createPowerLine } from "./power-line";
 import { createProps } from "./props";
 import { Rain } from "./rain";
+import { Reflector } from "./reflections";
 import { splitLargeMeshes } from "./split";
 import { Scenery } from "./scenery";
 import { Spray } from "./spray";
@@ -52,6 +53,7 @@ export class World {
   private readonly vergeGrass: VergeGrass;
   private readonly teaShoots: THREE.Group;
   private readonly playground: ReturnType<typeof createPlayground>;
+  private readonly reflector: Reflector;
 
   constructor(private readonly road: Road, models: Models) {
     const terrain = createTerrain(road);
@@ -64,10 +66,13 @@ export class World {
     const clearance = clearOfFork(road);
     const { tea, shoots } = plantTea(road, terrain);
     this.teaShoots = shoots;
+    const water = createWater(road);
+    this.reflector = new Reflector(road, water);
+    this.root.userData.reflector = this.reflector;
     this.scenery.add(
       terrain.mesh, createRoadSurface(road, { clearance }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
       createProps(road, models), ...createFork(road, terrain, models),
-      createPlazas(road, models), tea, shoots, createPowerLine(road), createWater(road), createRiver(road, terrain), createTown(road, terrain), createSights(road, terrain),
+      createPlazas(road, models), tea, shoots, createPowerLine(road), water, createRiver(road, terrain), createTown(road, terrain), createSights(road, terrain),
     );
     splitLargeMeshes(this.scenery);
     this.scenery.settle();
@@ -84,6 +89,7 @@ export class World {
 
   update({ camera, drawDistance, rearWheel, rubs, s, speed }: WorldView, seconds: number): void {
     this.scenery.showAround(camera, drawDistance);
+    this.reflector.at(s);
     // The stage writes what the graphics level allows on the scene.
     const hasFullPlants = this.root.parent?.userData.hasFullPlants !== false;
     this.vergeGrass.update(s, hasFullPlants);

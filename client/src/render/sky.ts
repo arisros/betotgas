@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { RouteSpec } from "../sim/road/route";
 import type { Air } from "./air";
+import { SKY_LAYER } from "./reflections";
 
 const SKY_RADIUS = 300;
 const RIDGE_SEGMENTS = 160;
@@ -252,7 +253,14 @@ export class Sky extends THREE.Group {
     const far = skyline ? [createSkyline(air, skyline)] : mountain ? [createMountain(air, mountain)] : [];
     this.ridges = [...far, ...RIDGES.map((_, index) => createRidge(air, index))];
     this.add(this.dome, ...this.ridges);
-    this.traverse((node) => (node.frustumCulled = false));
+    // The mountains turn see-through in mist, which is another shader.
+    for (const ridge of this.ridges) ridge.userData.canFade = true;
+    this.traverse((node) => {
+      node.frustumCulled = false;
+      node.layers.enable(SKY_LAYER);
+    });
+    // The reflection pass moves it to its own camera for one drawing.
+    this.userData.followsCamera = true;
   }
 
   setClouds(hasClouds: boolean): void {
