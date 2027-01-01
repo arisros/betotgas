@@ -22,6 +22,7 @@ test("each step gives up exactly one thing", () => {
       quality.hasOverlay !== before.hasOverlay,
       quality.hasGlow !== before.hasGlow,
       quality.hasFullPlants !== before.hasFullPlants,
+      quality.hasFullSurfaces !== before.hasFullSurfaces,
     ];
     expect(changed.filter(Boolean)).toHaveLength(1);
   });
@@ -35,7 +36,7 @@ test("a slow phone drops to the fastest step and climbs back after a slow spell"
   const graphics = new Graphics();
   run(graphics, () => 1 / 20);
   expect(graphics.quality).toBe(FASTEST);
-  run(graphics, () => 1 / 60);
+  run(graphics, () => 1 / 60, 2 * QUALITY_STEPS.length);
   expect(graphics.quality).toBe(BEST);
 });
 

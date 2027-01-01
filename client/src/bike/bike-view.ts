@@ -3,6 +3,7 @@ import { BIKES, type BikeFit } from "../content/catalog";
 import type { Models } from "../content/models";
 import { dressedAs } from "../content/rider-look";
 import type { RiderProfile } from "../content/rider-profile";
+import { finishBikePart } from "../content/surfaces";
 import { Poise } from "../rider/poise";
 import { RiderView, type RiderPose } from "../rider/rider-view";
 import type { Fall } from "../sim/ride/crash";
@@ -169,6 +170,7 @@ export class BikeView {
       color: 0x9fb0b6, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false,
     });
     this.brakeLight = new THREE.MeshStandardMaterial({ color: 0x7a0808, emissive: 0xff1408 });
+    paint.name = "paint";
     this.ownMaterials.push(paint, fabric, glass, this.brakeLight);
     const personalize = (source: THREE.Object3D) => {
       const copy = source.clone(true);
@@ -191,6 +193,11 @@ export class BikeView {
     const bikeModels = models.bikes.get(BIKES.get(look.bike).id) ?? [...models.bikes.values()][0]!;
     this.near = personalize(bikeModels.near);
     this.far = personalize(bikeModels.far);
+    for (const model of [this.near, this.far]) {
+      model.traverse((node) => {
+        if (node instanceof THREE.Mesh) finishBikePart(node);
+      });
+    }
     this.lights = new Lights(this.near);
     this.ownMaterials.push(...this.lights.materials);
     this.controls = new ControlParts(this.near, !hasClutch(tuning));
