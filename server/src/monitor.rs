@@ -604,7 +604,8 @@ mod tests {
         }
         let history = monitor.0.history.as_ref().unwrap();
         for _ in 0..200 {
-            if history.latest_events(1).unwrap()[0].name == "leave" {
+            let newest = history.latest_events(1).unwrap();
+            if newest.first().is_some_and(|event| event.name == "leave") {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
