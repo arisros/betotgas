@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -11,7 +12,7 @@ use tokio::time::{MissedTickBehavior, interval, sleep_until};
 use crate::engine::{Engine, Packet};
 use crate::peers::Peers;
 use crate::tcp::{FromPeer, close, serve};
-use crate::{Config, Event, JoinError, Port, Stats};
+use crate::{Call, Config, Event, JoinError, Port, Stats};
 
 const MAX_DATAGRAM: usize = 2000;
 const AT_ONCE: usize = 64;
@@ -28,6 +29,9 @@ pub(crate) enum Command {
     Leave {
         room: String,
         member: String,
+    },
+    Calls {
+        reply: oneshot::Sender<HashMap<(String, String), Call>>,
     },
     Close {
         done: oneshot::Sender<()>,
@@ -104,6 +108,7 @@ impl Task {
                         let _ = reply.send(self.engine.join(&room, &member, &offer, Instant::now()));
                     }
                     Some(Command::Leave { room, member }) => self.engine.leave(&room, &member, Instant::now()),
+                    Some(Command::Calls { reply }) => drop(reply.send(self.engine.calls(Instant::now()))),
                     Some(Command::Close { done }) => {
                         closing = Some(done);
                         self.engine.close(Instant::now());

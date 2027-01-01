@@ -1,14 +1,19 @@
-use std::{path::Path, time::Duration};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use betotgas_server::{Monitor, ProgressApi, SharedRooms, app, open_voice};
+use betotgas_server::{
+    Monitor, ProgressApi, SharedRooms, app, monitor_page, open_voice, watch_voice,
+};
 use futures_util::{SinkExt, StreamExt};
 use squadline::Voice;
 use tokio::{
-    net::{TcpListener, TcpStream},
+    net::{TcpListener, TcpStream, UdpSocket},
     time::{sleep, timeout},
 };
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
@@ -23,6 +28,7 @@ type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 struct Game {
     voice: Option<Voice>,
     service: axum::Router,
+    page: axum::Router,
     address: String,
 }
 
@@ -36,12 +42,12 @@ async fn start(has_voice: bool) -> Game {
     let rooms = voice
         .clone()
         .map_or_else(SharedRooms::default, SharedRooms::with_voice);
-    let service = app(
-        Path::new("missing"),
-        rooms,
-        ProgressApi::default(),
-        Monitor::default(),
-    );
+    let monitor = Monitor::default();
+    if let Some(voice) = &voice {
+        tokio::spawn(watch_voice(voice.clone(), monitor.clone()));
+    }
+    let page = monitor_page(monitor.clone(), rooms.clone());
+    let service = app(Path::new("missing"), rooms, ProgressApi::default(), monitor);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("ws://{}/ws/ABC234", listener.local_addr().unwrap());
     let served = service.clone();
@@ -49,8 +55,18 @@ async fn start(has_voice: bool) -> Game {
     Game {
         voice,
         service,
+        page,
         address,
     }
+}
+
+/// What the monitor shows right now.
+async fn watch(game: &Game) -> serde_json::Value {
+    let request = Request::get("/live").body(Body::empty()).unwrap();
+    let response = game.page.clone().oneshot(request).await.unwrap();
+    let first = response.into_body().into_data_stream().next().await;
+    let text = String::from_utf8(first.unwrap().unwrap().to_vec()).unwrap();
+    serde_json::from_str(text.trim().strip_prefix("data: ").unwrap()).unwrap()
 }
 
 /// Joins the room and gives the welcome message.
@@ -105,6 +121,57 @@ async fn a_rider_joins_the_voice_of_their_room_and_leaves_it_with_the_room() {
     members_become(&game, 0).await;
     let (status, _) = ask(&game, token, offer()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn the_monitor_shows_a_call_and_remembers_how_it_went() {
+    let game = start(true).await;
+    assert_eq!(watch(&game).await["voice"]["talks"], serde_json::json!([]));
+    let (mut room, welcome) = enter(&game).await;
+    let wire = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let here = wire.local_addr().unwrap();
+    let there = game.voice.as_ref().unwrap().address();
+    let protocol = str0m::net::Protocol::Udp;
+    let (mut phone, offer) = rider::Rider::new(protocol, here, 4, Instant::now());
+    let (_, answer) = ask(&game, welcome["voice"].as_str().unwrap(), offer).await;
+    phone.accept(&answer, there);
+    let seen = watch(&game).await;
+    assert_eq!(seen["voice"]["talks"][0]["rider"], "A");
+    assert!(seen["voice"]["talks"][0]["seconds"].is_null());
+
+    let end = Instant::now() + Duration::from_secs(1);
+    let mut bytes = [0; 2000];
+    while Instant::now() < end {
+        let (packets, wake_at) = phone.poll(Instant::now());
+        for packet in packets {
+            wire.send_to(&packet, there).await.unwrap();
+        }
+        phone.speak(1, rider::LOUD, Instant::now());
+        let wait = wake_at.min(Instant::now() + Duration::from_millis(40));
+        if let Ok(Ok(length)) = tokio::time::timeout_at(wait.into(), wire.recv(&mut bytes)).await {
+            phone.receive(&bytes[..length], Instant::now());
+        }
+    }
+    let seen = watch(&game).await;
+    let talk = &seen["voice"]["talks"][0];
+    assert_eq!(
+        (&talk["room"], &talk["is_speaking"]),
+        (&"ABC234".into(), &true.into())
+    );
+    assert!(talk["seconds"].is_u64(), "{talk}");
+
+    room.close(None).await.unwrap();
+    members_become(&game, 0).await;
+    sleep(Duration::from_millis(50)).await;
+    let seen = watch(&game).await;
+    assert_eq!(seen["voice"]["talks"], serde_json::json!([]));
+    let event = &seen["events"][0];
+    assert_eq!(
+        (&event["name"], &event["rider"]),
+        (&"voice".into(), &"A".into())
+    );
+    let call: serde_json::Value = serde_json::from_str(event["detail"].as_str().unwrap()).unwrap();
+    assert!(call["seconds"].is_u64(), "{call}");
 }
 
 #[tokio::test]

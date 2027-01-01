@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use squadline::{Config, Event, JoinError, Port, Reason, Voice};
+use squadline::{Config, Event, JoinError, Port, Reason, Transport, Voice};
 use str0m::net::Protocol;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
@@ -136,7 +136,7 @@ async fn ride(
 async fn riders_on_udp_and_tcp_hear_each_other() {
     let voice = Voice::bind(config()).await.unwrap();
     let mut events = voice.events();
-    let length = Duration::from_secs(4);
+    let length = Duration::from_secs(7);
     let (a, b, c) = tokio::join!(
         ride(voice.clone(), "a", Protocol::Udp, Some(1), length),
         ride(voice.clone(), "b", Protocol::Tcp, Some(2), length),
@@ -151,6 +151,10 @@ async fn riders_on_udp_and_tcp_hear_each_other() {
     let stats = voice.stats();
     assert_eq!((stats.rooms, stats.members), (1, 3));
     assert!(stats.packets_in > 100 && stats.packets_out > 100 && stats.dropped == 0);
+    let calls = voice.calls().await;
+    let transport = |name: &str| calls[&("room".to_owned(), name.to_owned())].transport;
+    assert_eq!(transport("a"), Some(Transport::Udp));
+    assert_eq!(transport("b"), Some(Transport::Tcp));
     let mut joined = vec![];
     while let Ok(event) = events.try_recv() {
         if let Event::Joined { member, .. } = event {
@@ -185,14 +189,10 @@ async fn closing_says_goodbye_and_frees_the_port() {
         closing
     );
     assert!(rider.has(&json!({ "type": "bye", "reason": "closed" })));
-    assert_eq!(
+    assert!(matches!(
         last,
-        Event::Left {
-            room: "room".into(),
-            member: "a".into(),
-            reason: Reason::Closed
-        }
-    );
+        Event::Left { reason: Reason::Closed, call, .. } if call.connected_for.is_some()
+    ));
     assert_eq!(voice.join("room", "a", "").await, Err(JoinError::Closed));
     voice.leave("room", "a");
     voice.close().await;

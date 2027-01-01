@@ -4,7 +4,7 @@ use proptest::prelude::*;
 use serde_json::json;
 
 use super::*;
-use crate::Limits;
+use crate::{Limits, Transport};
 
 #[path = "../tests/support/rider.rs"]
 #[allow(dead_code)]
@@ -566,6 +566,50 @@ fn speech_gets_through_a_bad_network() {
             .rider("b")
             .has(&json!({ "type": "speaking", "member": "c", "isSpeaking": true }))
     );
+}
+
+#[test]
+fn a_call_is_measured_while_it_lasts_and_as_a_whole() {
+    let mut world = World::with(&["a", "b"]);
+    (world.loss, world.jitter_ms) = (0.1, 60);
+    world.speaks("a", 1);
+    world.run(40_000);
+    let calls = world.engine.calls(world.now);
+    let call = |name: &str| &calls[&("r".to_owned(), name.to_owned())];
+    let (a, b) = (call("a"), call("b"));
+    assert_eq!(a.transport, Some(Transport::Udp));
+    assert!(a.is_speaking && !b.is_speaking);
+    assert!((39..=40).contains(&a.spoken_for.as_secs()), "{a:?}");
+    assert_eq!(b.spoken_for, Duration::ZERO);
+    assert!((1..=25).contains(&a.lost_from.unwrap()), "{a:?}");
+    assert!((1..=25).contains(&b.lost_to.unwrap()), "{b:?}");
+    assert!((10..=130).contains(&b.delay.unwrap().as_millis()), "{b:?}");
+    assert_eq!((a.lost_to, b.lost_from), (None, None));
+
+    world.loss = 0.0;
+    world.run(20_000);
+    let now = &world.engine.calls(world.now)[&("r".to_owned(), "b".to_owned())];
+    assert_eq!(now.lost_to, Some(0));
+    world.engine.leave("r", "b", world.now);
+    let whole = world.engine.events.iter().find_map(|event| match event {
+        Event::Left { member, call, .. } if member == "b" => Some(call),
+        _ => None,
+    });
+    assert!((1..=20).contains(&whole.unwrap().lost_to.unwrap()));
+}
+
+#[test]
+fn the_app_hears_about_a_member_who_never_connects() {
+    let mut world = World::new(Config::default());
+    world.loss = 1.0;
+    world.try_join("r", "a", 4).unwrap();
+    world.run(20_000);
+    let failed = Event::Failed {
+        room: "r".into(),
+        member: "a".into(),
+        reason: Reason::Lost,
+    };
+    assert_eq!(world.engine.events, [failed]);
 }
 
 #[test]

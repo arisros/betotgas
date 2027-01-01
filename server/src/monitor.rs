@@ -22,6 +22,7 @@ use axum::{
 };
 use futures_util::{Stream, stream};
 use serde::{Deserialize, Serialize};
+use squadline::Call;
 use tokio::{task::spawn_blocking, time::interval};
 
 use crate::{
@@ -32,6 +33,7 @@ use crate::{
     limits::{Action, Caller, Limits},
     rooms::RoomOverview,
     store::{KeyHash, StoreResult},
+    talks::{CallNumbers, Measured, Seat, Talker, VoiceOverview},
 };
 
 const MAX_VISITS: usize = 2000;
@@ -92,6 +94,8 @@ struct Snapshot<'a> {
     visitors: Vec<&'a Visitor>,
     events: &'a VecDeque<Event>,
     intruders: Vec<&'a Intruder>,
+    /// Missing when this server has no voice.
+    voice: Option<VoiceOverview<'a>>,
 }
 
 #[derive(Default)]
@@ -100,6 +104,7 @@ struct Live {
     /// Newest first.
     events: VecDeque<Event>,
     intruders: Intruders,
+    talkers: HashMap<Seat, Talker>,
     limits: Limits,
 }
 
@@ -295,7 +300,46 @@ impl Monitor {
         }
     }
 
-    fn snapshot_json(&self, rooms: &SharedRooms) -> String {
+    /// Returns whether this seat is new. Call it before the phone joins, so that no event comes too early.
+    pub fn expect_talker(&self, seat: Seat, talker: Talker) -> bool {
+        self.live().talkers.insert(seat, talker).is_none()
+    }
+
+    pub fn forget_talker(&self, seat: &Seat) {
+        self.live().talkers.remove(seat);
+    }
+
+    pub fn keep_talkers(&self, is_there: impl Fn(&Seat) -> bool) {
+        self.live().talkers.retain(|seat, _| is_there(seat));
+    }
+
+    pub fn report_talk(&self, seat: &Seat, call: &Call) {
+        let numbers = serde_json::to_string(&CallNumbers::from(call));
+        self.announce_talk(seat, "voice", &numbers.unwrap_or_default());
+    }
+
+    pub fn report_failed_talk(&self, seat: &Seat) {
+        self.announce_talk(seat, "voice_failed", "");
+    }
+
+    fn announce_talk(&self, seat: &Seat, name: &str, detail: &str) {
+        let mut live = self.live();
+        let Some(Talker { rider, caller }) = live.talkers.get(seat).cloned() else {
+            return;
+        };
+        let event = Event {
+            rider,
+            ..stranger_event(name, detail, &caller)
+        };
+        self.announce(&mut live, event);
+    }
+
+    async fn snapshot_json(&self, rooms: &SharedRooms) -> String {
+        let voice = rooms.lock().voice().cloned();
+        let measured = match &voice {
+            Some(voice) => Some(Measured::read(voice).await),
+            None => None,
+        };
         let rooms = rooms.lock().overview();
         let live = self.live();
         let mut visitors: Vec<_> = live.visitors.values().collect();
@@ -307,6 +351,9 @@ impl Monitor {
             visitors,
             events: &live.events,
             intruders: live.intruders.shown(),
+            voice: measured
+                .as_ref()
+                .map(|measured| measured.overview(&live.talkers)),
         })
         .expect("a snapshot always serializes")
     }
@@ -541,7 +588,7 @@ async fn live(
         let (monitor, rooms) = (monitor.clone(), rooms.clone());
         async move {
             ticks.tick().await;
-            let update = ServerEvent::default().data(monitor.snapshot_json(&rooms));
+            let update = ServerEvent::default().data(monitor.snapshot_json(&rooms).await);
             Some((Ok(update), ticks))
         }
     });

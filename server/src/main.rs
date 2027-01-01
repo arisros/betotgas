@@ -8,7 +8,7 @@ use std::{
 use axum::http::HeaderName;
 use betotgas_server::{
     CallerHeaders, Monitor, ProgressApi, SharedRooms, StoreResult, app, monitor_page, open_voice,
-    restore, send_snapshots,
+    restore, send_snapshots, watch_voice,
 };
 use tokio::{
     net::TcpListener,
@@ -54,6 +54,9 @@ async fn serve(data_dir: Option<&Path>) -> StoreResult<()> {
         address_named_by("BETOTGAS_VOICE_PUBLIC_ADDRESS")?,
     )
     .await;
+    if let Some(voice) = &voice {
+        tokio::spawn(watch_voice(voice.clone(), monitor.clone()));
+    }
     let rooms = voice
         .clone()
         .map_or_else(SharedRooms::default, SharedRooms::with_voice);

@@ -83,7 +83,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to help, [docs/PLAN.md](docs/PLAN.md) for
 
 ## Privacy
 
-The server keeps your rider name, IP address and game errors for 14 days, and a random visitor number, device, city, country and rides for 400 days. Addresses that probe for security holes are kept for 90 days after the last try.
+The server keeps your rider name, IP address, game errors and how well each voice call connected for 14 days, and a random visitor number, device, city, country and rides for 400 days. Addresses that probe for security holes are kept for 90 days after the last try.
 
 ## Licence
 
