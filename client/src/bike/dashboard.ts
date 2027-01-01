@@ -51,10 +51,11 @@ export class Dashboard {
       isElectric,
       gear: gears > 0 ? gear : undefined,
       revs: engineSpeed === undefined || isElectric ? undefined : tachometer(this.engine, engineSpeed),
+      charge: fuel === undefined || !isElectric ? undefined : Math.ceil(fuel * 100),
       fuelSteps: fuel === undefined ? undefined : Math.ceil(fuel * FUEL_STEPS),
     };
     const key = [
-      shown.kilometresPerHour, shown.revs?.lit, shown.gear, shown.fuelSteps, shown.isFuelLow, shown.time,
+      shown.kilometresPerHour, shown.revs?.lit, shown.gear, shown.fuelSteps, shown.charge, shown.isFuelLow, shown.time,
       shown.isLeftLit, shown.isRightLit, shown.isHighBeam, shown.hasStalled, shown.isSliding,
     ].join();
     if (key === this.shown) return;
