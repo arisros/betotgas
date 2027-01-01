@@ -86,6 +86,8 @@ export interface Road {
   /** Metres along the route. On a fork it is the matching place on the stretch it cuts off, so riders compare. */
   progress(s: number): number;
   isOnFork(s: number): boolean;
+  /** Whether the rail on that side is next to the way into the fork, where touching it does not throw a rider. */
+  isForkMouth(s: number, side: number): boolean;
   /** The place on the fork that `progress` gave as `along`. Without a fork it is `along` itself. */
   forkPlace(along: number): number;
   /** How far from the centre line a bike can go on that side. */
@@ -283,6 +285,7 @@ export function createRoad(route: RouteSpec): Road {
     advance: (s, metres) => Math.min(Math.max(s + metres, start + 1), end - 1),
     progress: (s) => s,
     isOnFork: () => false,
+    isForkMouth: () => false,
     forkPlace: (along) => along,
     edgeAt(s, side) {
       const inside = openingsAt(side).reduce((most, { start, end }) => Math.max(most, Math.min(s - start, end - s)), 0);
