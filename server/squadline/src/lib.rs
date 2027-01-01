@@ -40,12 +40,14 @@ pub use config::{Config, Limits, Port};
 use task::{Command, Task};
 
 const EVENTS: usize = 1024;
+const DATA: usize = 1024;
 
 /// A running voice server. Clones are handles to the same one, and it stops when the last handle is gone.
 #[derive(Clone, Debug)]
 pub struct Voice {
     commands: UnboundedSender<Command>,
     events: broadcast::WeakSender<Event>,
+    data: broadcast::WeakSender<Data>,
     stats: watch::Receiver<Stats>,
     address: SocketAddr,
     max_offer: usize,
@@ -91,6 +93,17 @@ pub enum Event {
         /// Started or stopped.
         is_speaking: bool,
     },
+}
+
+/// Bytes of the app, from a member or to one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Data {
+    /// The room.
+    pub room: String,
+    /// Who sent it, or who gets it.
+    pub member: String,
+    /// At most 1024 bytes.
+    pub bytes: Vec<u8>,
 }
 
 /// Why a member is gone.
@@ -192,13 +205,16 @@ impl Voice {
         let max_offer = config.max_offer;
         let (commands, inbox) = unbounded_channel();
         let (events, _) = broadcast::channel(EVENTS);
+        let (data, _) = broadcast::channel(DATA);
+        let weak_data = data.downgrade();
         let (to_stats, stats) = watch::channel(Stats::default());
         let weak = events.downgrade();
-        let (task, address) = Task::bind(config, events, to_stats).await?;
+        let (task, address) = Task::bind(config, events, data, to_stats).await?;
         tokio::spawn(task.run(inbox));
         Ok(Self {
             commands,
             events: weak,
+            data: weak_data,
             stats,
             address,
             max_offer,
@@ -206,6 +222,8 @@ impl Voice {
     }
 
     /// Lets a member in and gives back the answer for their browser. Joining again replaces the connection before.
+    ///
+    /// An offer without audio is fine for a member who only sends data.
     ///
     /// Check first that they may join. Everybody in the room sees the member's name, so do not use a secret for it.
     ///
@@ -240,6 +258,20 @@ impl Voice {
         self.events
             .upgrade()
             .map_or_else(|| broadcast::channel(1).1, |events| events.subscribe())
+    }
+
+    /// What browsers send from now on in a data channel with the label `squadline-data`. A receiver that falls 1024
+    /// behind misses the oldest.
+    #[must_use]
+    pub fn data(&self) -> broadcast::Receiver<Data> {
+        self.data
+            .upgrade()
+            .map_or_else(|| broadcast::channel(1).1, |data| data.subscribe())
+    }
+
+    /// Sends bytes to one member, and nothing when their data channel is not open or too far behind. It never waits.
+    pub fn send(&self, data: Data) {
+        let _ = self.commands.send(Command::Send(data));
     }
 
     /// Numbers for a monitor.

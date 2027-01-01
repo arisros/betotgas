@@ -13,10 +13,10 @@ use str0m::rtp::{ExtensionValues, RtpPacket, RtpWrite};
 use str0m::{Candidate, Event as RtcEvent, Input, Output, Rtc};
 
 use crate::call::{Call, Meter};
-use crate::control::{CHANNEL, FromMember, MAX_MESSAGE, ToMember, VERSION};
+use crate::control::{CHANNEL, DATA_CHANNEL, FromMember, MAX_MESSAGE, ToMember, VERSION};
 use crate::line::Line;
 use crate::repeat;
-use crate::{Config, Event, JoinError, Reason, Stats};
+use crate::{Config, Data, Event, JoinError, Reason, Stats};
 
 const VOICE_LEVEL: i8 = -50;
 const LONGEST_SILENT_PACKET: usize = 3;
@@ -25,6 +25,8 @@ const TICK: Duration = Duration::from_millis(100);
 const MEASURE: Duration = Duration::from_secs(5);
 const MAX_ADDRESSES: usize = 8;
 const MAX_NAME: usize = 128;
+/// A phone that is this far behind misses data, since newer data follows.
+const MAX_WAITING_DATA: usize = 2048;
 
 /// Every session of one server, without sockets and without a clock.
 pub(crate) struct Engine {
@@ -44,6 +46,7 @@ pub(crate) struct Engine {
     stats: Stats,
     pub packets: Vec<Packet>,
     pub events: Vec<Event>,
+    pub data: Vec<Data>,
 }
 
 pub(crate) struct Packet {
@@ -61,6 +64,7 @@ struct Session {
     red: Option<Pt>,
     lines: Vec<Line>,
     channel: Option<ChannelId>,
+    data_channel: Option<ChannelId>,
     is_connected: bool,
     heard_at: Instant,
     wake_at: Instant,
@@ -116,6 +120,7 @@ impl Engine {
             stats: Stats::default(),
             packets: Vec::new(),
             events: Vec::new(),
+            data: Vec::new(),
         }
     }
 
@@ -233,6 +238,7 @@ impl Engine {
             red,
             lines,
             channel: None,
+            data_channel: None,
             is_connected: false,
             heard_at: now,
             wake_at: now,
@@ -252,6 +258,27 @@ impl Engine {
             self.remove(id, Reason::Left, now);
             self.settle(now);
         }
+    }
+
+    pub fn send_data(&mut self, room: &str, member: &str, bytes: &[u8], now: Instant) {
+        let Some(id) = self.id_of(room, member) else {
+            return;
+        };
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        let channel = session.data_channel.and_then(|id| session.rtc.channel(id));
+        let Some(mut channel) = channel else {
+            return;
+        };
+        if channel.buffered_amount() > MAX_WAITING_DATA {
+            return;
+        }
+        let _ = channel.write(true, bytes);
+        if session.rtc.handle_input(Input::Timeout(now)).is_ok() {
+            self.waiting.push(id);
+        }
+        self.settle(now);
     }
 
     pub fn close(&mut self, now: Instant) {
@@ -437,6 +464,20 @@ impl Engine {
             {
                 session.channel = Some(channel);
                 self.welcome(id, now);
+            }
+            RtcEvent::ChannelOpen(channel, label)
+                if label == DATA_CHANNEL && session.data_channel.is_none() =>
+            {
+                session.data_channel = Some(channel);
+            }
+            RtcEvent::ChannelData(data)
+                if Some(data.id) == session.data_channel && data.data.len() <= MAX_MESSAGE =>
+            {
+                self.data.push(Data {
+                    room: session.room.clone(),
+                    member: session.member.clone(),
+                    bytes: data.data,
+                });
             }
             RtcEvent::ChannelData(data)
                 if Some(data.id) == session.channel && data.data.len() <= MAX_MESSAGE =>

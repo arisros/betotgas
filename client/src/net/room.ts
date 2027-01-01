@@ -1,11 +1,14 @@
 import type { RiderProfile } from "../content/rider-profile";
 import { decodeSnapshot, encodeRideState, PROTOCOL_VERSION, type NetworkRideState, type PlayerState } from "./codec";
+import { RideLane } from "./ride-lane";
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const ROOM_CODE_LENGTH = 6;
 const FIRST_RETRY_MS = 500;
 const MAX_RETRY_MS = 10_000;
 const MAX_BUFFERED_BYTES = 512;
+/** The server drops a socket that stays silent, so a state goes there now and then while the lane carries them. */
+const SOCKET_REPEAT_MS = 5000;
 
 export type RejectReason = "full" | "version" | "invalid";
 
@@ -35,6 +38,8 @@ export function normalizeRoomCode(text: string): string | null {
 
 export class Room {
   private socket: WebSocket | null = null;
+  private lane: RideLane | null = null;
+  private socketUsedAt = -Infinity;
   private ownId: number | null = null;
   private failedAttempts = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,10 +64,17 @@ export class Room {
     const { socket } = this;
     if (this.ownId === null || socket?.readyState !== WebSocket.OPEN) return;
     this.skipped += intervals;
-    if (socket.bufferedAmount > MAX_BUFFERED_BYTES) return;
+    const now = performance.now();
+    const isLaneEnough = this.lane?.isTrusted(now) && now - this.socketUsedAt < SOCKET_REPEAT_MS;
+    const usesSocket = !isLaneEnough && socket.bufferedAmount <= MAX_BUFFERED_BYTES;
+    if (!usesSocket && !this.lane?.isOpen) return;
     this.sequence = (this.sequence + this.skipped) & 0xffff;
     this.skipped = 0;
-    socket.send(encodeRideState({ ...state, sequence: this.sequence }));
+    const frame = encodeRideState({ ...state, sequence: this.sequence });
+    this.lane?.send(frame);
+    if (!usesSocket) return;
+    this.socketUsedAt = now;
+    socket.send(frame);
   }
 
   sendMessage(name: string, data: unknown): void {
@@ -73,6 +85,7 @@ export class Room {
   leave(): void {
     this.hasLeft = true;
     clearTimeout(this.retryTimer);
+    this.closeLane();
     this.socket?.close();
   }
 
@@ -89,6 +102,7 @@ export class Room {
     };
     socket.onclose = () => {
       this.ownId = null;
+      this.closeLane();
       if (this.hasLeft) return;
       this.events.onConnectionChange(false);
       const delay = Math.min(FIRST_RETRY_MS * 2 ** this.failedAttempts++, MAX_RETRY_MS);
@@ -96,11 +110,20 @@ export class Room {
     };
   }
 
+  private closeLane(): void {
+    this.lane?.close();
+    this.lane = null;
+  }
+
   private receiveControl(text: string): void {
     const message = JSON.parse(text);
     if (message.type === "welcome") {
       this.ownId = message.id;
       this.failedAttempts = 0;
+      this.closeLane();
+      if (message.voice && "RTCPeerConnection" in globalThis) {
+        this.lane = new RideLane(message.voice, (snapshot) => this.receiveSnapshot(snapshot));
+      }
       this.events.onConnectionChange(true, message.route, message.voice);
     } else if (message.type === "roster" && this.ownId !== null) {
       this.events.onRoster(message.players, this.ownId);

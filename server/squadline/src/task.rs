@@ -12,7 +12,7 @@ use tokio::time::{MissedTickBehavior, interval, sleep_until};
 use crate::engine::{Engine, Packet};
 use crate::peers::Peers;
 use crate::tcp::{FromPeer, close, serve};
-use crate::{Call, Config, Event, JoinError, Port, Stats};
+use crate::{Call, Config, Data, Event, JoinError, Port, Stats};
 
 const MAX_DATAGRAM: usize = 2000;
 const AT_ONCE: usize = 64;
@@ -30,6 +30,7 @@ pub(crate) enum Command {
         room: String,
         member: String,
     },
+    Send(Data),
     Calls {
         reply: oneshot::Sender<HashMap<(String, String), Call>>,
     },
@@ -46,6 +47,7 @@ pub(crate) struct Task {
     to_inbox: Sender<(SocketAddr, FromPeer)>,
     inbox: Receiver<(SocketAddr, FromPeer)>,
     events: broadcast::Sender<Event>,
+    data: broadcast::Sender<Data>,
     stats: watch::Sender<Stats>,
 }
 
@@ -67,6 +69,7 @@ impl Task {
     pub async fn bind(
         config: Config,
         events: broadcast::Sender<Event>,
+        data: broadcast::Sender<Data>,
         stats: watch::Sender<Stats>,
     ) -> io::Result<(Self, SocketAddr)> {
         let udp = UdpSocket::bind(config.udp.listen).await?;
@@ -89,6 +92,7 @@ impl Task {
                 to_inbox,
                 inbox,
                 events,
+                data,
                 stats,
             },
             udp_address,
@@ -108,6 +112,7 @@ impl Task {
                         let _ = reply.send(self.engine.join(&room, &member, &offer, Instant::now()));
                     }
                     Some(Command::Leave { room, member }) => self.engine.leave(&room, &member, Instant::now()),
+                    Some(Command::Send(Data { room, member, bytes })) => self.engine.send_data(&room, &member, &bytes, Instant::now()),
                     Some(Command::Calls { reply }) => drop(reply.send(self.engine.calls(Instant::now()))),
                     Some(Command::Close { done }) => {
                         closing = Some(done);
@@ -168,6 +173,9 @@ impl Task {
         }
         for event in self.engine.events.drain(..) {
             let _ = self.events.send(event);
+        }
+        for data in self.engine.data.drain(..) {
+            let _ = self.data.send(data);
         }
         self.stats.send_replace(self.engine.stats());
     }

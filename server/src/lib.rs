@@ -38,7 +38,7 @@ use tower_http::{
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
 };
-pub use voice::open_voice;
+pub use voice::{carry_rides, open_voice};
 
 const SNAPSHOT_INTERVAL: Duration = Duration::from_millis(100);
 const ONE_YEAR_CACHE: &str = "public, max-age=31536000, immutable";
@@ -85,6 +85,10 @@ pub fn app(
         .route(
             "/api/voice",
             post(voice::join).layer(DefaultBodyLimit::max(voice::MAX_OFFER_BYTES)),
+        )
+        .route(
+            "/api/ride",
+            post(voice::join_ride_lane).layer(DefaultBodyLimit::max(voice::MAX_OFFER_BYTES)),
         )
         .nest("/api", progress::routes(progress))
         .nest("/assets", hashed_assets)
