@@ -13,9 +13,9 @@
 }
 #photo-preview img { display: block; width: 100%; }
 #photo-preview figcaption { padding-top: 4px; text-align: center; font: 600 1rem/1.1 var(--display); }
-/* Below the map and the notice, which leave no room beside them here. */
-@media (max-width: 480px) {
-  #photo-preview { top: calc(var(--top) + 276px); left: var(--left); }
+/* On a phone it covers the road. The photo is in the album either way. */
+@media (pointer: coarse) {
+  #photo-preview { display: none; }
 }
 @keyframes photo-drop { from { translate: 0 -20px; opacity: 0; } }
 
@@ -52,11 +52,4 @@ body[data-screen="finish"] #screens > .album-open {
 
 @media (prefers-reduced-motion: reduce) {
   #photo-preview { animation: none; }
-}
-/* On a phone on its side, a small print in the top row, right of the signals and above the road. */
-@media (max-height: 460px) and (min-width: 560px) {
-  #photo-preview { top: var(--top); left: calc(var(--left) + 244px); width: 100px; }
-  #photo-preview figcaption { font-size: 0.8rem; line-height: 1; }
-  /* A notice takes the same row, and a pause covers it. The photo is in the album either way. */
-  body:has(#notice:not(:empty)) #photo-preview, body[data-screen="pause"] #photo-preview { display: none; }
 }
