@@ -75,6 +75,19 @@ impl Rooms {
         })
     }
 
+    /// False for a rider who failed before in this room, or who is gone.
+    pub fn is_first_voice_failure(&mut self, (code, member): &Seat) -> bool {
+        let players = self.rooms.get_mut(code).map(|room| &mut room.players);
+        let mut passes = players
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|player| player.voice.as_mut());
+        passes
+            .find(|pass| pass.member == *member)
+            .is_some_and(|pass| !std::mem::replace(&mut pass.has_failed, true))
+    }
+
     pub fn join(
         &mut self,
         code: &str,
@@ -287,6 +300,24 @@ mod tests {
         );
         rooms.leave("ABC234", 4);
         assert_eq!(rooms.join("ABC234", rider("C"), outbox), Ok(4));
+    }
+
+    #[tokio::test]
+    async fn a_voice_that_keeps_failing_is_news_once_for_each_visit_to_the_room() {
+        let voice = crate::open_voice("127.0.0.1:0".parse().ok(), None).await;
+        let mut rooms = Rooms::with_voice(voice.unwrap());
+        let (outbox, _inbox) = mpsc::channel(OUTBOX_MESSAGES);
+        for _ in 0..2 {
+            let id = rooms.join("ABC234", rider("A"), outbox.clone()).unwrap();
+            let pass = rooms.rooms["ABC234"].players[usize::from(id)]
+                .as_ref()
+                .and_then(|player| player.voice.as_ref());
+            let seat = ("ABC234".to_owned(), pass.unwrap().member.clone());
+            assert!(rooms.is_first_voice_failure(&seat));
+            assert!(!rooms.is_first_voice_failure(&seat));
+            rooms.leave("ABC234", id);
+            assert!(!rooms.is_first_voice_failure(&seat));
+        }
     }
 
     #[test]

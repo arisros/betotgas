@@ -21,6 +21,8 @@ pub struct VoicePass {
     pub token: String,
     /// The name that the others see, which starts with the player id.
     pub member: String,
+    /// A phone that cannot connect tries again for as long as it is in the room.
+    pub has_failed: bool,
 }
 
 impl VoicePass {
@@ -30,6 +32,7 @@ impl VoicePass {
         Some(Self {
             token: bytes.iter().map(|byte| format!("{byte:02x}")).collect(),
             member: format!("{id}-{number}"),
+            has_failed: false,
         })
     }
 }

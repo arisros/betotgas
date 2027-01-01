@@ -4,7 +4,7 @@ use serde::Serialize;
 use squadline::{Call, Event, Reason, Stats, Transport, Voice};
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::{caller::CallerDetails, monitor::Monitor};
+use crate::{SharedRooms, caller::CallerDetails, monitor::Monitor};
 
 /// The room, and the member as the voice server calls them.
 pub type Seat = (String, String);
@@ -97,7 +97,7 @@ impl Measured {
 }
 
 /// Tells the monitor how every call went, until the voice server stops.
-pub async fn watch_voice(voice: Voice, monitor: Monitor) {
+pub async fn watch_voice(voice: Voice, monitor: Monitor, rooms: SharedRooms) {
     let mut events = voice.events();
     loop {
         match events.recv().await {
@@ -125,7 +125,7 @@ pub async fn watch_voice(voice: Voice, monitor: Monitor) {
                 reason,
             }) => {
                 let seat = (room, member);
-                if reason == Reason::Lost {
+                if reason == Reason::Lost && rooms.lock().is_first_voice_failure(&seat) {
                     monitor.report_failed_talk(&seat);
                 }
                 monitor.forget_talker(&seat);

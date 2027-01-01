@@ -54,12 +54,12 @@ async fn serve(data_dir: Option<&Path>) -> StoreResult<()> {
         address_named_by("BETOTGAS_VOICE_PUBLIC_ADDRESS")?,
     )
     .await;
-    if let Some(voice) = &voice {
-        tokio::spawn(watch_voice(voice.clone(), monitor.clone()));
-    }
     let rooms = voice
         .clone()
         .map_or_else(SharedRooms::default, SharedRooms::with_voice);
+    if let Some(voice) = &voice {
+        tokio::spawn(watch_voice(voice.clone(), monitor.clone(), rooms.clone()));
+    }
     let service = app(
         &client_dir,
         rooms.clone(),
