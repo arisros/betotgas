@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { BIKES, type EngineSound } from "../content/catalog";
+import { BIKES } from "../content/catalog";
 import { output, Sound, SOUND_GROUPS } from "./sound";
 
 class FakeNode {
