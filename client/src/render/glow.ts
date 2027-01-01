@@ -26,7 +26,7 @@ const FLOATS = 11;
 const REACH = 170;
 const FRAMES_BETWEEN_LOOKS = 30;
 /** The opacity of the rain when it pours. */
-const FULL_RAIN = 0.45;
+const FULL_RAIN = 0.6;
 
 const GLOW_IN_CLEAR_AIR = 0.45;
 const GLOW_FROM_WEATHER = 0.55;
@@ -87,8 +87,7 @@ export class Glow {
   private readonly eye = new THREE.Vector3();
   private readonly tint = new THREE.Color();
 
-  /** `dim` is from 0 in bright daylight to 1 at dusk. */
-  constructor(private readonly scene: THREE.Scene, private readonly dim: number) {
+  constructor(private readonly scene: THREE.Scene, public dim = 1) {
     const geometry = new THREE.InstancedBufferGeometry();
     const corners = new THREE.PlaneGeometry(1, 1);
     geometry.index = corners.index;

@@ -11,6 +11,10 @@ export default {
   air: "morning",
   // Gunung Panderman, above Batu.
   mountain: { bearing: 1.2, rise: 0.2 },
+  skies: [
+    { s: 0, sky: "morning" }, { s: 600, sky: "cloudy" }, { s: 1100, sky: "overcast" }, { s: 1480, sky: "overcast" },
+    { s: 2300, sky: "cloudy" }, { s: 3200, sky: "bright" }, { s: 4000, sky: "bright" }, { s: 4800, sky: "dusk" },
+  ],
   mist: [{ start: 500, end: 1550 }],
   landmarks: [
     { s: 180, name: "Mantung" }, { s: 1690, name: "Pujon" }, { s: 3850, name: "Pandesari" },

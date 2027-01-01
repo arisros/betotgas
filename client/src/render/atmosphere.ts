@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import type { RouteSpec } from "../sim/road/route";
-import { AIRS, type Air } from "./air";
+import { copyOfAir, mixAirs, skyAt, type Air } from "./air";
 import { Glow } from "./glow";
 import type { Quality } from "./graphics";
-import { CLEAR_GLOW, Sky, sunGlowGlsl } from "./sky";
+import { CLEAR_GLOW, setSunInAir, Sky, SUN_GLOW_GLSL, sunInAir } from "./sky";
 
 /** Where the haze of rain ends, as a share of the draw distance, and where it starts. */
 const RAIN_FOG_SHARE = 0.62;
@@ -40,11 +40,14 @@ const airSun = { x: 1, y: 0 };
  * Gives the fog of every material a height and the colour of the sun.
  * It is worked out for each corner, and mixed in before tone mapping so it matches the sky.
  */
-function replaceFog(ofRoute: Air): void {
+function replaceFog(): void {
   const { ShaderChunk, ShaderLib } = THREE;
   if (ShaderChunk.fog_fragment === "") return;
   for (const { uniforms } of Object.values(ShaderLib)) {
-    if (uniforms.fogColor) Object.assign(uniforms, { air: { value: air }, airSun: { value: airSun } });
+    if (uniforms.fogColor) {
+      Object.assign(uniforms, { air: { value: air }, airSun: { value: airSun } });
+      for (const [name, value] of Object.entries(sunInAir)) uniforms[name] = { value };
+    }
   }
   ShaderChunk.fog_pars_vertex = `
     #ifdef USE_FOG
@@ -52,7 +55,7 @@ function replaceFog(ofRoute: Air): void {
       uniform vec4 air;
       uniform vec2 airSun;
       varying vec4 vFog;
-      ${sunGlowGlsl(ofRoute)}
+      ${SUN_GLOW_GLSL}
     #endif`;
   ShaderChunk.fog_vertex = `
     #ifdef USE_FOG
@@ -83,28 +86,31 @@ export class Atmosphere {
   private readonly air: Air;
   private readonly sun: THREE.DirectionalLight;
   private readonly fog: THREE.Fog;
+  private readonly skylight: THREE.HemisphereLight;
   private readonly sky: Sky;
   private readonly glow: Glow;
   private drawDistance = SKY_DRAW_DISTANCE;
 
   constructor(
-    scene: THREE.Scene, { air = "dusk", mountain, skyline }: Pick<RouteSpec, "air" | "mountain" | "skyline">,
+    private readonly scene: THREE.Scene,
+    private readonly route: Pick<RouteSpec, "air" | "skies" | "mountain" | "skyline">,
     reflectionsOf: (sky: THREE.Object3D) => THREE.Texture,
   ) {
-    this.air = AIRS[air];
+    const { air: usual = "dusk", mountain, skyline } = route;
+    this.air = copyOfAir(usual);
     const { haze, sunlight, sunStrength, fromSky, fromGround, skylight } = this.air;
     this.sun = new THREE.DirectionalLight(sunlight, sunStrength);
+    this.skylight = new THREE.HemisphereLight(fromSky, fromGround, skylight);
     this.fog = new THREE.Fog(haze, RAIN_FOG_START);
     this.sky = new Sky(this.air, mountain, this.fog.color, skyline);
-    replaceFog(this.air);
-    scene.environment = reflectionsOf(new Sky(this.air));
-    scene.environmentIntensity = 0.55;
+    setSunInAir(this.air);
+    replaceFog();
+    // Drawn once for the usual sky. Later skies only dim it, because a new one would stop the picture for a moment.
+    scene.environment = reflectionsOf(new Sky(copyOfAir(usual)));
     scene.fog = this.fog;
-    // A morning is brighter than a dusk, so its lamps show less.
-    this.glow = new Glow(scene, air === "dusk" ? 1 : 0.5);
+    this.glow = new Glow(scene);
     this.sun.shadow.normalBias = 0.03;
-    this.sun.shadow.intensity = 0.8;
-    scene.add(new THREE.HemisphereLight(fromSky, fromGround, skylight), this.sun, this.sun.target, this.sky);
+    scene.add(this.skylight, this.sun, this.sun.target, this.sky);
   }
 
   setQuality({ shadowSize, shadowReach, drawDistance, hasGlow }: Quality): void {
@@ -127,8 +133,23 @@ export class Atmosphere {
     shadow.camera.updateProjectionMatrix();
   }
 
-  /** `mist` goes from 0 in clear air to 1. */
-  update(camera: THREE.Vector3, bike: THREE.Vector3, mist: number): void {
+  /** Lights the scene with the sky over this place on the road. */
+  private changeSky(s: number): void {
+    const { air, sun, skylight } = this;
+    mixAirs(air, skyAt(this.route, s));
+    setSunInAir(air);
+    sun.color.copy(air.sunlight);
+    sun.shadow.intensity = air.shadows;
+    skylight.color.copy(air.fromSky);
+    skylight.groundColor.copy(air.fromGround);
+    skylight.intensity = air.skylight;
+    this.scene.environmentIntensity = air.reflections;
+    this.glow.dim = air.dim;
+  }
+
+  /** `mist` goes from 0 in clear air to 1, and `s` is the place on the road. */
+  update(camera: THREE.Vector3, bike: THREE.Vector3, mist: number, s = 0): void {
+    this.changeSky(s);
     const { lerp } = THREE.MathUtils;
     const { fog, drawDistance } = this;
     const { haze, clear } = this.air;

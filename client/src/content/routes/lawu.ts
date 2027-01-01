@@ -9,6 +9,10 @@ export default {
   ...shape,
   climate: "mountain",
   air: "morning",
+  skies: [
+    { s: 0, sky: "sunrise" }, { s: 1100, sky: "morning" }, { s: 1700, sky: "cloudy" }, { s: 2200, sky: "overcast" },
+    { s: 2680, sky: "overcast" }, { s: 3400, sky: "bright" },
+  ],
   mountain: { bearing: 0.12, rise: 0.3 },
   mist: [{ start: 1900, end: 3150 }],
   landmarks: [
