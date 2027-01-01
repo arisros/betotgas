@@ -76,16 +76,16 @@ const MAX_TRIANGLES = {
   lapak_oleholeh: 2500,
   rumah_oleholeh: 4000,
   gerbang_batu: 6000,
-  angkot: 2500,
-  truk: 2500,
-  truk_boks: 2500,
-  truk_ayam: 3800,
-  pikap_babi: 2500,
+  angkot: 4000,
+  truk: 4000,
+  truk_boks: 4000,
+  truk_ayam: 5500,
+  pikap_babi: 4500,
   motor_warga: 2500,
   motor_ibu: 2500,
   gerobak_putu: 2500,
   bus: 3000,
-  suv: 2500,
+  suv: 4000,
   spbu: 9000,
   rest_area: 9000,
 };
@@ -113,8 +113,8 @@ function withoutExtras(glb) {
   return Buffer.concat([header, json, glb.subarray(jsonEnd)]);
 }
 
-/** Buildings and stalls, which the client copies into one mesh. Others are drawn from the file as it is. */
-const PACKED = /^(lapak|masjid|gerbang|huruf|tugu|pos_polisi|resto|bukit|jembatan|warpat|rumah_)/;
+/** Buildings, stalls and traffic, whose corners the client copies into floats. Others are drawn from the file as it is. */
+const PACKED = /^(lapak|masjid|gerbang|huruf|tugu|pos_polisi|resto|bukit|jembatan|warpat|rumah_|angkot|truk|pikap|suv)/;
 const SHORT = 5122;
 const BYTE = 5120;
 
