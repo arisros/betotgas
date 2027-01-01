@@ -36,10 +36,11 @@ export function createTalkButton(id: string, { onPress, onRelease }: TalkEvents)
   });
   return {
     root,
-    show({ look, label }, text) {
+    show({ look, label, isReady }, text) {
       root.dataset.look = look;
+      root.classList.toggle("is-ready", isReady);
       root.setAttribute("aria-pressed", String(look === "live"));
-      root.setAttribute("aria-label", label);
+      root.setAttribute("aria-label", isReady ? `Mikrofon siap. ${label}` : label);
       find(root, "span").textContent = text;
     },
   };

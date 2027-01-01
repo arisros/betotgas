@@ -3,6 +3,9 @@
 .intercom-talk[data-look="opening"] { border-color: var(--marking); color: var(--marking); }
 .intercom-talk[data-look="live"] { background: #2fbf5a; border-color: #2fbf5a; color: var(--paper); }
 
+.intercom-talk.is-ready::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #2fbf5a; }
+.intercom-talk.is-ready[data-look="live"]::before { background: var(--paper); }
+
 /* Beside the turn signals. */
 #controls > #intercom-ride {
   --size: 46px;
@@ -47,6 +50,8 @@
 #intercom ol { display: grid; gap: 6px; padding: 10px 16px 0; list-style: none; }
 #intercom li { display: flex; align-items: center; gap: 9px; }
 #intercom li i { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--color); }
+#intercom li .icon { flex: none; width: 1.1em; height: 1.1em; color: #7fe3a0; visibility: hidden; }
+#intercom li.is-in-voice .icon { visibility: visible; }
 #intercom li span { flex: 1; overflow: hidden; font: 600 1.2rem/1.2 var(--display); text-overflow: ellipsis; white-space: nowrap; }
 #intercom li.is-speaking span { color: #7fe3a0; }
 #intercom li.is-muted span { opacity: 0.55; text-decoration: line-through; }

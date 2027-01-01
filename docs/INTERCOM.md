@@ -24,6 +24,10 @@ sequenceDiagram
 | Riders see each other's address | No | Yes |
 | Cost for us | A public UDP port and its traffic | None, until a relay is needed |
 
+## Who is connected
+
+Each phone tells the room that its voice is connected with the room message `intercom.connected`, when it changes and every 5 seconds. The lists of riders show a microphone beside those names. A dot on the talk button means this phone is connected and the browser allowed the microphone.
+
 ## Privacy
 
 - The microphone is off until the rider first presses the button. It then stays open until they leave the room or the game is out of sight for a minute, because a browser can ask for permission each time it opens. Nothing is sent while the button is up, but the phone shows that the microphone is on.
