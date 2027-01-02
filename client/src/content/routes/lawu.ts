@@ -21,6 +21,11 @@ export default {
     { s: 214, name: "Gondosuli" }, { s: 535, name: "Embun Lawu" }, { s: 3015, name: "Cemoro Kandang" },
     { s: 3218, name: "Batas Jateng-Jatim" }, { s: 3724, name: "Cemoro Sewu" },
   ],
+  photoSpots: [
+    { name: "Gondosuli", s: 232, side: -1 },
+    { name: "Hutan Pinus Lawu", s: 1100, side: 1 },
+    { name: "Cemoro Sewu", s: 3724, side: -1 },
+  ],
   buildings: [
     { model: "gerbang_cemoro_sewu", s: 3724, d: -23.5, turn: -0.6, height: 0.6, radius: 7.5 },
     // Homes in the villages along the way.

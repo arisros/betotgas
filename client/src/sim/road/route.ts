@@ -92,6 +92,16 @@ export interface Circuit {
 /** How the sky looks. "bright" has the sun high, and "overcast" is a closed grey sky that fits rain. */
 export type SkyKind = "sunrise" | "morning" | "bright" | "cloudy" | "overcast" | "dusk" | "sunset";
 
+/** A place beside the road worth a picture. The group stands on the verge with the view behind it. */
+export interface PhotoSpot {
+  name: string;
+  s: number;
+  /** The side with the view. 1 is right. */
+  side: -1 | 1;
+  /** Radians the camera turns from straight off the road towards the end of the route, to frame what stands there. */
+  turn?: number;
+}
+
 /** Everything that makes one road different from another. */
 export interface RouteSpec {
   /** Lowercase letters, digits and dashes, at most 24. Sent to the server. */
@@ -138,6 +148,8 @@ export interface RouteSpec {
   mist?: readonly Stretch[];
   /** Known places and bends in the order they are passed. The map names them. */
   landmarks?: readonly { s: number; name: string }[];
+  /** Where riders stop for a picture, in the order they are passed. */
+  photoSpots?: readonly PhotoSpot[];
   buildings?: readonly Building[];
   water?: Water;
   /** Bridges, whose railings stand along both sides. */

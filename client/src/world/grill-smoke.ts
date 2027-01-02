@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Road } from "../sim/road/road";
-import { facingRoad, STALL_OFFSET } from "./props";
+import { facingRoad } from "./props";
+import { STALL_OFFSET } from "../sim/road/roadside";
 import { Puffs } from "./puffs";
 
 const GRILL_STALL = "lapak_jagung";

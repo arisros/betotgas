@@ -13,6 +13,10 @@ export default {
     [80, 0], [80, -110], [50, 0], [70, 75], [30, 0], [100, 0],
   ],
   slope: { average: -0.035, waves: [{ height: 0.035, length: 47 }, { height: 0.015, length: 19 }] },
+  photoSpots: [
+    { name: "Lembah Kopi", s: 330, side: -1 },
+    { name: "Senja Bukit Kopi", s: 1160, side: -1 },
+  ],
   buildings: [
     // Homes in the villages along the way.
     home(48, 21, 0.2, 2.5), home(51, -20, -0.2, -1.5), home(71, 21, -0.2, 2.5), home(422, 21, -0.1, 2.5),

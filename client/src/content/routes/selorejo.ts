@@ -39,6 +39,10 @@ export default {
     { start: 4500, left: "valley", right: "cliff" },
   ],
   forest: [{ start: 0, end: 160 }, { start: 1150, end: 1300 }, { start: 2820, end: 3450 }, { start: 3760, end: 4050 }],
+  photoSpots: [
+    { name: "Sawah Ngantang", s: 2400, side: 1 },
+    { name: "Waduk Selorejo", s: 4440, side: 1 },
+  ],
   buildings: [
     // Homes in the villages along the way.
     home(172, -18, -0.2), home(180, 19, -0.1), home(198, -18, -0.1), home(203, 19, -0.1), home(224, -18),

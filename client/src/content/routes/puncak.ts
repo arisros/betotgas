@@ -27,6 +27,14 @@ export default {
     { s: 10590, name: "Warpat" }, { s: 10719, name: "Telaga Warna" },
     { s: 10851, name: "Puncak Pass" }, { s: 11260, name: "Tugu Kecap" },
   ],
+  photoSpots: [
+    { name: "Kebun Teh Gunung Mas", s: 5462, side: -1 },
+    { name: "Letter S", s: 7849, side: -1 },
+    { name: "Bukit Paralayang", s: 8149, side: 1 },
+    { name: "Huruf Puncak", s: 8733, side: -1 },
+    { name: "Puncak Pass", s: 10856, side: 1 },
+    { name: "Lembah Cianjur", s: 11260, side: -1 },
+  ],
   buildings: [
     { model: "gerbang_taman_safari", s: 165, d: 28, turn: 0.5, height: 0.2, radius: 11 },
     home(420, -25, 0.2, 0.4), home(500, -26, -0.1, 0.4), home(780, -24, 0, 0.4), home(835, -26, 0.2, 0.4), home(1010, -25, -0.2, 0.4),

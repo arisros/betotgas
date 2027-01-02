@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HOME } from "../content/homes";
 import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
-import { lonelyStops, places, type PlaceKind } from "../sim/road/roadside";
+import { lonelyStops, places, STALL_OFFSET, type PlaceKind } from "../sim/road/roadside";
 import type { Building } from "../sim/road/route";
 import { detailMaterial, markExtras } from "./density";
 import { moveWind } from "./foliage";
@@ -14,8 +14,6 @@ import { PADDY_FAR, PADDY_NEAR, paddiesOf } from "./paddy-land";
 import { bankAt, bankHeight, type RoadsidePad } from "./terrain";
 
 const SIGN_OFFSET = 5.6;
-/** Metres from the centre of the road to a warung or stall. */
-export const STALL_OFFSET = 8.4;
 /** Out of the way of a bike that pulls onto a forecourt. */
 const OPEN_SIGN_OFFSET = 6.4;
 const SHARP_BEND = 0.011;

@@ -66,6 +66,11 @@ const route: RouteSpec = {
     { s: 8215, name: "Alun-Alun Batu" },
     { s: 8310, name: "Bianglala" },
   ],
+  photoSpots: [
+    { name: "Patung Sapi", s: 824, side: 1 },
+    { name: "Payung", s: 1364, side: -1 },
+    { name: "Lembah Songgoriti", s: 3300, side: -1 },
+  ],
   buildings: [
     // The cow statue at the turning to Coban Rondo, where part 2 ends.
     { model: "gerbang_coban_rondo", s: 824, d: 24, turn: 1.0, height: 0, radius: 14 },

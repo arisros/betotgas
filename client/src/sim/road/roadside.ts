@@ -45,6 +45,8 @@ export function stopFrontages(route: Stops, side: -1 | 1): Stretch[] {
   });
 }
 
+/** Metres from the centre line to the middle of a warung or stall. */
+export const STALL_OFFSET = 8.4;
 /** Metres from the centre line to the far edge of the paved lot before a shop, where a rider can park. */
 export const LOT_EDGE = 7.8;
 /** Metres from the centre line to the front of a shop. */
