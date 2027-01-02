@@ -3,7 +3,7 @@ import { saveProfile } from "../../game/profile";
 import { build, find, slots } from "../../game/shell";
 import { normalizeRoomCode } from "../../net/room";
 
-const BAD_CODE = "Kode room isinya 6 huruf atau angka, tanpa I, L, O, 0 dan 1.";
+const BAD_CODE = "Kode touring isinya 6 huruf atau angka, tanpa I, L, O, 0 dan 1.";
 
 /** A small form that closes by itself once `take` accepts what is typed. `take` answers with a problem, or null. */
 function createForm(id: string, title: string, field: string, submit: string) {
@@ -60,8 +60,8 @@ export function createNameSheet(profile: RiderProfile) {
 
 export function createCodeSheet() {
   const open = createForm(
-    "code-sheet", "Punya kode?",
-    `<input id="room-code" maxlength="8" aria-label="Kode room" placeholder="ABC234" autocapitalize="characters" spellcheck="false" />`, "Masuk room",
+    "code-sheet", "Ikut Touring",
+    `<label>Kode touring <input id="room-code" maxlength="8" placeholder="ABC234" autocapitalize="characters" spellcheck="false" /></label>`, "Ikut",
   );
   return (then: (roomCode: string) => void) => open("", (text) => {
     const roomCode = normalizeRoomCode(text);

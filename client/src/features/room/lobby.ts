@@ -40,7 +40,7 @@ export function createLobby({ onStart, onInvite, onLeave }: LobbyEvents): Lobby 
   const element = build(`
     <section id="lobby" aria-label="Kumpul sebelum jalan">
       <div id="lobby-invitation">
-        <p id="lobby-room" class="plate" aria-label="Kode room"></p>
+        <p id="lobby-room" class="plate" aria-label="Kode touring"></p>
         <p id="lobby-route" class="board"></p>
         <button type="button" id="lobby-invite" class="confirm">Kirim link</button>
       </div>

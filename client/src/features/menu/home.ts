@@ -34,7 +34,7 @@ export function createHome({ profile, road }: Game, events: HomeEvents): Home {
       <button type="button" id="open-bike" class="pick"><img alt="" draggable="false" /><span><small>Motor</small><b></b></span></button>
       <button type="button" id="open-rider" class="pick"><img alt="" draggable="false" /><span><small>Rider</small><b></b></span></button>
       <button type="button" id="ride-room"></button>
-      <button type="button" id="ride-alone" class="primary">Gas</button>
+      <button type="button" id="ride-alone" class="primary"></button>
       <p id="menu-message" role="alert"></p>
     </section>`);
   slots.menu.append(element);
@@ -71,8 +71,8 @@ export function createHome({ profile, road }: Game, events: HomeEvents): Home {
     },
     say: (text) => (part("#menu-message").textContent = text),
     showShare(share) {
-      alone.textContent = share === null ? "Gas" : `${Math.round(share * 100)}%`;
-      alone.setAttribute("aria-label", share === null ? "Gas sendiri" : "Motor masih download");
+      alone.textContent = share === null ? "Gas Solo" : `${Math.round(share * 100)}%`;
+      alone.setAttribute("aria-label", share === null ? "Gas Solo" : "Motor masih download");
     },
     showInvitation(roomCode) {
       together.textContent = roomCode ? `Masuk ${roomCode}` : "Touring";

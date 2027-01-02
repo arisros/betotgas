@@ -150,33 +150,39 @@ body[data-screen="loading"] #menu {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   padding: 0;
-  background: var(--tank);
+  background: var(--asphalt) var(--photo) var(--photo-place) / cover no-repeat;
 }
-/* In one colour, because the red of the logo is the background here. */
-body[data-screen="loading"] h1 {
-  place-self: center;
-  width: min(74vw, 560px, 130vh);
-  background: var(--on-tank);
-  -webkit-mask: url("/logo.svg") center / contain no-repeat;
-  mask: url("/logo.svg") center / contain no-repeat;
+body[data-photo="bend"] { --photo: url("/loading/bend.avif"); --photo-place: 64% 76%; }
+body[data-photo="cockpit"] { --photo: url("/loading/cockpit.avif"); --photo-place: 46% 40%; }
+body[data-photo="convoy"] { --photo: url("/loading/convoy.avif"); --photo-place: 44% 78%; }
+body[data-screen="loading"] h1 { width: min(42vw, 480px); margin: calc(var(--top) + 6px) var(--left); filter: drop-shadow(0 1px 5px rgb(28 20 22 / 0.8)); }
+@media (max-aspect-ratio: 1/1) {
+  body[data-screen="loading"] h1 { justify-self: center; width: min(78vw, 480px); margin-top: 8vh; }
 }
-body[data-screen="loading"] h1 img { visibility: hidden; }
-#loading { --loaded: 0%; color: var(--on-tank); font: 600 1.3rem/1.2 var(--display); }
-#loading:not(:has(p)) { padding: 20px var(--right) calc(var(--bottom) + 20px) var(--left); text-align: center; }
-/* The number rides along the road below it. */
-#loading p {
+/* A road with its centre line, lit as far as the download got. */
+#loading {
+  --loaded: 0%;
   position: relative;
-  left: var(--loaded);
-  display: inline-grid;
-  justify-items: end;
-  padding: 0 var(--right) 6px var(--left);
-  transform: translateX(calc(-1 * var(--loaded)));
-  white-space: nowrap;
+  display: grid;
+  align-content: end;
+  height: clamp(84px, 16vh, 150px);
+  padding: 0 var(--right) calc(var(--bottom) - 4px) var(--left);
+  background: var(--asphalt);
+  font: 600 1.3rem/1.2 var(--display);
 }
-#loading b { font: italic 800 clamp(4rem, 20vh, 7rem) / 0.86 var(--display); font-variant-numeric: tabular-nums; }
-#loading-road { --dashes: repeating-linear-gradient(90deg, var(--on-tank) 0 44px, transparent 0 74px); position: relative; height: clamp(64px, 20vh, 150px); background: var(--asphalt); }
-#loading-road::before, #loading-road::after { content: ""; position: absolute; top: calc(50% - 5px); left: 0; width: 100%; height: 10px; background: var(--dashes); opacity: 0.2; }
-#loading-road::after { width: var(--loaded); opacity: 1; }
+#loading::before, #loading::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  left: 0;
+  width: 100%;
+  height: 7px;
+  background: repeating-linear-gradient(90deg, var(--paper) 0 44px, transparent 0 74px);
+  opacity: 0.2;
+}
+#loading::after { width: var(--loaded); opacity: 1; }
+#loading p { display: flex; align-items: baseline; justify-content: space-between; }
+#loading b { font: italic 800 clamp(2.4rem, 9vh, 4rem) / 0.8 var(--display); font-variant-numeric: tabular-nums; }
 body:not([data-screen="loading"]) #loading { display: none; }
 body:is([data-screen="ride"], [data-screen="pause"], [data-screen="finish"]) #menu { display: none; }
 body:is([data-screen="ride"], [data-screen="pause"], [data-screen="finish"]) #hud { display: block; }

@@ -77,7 +77,7 @@ export default {
       if (screen === "menu") pages.goHome();
     });
 
-    const enterCode = build(`<button type="button" id="enter-code">Punya kode?</button>`);
+    const enterCode = build(`<button type="button" id="enter-code">Ikut Touring</button>`);
     offerRoomChanges(game).append(enterCode);
     enterCode.addEventListener("click", () => askCode((roomCode) => {
       if (roomCode === game.roomCode) return;

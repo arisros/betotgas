@@ -20,7 +20,7 @@ const INVITE = `<circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c0-3.6 2.8-5.6 
 const REJECTIONS: Record<RejectReason, string> = {
   full: `Room ini udah penuh, maksimal ${MAX_PLAYERS} motor.`,
   version: "Versi game berubah. Muat ulang halaman ini.",
-  invalid: "Nama atau kode room ditolak server.",
+  invalid: "Nama atau kode touring ditolak server.",
 };
 const ROUTE_PROBLEMS = {
   unknown: "Rute room ini belum ada di game lo. Muat ulang halaman ini.",
@@ -69,7 +69,7 @@ async function invite(roomCode: string | null, route: string): Promise<void> {
     }
   } catch (error) {
     const wasCancelled = error instanceof DOMException && error.name === "AbortError";
-    if (!wasCancelled) showNotice(`Kode room: ${roomCode}`);
+    if (!wasCancelled) showNotice(`Kode touring: ${roomCode}`);
   }
 }
 
