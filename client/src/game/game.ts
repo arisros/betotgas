@@ -61,6 +61,8 @@ export class Game {
   /** Everyone in the room, this rider too. Empty alone and while the connection is gone. */
   roster: readonly RosterEntry[] = [];
   ownId: number | null = null;
+  /** Who leads the room, also while it is a stand-in. Null alone. */
+  leaderId: number | null = null;
   /** Takes everyone in the room to another route. Null for a rider who does not lead a room. */
   changeRoomRoute: ((routeId: string) => void) | null = null;
   /** Opens the voice of the room, or null when there is none. A new connection gets a new one. */
