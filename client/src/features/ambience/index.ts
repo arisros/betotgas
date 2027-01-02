@@ -23,8 +23,10 @@ export default {
     const friends = new Map<number, FriendBike>();
     const surroundings = { ride: game.ride, road: game.road, friends };
     game.onFrame(() => {
-      for (const id of friends.keys()) if (!game.friends.has(id)) friends.delete(id);
+      for (const id of friends.keys()) if (!game.friends.has(id) || game.offBike.has(id)) friends.delete(id);
       for (const [id, friend] of game.friends) {
+        // A parked bike has its engine off.
+        if (game.offBike.has(id)) continue;
         let sound = friends.get(id);
         if (!sound) friends.set(id, (sound = createSound()));
         hear(sound, friend);

@@ -55,8 +55,8 @@ export default {
     document.addEventListener("visibilitychange", () => (document.hidden ? sound.suspend() : sound.resume()));
 
     game.onFrame(() => {
-      const { telemetry, controls, isPlaying, screen } = game;
-      sound.update({ telemetry, isHonking: isPlaying && controls.isHonking, isRiding: isPlaying && screen !== "pause" });
+      const { telemetry, controls, isPlaying, isParked, screen } = game;
+      sound.update({ telemetry, isHonking: isPlaying && !isParked && controls.isHonking, isRiding: isPlaying && screen !== "pause", isEngineOn: !isParked });
     });
   },
 } satisfies Feature;

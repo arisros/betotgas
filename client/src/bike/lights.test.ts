@@ -98,3 +98,16 @@ test("a mesh with four lenses glows in four places, each outside its glass", () 
   expect(Math.max(...places.map(({ z }) => z))).toBeGreaterThan(0.5);
   expect(Math.min(...places.map(({ z }) => z))).toBeLessThan(-0.9);
 });
+
+test("a bike that is off shines nowhere, and lights up again with the engine", () => {
+  const { lights, headlamp } = bikeWithLamps();
+  lights.fitSpotLamps(true, true);
+  lights.signal = "left";
+  lights.isOn = false;
+  lights.update(false, 0.016, FROM_AHEAD);
+  expect([strengthOf(headlamp), lights.beam.intensity, lights.isLit.left]).toEqual([0, 0, false]);
+  lights.isOn = true;
+  lights.update(false, 0.016, FROM_AHEAD);
+  expect(strengthOf(headlamp)).toBeGreaterThan(0);
+  expect(lights.beam.intensity).toBeGreaterThan(0);
+});

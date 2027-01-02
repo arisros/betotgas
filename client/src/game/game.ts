@@ -26,6 +26,8 @@ const MAX_CATCH_UP_SECONDS = 0.1;
 const MENU_START = 60;
 const MENU_SPEED = 11;
 const ROAD_START = 10;
+/** Nobody touches the bars of a parked bike. */
+const HANDS_OFF: RideInput = { throttle: 0, frontBrake: 0, rearBrake: 0, steer: 0, isLifting: false, isStanding: false };
 /** Radians a bike leans on its side stand. */
 const STAND_LEAN = -0.13;
 
@@ -162,7 +164,7 @@ export class Game {
     this.restart();
   }
 
-  /** Stands the bike here, without its rider and without physics. `heading` is radians to the right of the road. */
+  /** Stands the bike here with the engine off, without its rider and without physics. `heading` is radians to the right of the road. */
   park(s: number, d: number, heading: number): void {
     this.isParked = true;
     this.placeRide({ s, d, heading, lean: STAND_LEAN });
@@ -280,6 +282,10 @@ export class Game {
   /** Before the first throttle the rider holds the brakes, so the bike does not roll down a slope. */
   private readControls(seconds: number): void {
     const asked = this.controls.read(seconds);
+    if (this.isParked) {
+      this.input = HANDS_OFF;
+      return;
+    }
     if (this.autopilotSpeed !== null) return;
     const isWaiting = this.rideSeconds === 0 && this.ride.speed === 0 && asked.throttle === 0 && !asked.isBackingUp;
     this.input = isWaiting ? { ...asked, frontBrake: 1, rearBrake: 1 } : asked;

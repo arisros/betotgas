@@ -24,6 +24,9 @@
 /* With the other buttons gone it joins the corner, left of invite and pause. */
 body.is-minimal #controls > #intercom-ride { top: var(--top); bottom: auto; left: auto; right: calc(var(--right) + 112px); margin: 0; }
 
+/* Off the bike the other buttons are gone, and the talk goes on. */
+body.is-resting #controls > #intercom-ride { top: var(--top); bottom: auto; left: auto; right: var(--right); margin: 0; }
+
 #intercom-gathering { display: flex; gap: 10px; }
 #intercom-lobby { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; touch-action: none; }
 #intercom-gathering .intercom-open { flex: none; padding-inline: 14px; }

@@ -15,6 +15,8 @@ export interface SoundState {
   telemetry: Telemetry;
   isHonking: boolean;
   isRiding: boolean;
+  /** Off while the bike stands by itself. */
+  isEngineOn: boolean;
 }
 
 /** What a rider can turn up or down on its own: their engine, their tyres and brakes, the weather and animals, everybody else, and the menu. */
@@ -131,14 +133,14 @@ export class Sound {
     if (this.voices?.context.state !== "running") this.voices?.context.resume().catch(() => {});
   }
 
-  update({ telemetry, isHonking, isRiding }: SoundState): void {
+  update({ telemetry, isHonking, isRiding, isEngineOn }: SoundState): void {
     if (!this.voices) return;
     const { tyres, knocks, slide } = this.voices;
     const isSliding = !isRiding && this.isSampling("road");
     const isSamplingEngine = !isRiding && this.isSampling("engine");
     const isPedalled = this.engine instanceof PedalVoice;
     const sample = isPedalled ? PEDALLING_SAMPLE : this.engine instanceof MotorVoice ? DRIVING_SAMPLE : {};
-    this.engine?.update(isSamplingEngine ? { ...telemetry, ...sample } : telemetry, isRiding || isSamplingEngine);
+    this.engine?.update(isSamplingEngine ? { ...telemetry, ...sample } : telemetry, (isRiding && isEngineOn) || isSamplingEngine);
     tyres.update(isSliding ? { ...telemetry, ...SLIDING } : telemetry, isRiding || isSliding);
     knocks.update(telemetry, isRiding, !isPedalled);
     slide.update(telemetry, isRiding);
