@@ -11,6 +11,8 @@ interface Question {
   shows: PictureKind | "color" | "route" | "name";
   /** The id of the choice that is on now. */
   current(): string;
+  /** A second line below the name. */
+  detail?(id: string): string;
   choose(id: string): void;
 }
 
@@ -43,7 +45,7 @@ export function stack(rows: readonly Choices[]): Choices {
 }
 
 /** A row of cards to pick one from. */
-export function createChoices({ id: groupId, title, choices, shows, current, choose }: Question): Choices {
+export function createChoices({ id: groupId, title, choices, shows, current, detail, choose }: Question): Choices {
   const element = build(`<fieldset class="choices"><legend></legend></fieldset>`);
   element.id = groupId;
   find(element, "legend").textContent = title;
@@ -56,6 +58,11 @@ export function createChoices({ id: groupId, title, choices, shows, current, cho
     const sample = sampleOf(shows, id);
     if (sample) face.prepend(sample);
     find(face, "b").textContent = name;
+    if (detail) {
+      const line = build(`<small></small>`);
+      line.textContent = detail(id);
+      face.append(line);
+    }
     radio.addEventListener("change", () => choose(id));
     element.append(card);
     return radio;

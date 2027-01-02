@@ -1,6 +1,3 @@
-.release { margin: 0; font-size: 0.85rem; opacity: 0.75; user-select: text; -webkit-user-select: text; }
-#pause-extras > .release { order: 3; text-align: center; }
-
-@media (max-height: 460px) {
-  #pause-extras > .release { grid-column: 1 / -1; }
-}
+.release { margin: 0; font-size: 0.75rem; opacity: 0.75; user-select: text; -webkit-user-select: text; }
+#menu > .release { position: fixed; top: calc(var(--top) + 44px); left: calc(var(--left) + 4px); text-shadow: 0 1px 4px rgb(28 20 22 / 0.9); }
+#pause-extras > .release { order: 3; font-size: 0.75rem; }
