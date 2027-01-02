@@ -203,6 +203,11 @@ export function startingState(s = 10, d = LANE_CENTER): RideState {
   };
 }
 
+/** The same ride on another bike, which can have fewer gears. */
+export function rideOnWith(state: RideState, tuning: BikeTuning): RideState {
+  return { ...state, gear: Math.min(state.gear, tuning.gearSpeeds.length - 1) };
+}
+
 /** How a tyre is used besides its load. `lock` and `sidewaysLoss` say how much of its hold a locked wheel has given up. */
 interface TyreUse { cornering: number; grip: number; lock: number; sidewaysLoss: number; demandCost?: number }
 

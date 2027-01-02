@@ -18,13 +18,13 @@ export const BONES: readonly JointName[] = [...LIMBS, "torso", "chest", ...FINGE
 /** Where each part turns, as the model was drawn, in the bike's own frame. */
 export type RestJoints = Record<JointName, THREE.Vector3>;
 
-const STANDING_HIP_SHIFT = new THREE.Vector3(0, 0.2, -0.02);
+const STANDING_HIP_SHIFT = new THREE.Vector3(0, 0.27, -0.03);
 /** Off the saddle and over the pedals. */
 const PEDALLING_HIP_SHIFT = new THREE.Vector3(0, 0.3, -0.24);
 /** Over the feet. Higher than any leg is long, so the legs end up nearly straight. */
 const UPRIGHT_HIP_SHIFT = new THREE.Vector3(0, 0.32, -0.33);
 const SEATED_LEAN = THREE.MathUtils.degToRad(8);
-const STANDING_LEAN = THREE.MathUtils.degToRad(20);
+const STANDING_LEAN = THREE.MathUtils.degToRad(13);
 const UPRIGHT_LEAN = THREE.MathUtils.degToRad(3);
 const UPRIGHT_BOW = 0.4;
 const UPRIGHT_ELBOW = new THREE.Vector3(0.12, -0.05, 0.05);
@@ -60,7 +60,7 @@ const LOW_SEAT_HIPS_FORWARD = 0.14;
 const HEAD_SHIFT = new THREE.Vector3(0, 0.06, 0.055);
 /** The head is drawn ahead of the shoulders, which makes a straight back look hunched. */
 const HEAD_OVER_SHOULDERS = new THREE.Vector3(0, -0.018, 0.035);
-const LEAN_OF_HEAD_SHIFT = STANDING_LEAN - SEATED_LEAN;
+const LEAN_OF_HEAD_SHIFT = THREE.MathUtils.degToRad(12);
 const MOST_HEAD_SHIFT = 1.7;
 const NOD = THREE.MathUtils.degToRad(8);
 const TORSO_TURN_SHARE = 0.6;
@@ -71,7 +71,7 @@ const ANKLE_HEIGHT = 0.12;
 const WRIST_FROM_GRIP = new THREE.Vector3(0.005, 0.023, 0.04);
 const SEATED_ELBOW = new THREE.Vector3(0.035, -0.12, 0.06);
 const TUCKED_ELBOW = new THREE.Vector3(0.075, -0.12, 0.03);
-const STANDING_ELBOW = new THREE.Vector3(0.127, 0, 0.04);
+const STANDING_ELBOW = new THREE.Vector3(0.06, -0.12, 0.05);
 const KNEE = new THREE.Vector3(0.06, 0.06, -0.16);
 /** Radians the bike leans when the rider hangs in as far as they go. */
 const FULL_LEAN = 0.75;

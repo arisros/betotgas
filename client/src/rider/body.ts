@@ -4,6 +4,7 @@ import { buildOf } from "../content/builds";
 import type { Models } from "../content/models";
 import type { WornOutfit } from "../content/rider-look";
 import { wrapInCloth } from "./cloth";
+import { wrapInFace } from "./face";
 import { BONES, KNUCKLE_SLANT, LIMBS, SIDES, type JointName, type RestJoints, type Side } from "./joints";
 import { proportionsOf, shapeJoints, shapePart } from "./proportions";
 import { wrapInSkin } from "./skin";
@@ -31,6 +32,9 @@ const NEXT_JOINT: Partial<Record<string, string>> = { upper_arm: "lower_arm", lo
 const WAIST = new THREE.Vector3(0, 0.24, -0.042);
 /** Metres above and below the waist over which the jacket folds. */
 const WAIST_FOLD = 0.11;
+/** How much the jacket's shoulder follows the arm, and the metres from the joint over which that fades. */
+const SHOULDER_PULL = 0.5;
+const SHOULDER_REACH = [0.05, 0.15] as const;
 /** From the knuckles down and back to the middle of the grip, which the fingers curl around. */
 const GRIP_BELOW_KNUCKLES = 0.037;
 const GRIP_BEHIND_KNUCKLES = 0.014;
@@ -107,6 +111,8 @@ function planBody(models: Models, outfit: WornOutfit): BodyPlan {
     worn[name] = [{ piece, group }];
     const lock = hair?.getObjectByName(name);
     if (hair && lock) worn[name].push({ piece: hair, group: lock });
+    const face = name === "head" && piece !== models.rider && models.rider.getObjectByName(name);
+    if (face) worn[name].push({ piece: models.rider, group: face });
     drawn[name] = new THREE.Vector3().setFromMatrixPosition(group.matrixWorld).applyMatrix4(FACING_FORWARD);
   }
   drawn.chest = drawn.torso.clone().add(WAIST);
@@ -121,6 +127,11 @@ function planBody(models: Models, outfit: WornOutfit): BodyPlan {
   const chestShares: BoneShares = ({ y }) => {
     const chest = THREE.MathUtils.smoothstep(y - rest.chest.y, -WAIST_FOLD, WAIST_FOLD);
     return [["torso", 1 - chest], ["chest", chest]];
+  };
+  const jacketShares: BoneShares = (point) => {
+    const side = point.x < 0 ? "left" : "right";
+    const pull = SHOULDER_PULL * (1 - THREE.MathUtils.smoothstep(point.distanceTo(rest[`upper_arm_${side}`]), ...SHOULDER_REACH));
+    return [...chestShares(point).map(([bone, share]) => [bone, share * (1 - pull)] as const), [`upper_arm_${side}`, pull]];
   };
   const wristOf = (name: JointName) => {
     const side = SIDES.find((candidate) => name === `lower_arm_${candidate}` || name === `hand_${candidate}`);
@@ -137,7 +148,8 @@ function planBody(models: Models, outfit: WornOutfit): BodyPlan {
         drawnPart.applyMatrix4(node.matrixWorld).applyMatrix4(FACING_FORWARD);
         shapePart(drawnPart, name, drawn, rest, proportions);
         const material: string = node.material.name;
-        const part = material === "skin" ? wrapInSkin(drawnPart, wristOf(name)) : wrapInCloth(drawnPart, rest[name], axisOf(name, rest));
+        const part = material === "face" || material === "hair" ? wrapInFace(drawnPart, rest[name], proportions.head, node.name === "ears")
+          : material === "skin" ? wrapInSkin(drawnPart, wristOf(name)) : wrapInCloth(drawnPart, rest[name], axisOf(name, rest));
         place(part, name);
         if (!wornBy.has(material)) wornBy.set(material, { piece, mesh: node.name });
         byMaterial.set(material, [...(byMaterial.get(material) ?? []), part]);
@@ -152,7 +164,7 @@ function planBody(models: Models, outfit: WornOutfit): BodyPlan {
       const side = SIDES.find((candidate) => name === `hand_${candidate}`);
       skinTo(part, side ? handShares(side, rest) : () => [[name, 1]]);
     }),
-    torso: layersOf(["torso"], (part) => skinTo(part, chestShares)),
+    torso: layersOf(["torso"], (part) => skinTo(part, jacketShares)),
     head: layersOf(["head"], fromJoint),
     wornBy,
   };

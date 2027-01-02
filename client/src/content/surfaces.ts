@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { drawBytes, type Pixel } from "./noise";
 
 /** One uniform for every extra map, so that turning them off compiles no shader during a ride. */
 export const surfaceDetail = { value: 1 };
@@ -102,17 +103,11 @@ export function tileNoise(u: number, v: number, columns: number, rows: number, s
   );
 }
 
-type Pixel = (u: number, v: number) => readonly [number, number, number];
+/** A repeating square of numbers, drawn from a function that gives red, green, blue and alpha from 0 to 1. */
+export const drawData = (pixel: Pixel, size = SIZE): THREE.DataTexture => dataTexture(drawBytes(pixel, size), size);
 
-/** A repeating square of numbers, drawn from a function that gives red, green and blue from 0 to 1. */
-export function drawData(pixel: Pixel, size = SIZE): THREE.DataTexture {
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const [r, g, b] = pixel(x / size, y / size);
-      data.set([r * 255, g * 255, b * 255, 255], (y * size + x) * 4);
-    }
-  }
+/** A repeating square from its bytes. */
+export function dataTexture(data: Uint8Array<ArrayBuffer>, size: number): THREE.DataTexture {
   const texture = new THREE.DataTexture(data, size, size);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
@@ -177,6 +172,7 @@ interface Finish {
 
 const BIKE_FINISHES: Record<string, Finish> = {
   paint: { draw: drawLacquer, tile: 0.16, relief: 0.07, roughness: 0.1, metalness: 0.45 },
+  accent: { draw: drawLacquer, tile: 0.16, relief: 0.07, roughness: 0.25, metalness: 0.1 },
   metal: { draw: drawBrushed, tile: 0.2, relief: 0.2, roughness: 0.2, metalness: 1, brighten: 1.7 },
   silver: { draw: drawBrushed, tile: 0.2, relief: 0.2, roughness: 0.24, metalness: 1, brighten: 2 },
   gold: { draw: drawBrushed, tile: 0.2, relief: 0.2, roughness: 0.32, metalness: 1 },

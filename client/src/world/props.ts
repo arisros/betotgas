@@ -4,6 +4,8 @@ import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
 import { lonelyStops, places, type PlaceKind } from "../sim/road/roadside";
 import type { Building } from "../sim/road/route";
+import { moveWind } from "./foliage";
+import { bundGrass, PADDY_SOIL, paddyWater, plantRice, RICE_GREENS, type Planted } from "./paddy";
 import { PADDY_FAR, PADDY_NEAR, paddiesOf } from "./paddy-land";
 import { bankAt, bankHeight, type RoadsidePad } from "./terrain";
 
@@ -342,39 +344,20 @@ function createBoard(road: Road, run: RoadsidePad[], title: string, line: string
   return board;
 }
 
-const BUND = new THREE.Color(0xa3b04e);
+const BUND = new THREE.Color(0x7f9546);
 const SOIL = new THREE.Color(0x7d6946);
-const RICE_COLORS = [0xb4d450, 0xcbd658, 0xe6cf5c, 0x9ccb4c].map((hex) => new THREE.Color(hex));
 
 /** Stairs up a hill. Above a valley they stay level, since a stop there ends at a steep drop. */
 const HILL_TERRACES = { levels: 5, rise: 0.5, back: 15.8 };
 const VALLEY_TERRACES = { levels: 4, rise: 0, back: 13 };
-
-export function riceTuft(): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const colors: number[] = [];
-  for (let blade = 0; blade < 7; blade++) {
-    const turn = blade * 2.4;
-    const lean = 0.1 + (blade % 3) * 0.07;
-    const height = 0.52 - (blade % 3) * 0.07;
-    const [x, z] = [Math.sin(turn), Math.cos(turn)];
-    positions.push(-z * 0.035, 0, x * 0.035, z * 0.035, 0, -x * 0.035, x * lean, height, z * lean);
-    colors.push(0.5, 0.55, 0.45, 0.5, 0.55, 0.45, 1.15, 1.1, 1);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  const upward = positions.map((_, index) => (index % 3 === 1 ? 1 : 0));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(upward, 3));
-  return geometry;
-}
 
 /** Rice in shallow water, with a few paddies that were only just planted. */
 function createRiceTerraces(road: Road, run: RoadsidePad[], models: Models): THREE.Object3D[] {
   const earth: THREE.BufferGeometry[] = [];
   const water: THREE.BufferGeometry[] = [];
   const huts: Item[] = [];
-  const tufts: { matrix: THREE.Matrix4; color: THREE.Color }[] = [];
+  const tufts: Planted[] = [];
+  const edges: THREE.Vector3[] = [];
   const placement = new THREE.Object3D();
 
   for (const field of fieldsOf(road, run)) {
@@ -387,7 +370,7 @@ function createRiceTerraces(road: Road, run: RoadsidePad[], models: Models): THR
     earth.push(sweep(road, field, 1.8, (s) => levels.flatMap((level) => {
       const near = edge(level, s);
       return [
-        { distance: near, y: level ? surface(level - 1) - 0.05 : -0.4, color: SOIL },
+        { distance: near, y: level ? surface(level - 1) - 0.05 : -0.4, color: PADDY_SOIL },
         { distance: near + 0.1, y: surface(level) + 0.14, color: BUND },
         { distance: near + 0.36, y: surface(level) + 0.14, color: BUND },
         { distance: near + 0.44, y: surface(level) - 0.05, color: SOIL },
@@ -398,6 +381,12 @@ function createRiceTerraces(road: Road, run: RoadsidePad[], models: Models): THR
     if (isUphill) huts.push({ model: models.hut, s: hutStop, d: side * 10.5, y: surface(2) - 0.35, turn: facingRoad(side) });
     for (const level of levels) {
       const y = surface(level);
+      for (let s = from; s < to; s += 0.24) {
+        // On top of the bund and down its face.
+        const isOnTop = random() < 0.6;
+        const place = road.toWorld(s, side * (edge(level, s) + (isOnTop ? between(0.08, 0.4) : between(0, 0.06))));
+        edges.push(new THREE.Vector3(place.x, place.y + y + (isOnTop ? 0.1 : between(-0.3, 0)), place.z));
+      }
       water.push(sweep(road, field, 1.8, (s) => [
         { distance: edge(level, s) + 0.4, y, color: BUND },
         { distance: edge(level + 1, s) + 0.05, y, color: BUND },
@@ -412,7 +401,7 @@ function createRiceTerraces(road: Road, run: RoadsidePad[], models: Models): THR
           earth.push(wallAcross(road, side, end, width, [y - 0.1, y + 0.14], BUND));
         }
         const isFlooded = random() < 0.3;
-        const color = RICE_COLORS[Math.floor(random() * RICE_COLORS.length)]!;
+        const color = RICE_GREENS[Math.floor(random() * RICE_GREENS.length)]!;
         for (let s = start + 0.45; s < end - 0.3; s += isFlooded ? 0.8 : 0.42) {
           const last = Math.min(edge(level + 1, s) - 0.1, back - 0.8);
           for (let distance = edge(level, s) + 0.62; distance < last; distance += 0.38) {
@@ -420,7 +409,7 @@ function createRiceTerraces(road: Road, run: RoadsidePad[], models: Models): THR
             const world = road.toWorld(s + between(-0.07, 0.07), side * (distance + between(-0.05, 0.05)));
             placement.position.set(world.x, world.y + y - 0.03, world.z);
             placement.rotation.y = random() * Math.PI * 2;
-            placement.scale.setScalar(isFlooded ? between(0.4, 0.55) : between(0.85, 1.2));
+            placement.scale.setScalar(isFlooded ? between(0.32, 0.42) : between(0.66, 0.84));
             placement.updateMatrix();
             tufts.push({ matrix: placement.matrix.clone(), color: color.clone().multiplyScalar(between(0.85, 1.1)) });
           }
@@ -429,18 +418,10 @@ function createRiceTerraces(road: Road, run: RoadsidePad[], models: Models): THR
       }
     }
   }
-  const rice = new THREE.InstancedMesh(
-    riceTuft(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), tufts.length,
-  );
-  tufts.forEach(({ matrix, color }, index) => {
-    rice.setMatrixAt(index, matrix);
-    rice.setColorAt(index, color);
-  });
-  const mirror = new THREE.MeshStandardMaterial({ color: 0x8a8672, roughness: 0.1, metalness: 0.6 });
+  const pond = new THREE.Mesh(mergeGeometries(water), paddyWater());
+  pond.onBeforeRender = moveWind;
   return [
-    new THREE.Mesh(mergeGeometries(earth), leafMaterial()),
-    new THREE.Mesh(mergeGeometries(water), mirror),
-    rice,
+    new THREE.Mesh(mergeGeometries(earth), leafMaterial()), pond, plantRice(tufts), bundGrass(edges, random),
     ...(huts.length ? [mergeModels(road, huts)] : []),
   ];
 }
@@ -451,8 +432,6 @@ const PADDY_WIDTH = (PADDY_FAR - PADDY_NEAR) / PADDY_LEVELS;
 const PADDY_RISE = 0.22;
 /** Only the levels beside the road have single plants. Further out the colour of the plot is enough. */
 const PADDY_PLANTED_LEVELS = 2;
-const PADDY_CHUNK = 100;
-const PADDY_GREENS = [0x8fb83a, 0x7aa832, 0xa9bf45, 0xc4bd52].map((hex) => new THREE.Color(hex));
 
 /** Terraces that follow the land: stepping down into a valley, and gently up across flat ground. */
 function createPaddies(road: Road): THREE.Object3D[] {
@@ -460,8 +439,8 @@ function createPaddies(road: Road): THREE.Object3D[] {
   if (paddies.length === 0) return [];
   const earth: THREE.BufferGeometry[] = [];
   const water: THREE.BufferGeometry[] = [];
-  /** Plants by stretch of road, so the ones out of sight are not drawn. */
-  const tufts = new Map<number, { matrix: THREE.Matrix4; color: THREE.Color }[]>();
+  const tufts: Planted[] = [];
+  const edges: THREE.Vector3[] = [];
   const placement = new THREE.Object3D();
 
   for (const field of paddies) {
@@ -485,12 +464,17 @@ function createPaddies(road: Road): THREE.Object3D[] {
     }).flat()));
 
     for (let level = 0; level < PADDY_LEVELS; level++) {
+      for (let s = from; level <= PADDY_PLANTED_LEVELS && s < to; s += 0.3) {
+        const place = road.toWorld(s, side * (edge(level, s) + between(0.05, 0.42)));
+        const top = Math.max(level ? surface(level - 1, s) : ground(s, edge(level, s)) - 0.3, surface(level, s)) + 0.1;
+        edges.push(new THREE.Vector3(place.x, place.y + top, place.z));
+      }
       let start = from;
       while (start < to) {
         const end = to - start < 20 ? to : start + between(10, 17);
         const plot = { side, from: start, to: end };
         const isFlooded = random() < 0.28;
-        const color = PADDY_GREENS[Math.floor(random() * PADDY_GREENS.length)]!;
+        const color = RICE_GREENS[Math.floor(random() * RICE_GREENS.length)]!;
         (isFlooded ? water : earth).push(sweep(road, plot, 3, (s) => [
           { distance: edge(level, s) + 0.4, y: surface(level, s), color },
           { distance: edge(level + 1, s) + 0.05, y: surface(level, s), color },
@@ -507,11 +491,9 @@ function createPaddies(road: Road): THREE.Object3D[] {
               const world = road.toWorld(at, side * (distance + between(-0.1, 0.1)));
               placement.position.set(world.x, world.y + surface(level, at) - 0.03, world.z);
               placement.rotation.y = random() * Math.PI * 2;
-              placement.scale.setScalar(isFlooded ? between(0.5, 0.7) : between(1.1, 1.5));
+              placement.scale.setScalar(isFlooded ? between(0.38, 0.5) : between(0.8, 1.05));
               placement.updateMatrix();
-              const chunk = Math.floor(at / PADDY_CHUNK);
-              if (!tufts.has(chunk)) tufts.set(chunk, []);
-              tufts.get(chunk)!.push({ matrix: placement.matrix.clone(), color: color.clone().multiplyScalar(between(0.95, 1.25)) });
+              tufts.push({ matrix: placement.matrix.clone(), color: color.clone().multiplyScalar(between(0.95, 1.25)) });
             }
           }
         }
@@ -526,18 +508,9 @@ function createPaddies(road: Road): THREE.Object3D[] {
       }
     }
   }
-  const tuft = riceTuft();
-  const leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const rice = [...tufts.values()].map((chunk) => {
-    const mesh = new THREE.InstancedMesh(tuft, leaf, chunk.length);
-    chunk.forEach(({ matrix, color }, index) => {
-      mesh.setMatrixAt(index, matrix);
-      mesh.setColorAt(index, color);
-    });
-    return mesh;
-  });
-  const mirror = new THREE.MeshStandardMaterial({ color: 0x8a8672, roughness: 0.1, metalness: 0.6 });
-  return [new THREE.Mesh(mergeGeometries(earth), leafMaterial()), new THREE.Mesh(mergeGeometries(water), mirror), ...rice];
+  const pond = new THREE.Mesh(mergeGeometries(water), paddyWater());
+  pond.onBeforeRender = moveWind;
+  return [new THREE.Mesh(mergeGeometries(earth), leafMaterial()), pond, plantRice(tufts), bundGrass(edges, random)];
 }
 
 const TEA_COLORS = [0x5f8a34, 0x6c963a, 0x547d30].map((hex) => new THREE.Color(hex));

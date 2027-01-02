@@ -1,6 +1,6 @@
 import { buildOf, BUILDS } from "../../content/builds";
 import { BIKES, OUTFITS, ROUTES } from "../../content/catalog";
-import { BODIES, dressedAs, HELMET_COLORS, HELMET_STYLES, HELMETS, VISOR_COLORS } from "../../content/rider-look";
+import { BARE_SKIN, BODIES, dressedAs, HELMET_COLORS, HELMET_STYLES, HELMETS, SKIN_COLORS, VISOR_COLORS } from "../../content/rider-look";
 import type { RiderProfile } from "../../content/rider-profile";
 import type { Game } from "../../game/game";
 import { BIKE_COLORS } from "../../game/profile";
@@ -8,7 +8,7 @@ import { createChoices, stack } from "./choices";
 import { createRouteNote } from "./routes";
 import { createTabs } from "./tabs";
 
-const COLOR_NAMES = ["Merah", "Kuning", "Hijau", "Biru", "Krem", "Hitam", "Coklat"];
+const COLOR_NAMES = ["Merah", "Kuning", "Hijau", "Biru", "Krem", "Hitam", "Coklat", "Perak"];
 const ICONS = {
   route: `<circle cx="6" cy="18.500" r="2" /><circle cx="18" cy="5.500" r="2" /><path d="M8 18.500h7.500a3.250 3.250 0 0 0 0-6.500h-7a3.250 3.250 0 0 1 0-6.500H16" />`,
   bike: `<circle cx="5.5" cy="16.5" r="3" /><circle cx="18.500" cy="16.5" r="3" /><path d="M5.500 16.500l4-6h5.500l3.500 6M15 10.500L13.500 6.500H17M7 10.500h3" />`,
@@ -77,6 +77,10 @@ export function createGarage(game: Game, { openRoute, onLoadFailed }: GarageEven
     ] },
     { id: "rider", name: "Rider", iconPaths: ICONS.rider, rows: [
       createChoices({ id: "bodies", title: "Badan", shows: "body", choices: BODIES, current: () => worn().body, choose: (body) => change({ body }) }),
+      createChoices({
+        id: "skin-colors", title: "Warna kulit", shows: "color", choices: SKIN_COLORS,
+        current: () => worn().colors.skin ?? BARE_SKIN, choose: (skinColor) => change({ skinColor }),
+      }),
       createChoices({ id: "builds", title: "Postur", shows: "build", choices: BUILDS, current: () => buildOf(profile.build).id, choose: (build) => change({ build }) }),
     ] },
     { id: "outfit", name: "Baju", iconPaths: ICONS.outfit, rows: [

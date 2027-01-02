@@ -1,4 +1,4 @@
-import type { Object3D } from "three";
+import { BufferAttribute, Mesh, type Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { RouteSpec } from "../sim/road/route";
 import { BUILDINGS } from "./buildings";
@@ -38,6 +38,17 @@ export interface Models extends Pick<Looks, "bikes" | "wardrobe"> {
   stalls: ReadonlyMap<string, Object3D>;
 }
 
+/** Bikes arrive with small normals, which cannot be merged with the parts that the game makes itself. */
+function unpackNormals(model: Object3D): void {
+  model.traverse((node) => {
+    if (!(node instanceof Mesh)) return;
+    const normal = node.geometry.getAttribute("normal");
+    if (!normal?.normalized) return;
+    const floats = Float32Array.from({ length: normal.count * 3 }, (_, part) => normal.getComponent(Math.floor(part / 3), part % 3));
+    node.geometry.setAttribute("normal", new BufferAttribute(floats, 3));
+  });
+}
+
 /** Only what this route and this rider need. Without a rider it loads every bike and all clothes. */
 export async function loadModels(onProgress: (share: number) => void, route?: RouteSpec, look?: Look): Promise<Models> {
   const loader = new GLTFLoader();
@@ -55,6 +66,7 @@ export async function loadModels(onProgress: (share: number) => void, route?: Ro
   };
   const looks =new Looks(async (url, onShare) => {
     const { scene } = await loader.loadAsync(url, ({ loaded, total }) => onShare(total > 0 ? loaded / total : 0));
+    unpackNormals(scene);
     return scene;
   });
   const loadByName = async (urls: ReadonlyMap<string, string>) =>

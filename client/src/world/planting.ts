@@ -102,6 +102,10 @@ export function createStretch(plant: Plant, middle: THREE.Vector3, matrices: rea
     reach = Math.max(reach, Math.hypot(matrix.elements[12]!, matrix.elements[13]!, matrix.elements[14]!));
   });
   near.onBeforeRender = moveWind;
+  if (plant.shade) {
+    near.customDepthMaterial = plant.shade;
+    near.userData.shadesRoad = true;
+  }
   stretch.addLevel(near);
   if (far) {
     const distant = new THREE.InstancedMesh(far.geometry, material, 0);
@@ -152,6 +156,54 @@ function isInWaterView(road: Road, s: number, d: number, isLow: boolean, random:
   if (isLow) return false;
   const across = road.toWorld(s, Math.sign(d) * WATER_VIEW / 2);
   return lake.outside(across.x, across.z) < WATER_VIEW / 2 && random() > TALL_PLANTS_BEFORE_WATER;
+}
+
+/** Trees per chunk and side on the hills behind the roadside, and the metres from the road between which they stand. */
+const HILL_TREES: Record<NonNullable<RouteSpec["climate"]>, readonly (readonly [PlantKind, number])[]> = {
+  lowland: [["tree", 22], ["palm", 4]], highland: [["tree", 14], ["pine", 14]], mountain: [["tree", 14], ["pine", 20]],
+};
+const HILL_REACH = [38, 165] as const;
+const HILL_TREES_AMONG_TEA = 0.12;
+
+/** Distant trees that give the hills an uneven edge. They are never near, so they only have the simple shape. */
+export function plantHills(road: Road, terrain: Terrain, clearance?: Clearance): THREE.Group {
+  const planted = new THREE.Group();
+  const plants = createPlants();
+  const random = seededRandom(97);
+  const placement = new THREE.Object3D();
+  const middle = new THREE.Vector3();
+  const [nearest, farthest] = HILL_REACH;
+  for (let start = road.start; start < road.end; start += CHUNK_LENGTH) {
+    for (const side of [-1, 1]) {
+      const centre = road.toWorld(Math.min(start + CHUNK_LENGTH / 2, road.end), (side * (nearest + farthest)) / 2);
+      middle.set(centre.x, centre.y, centre.z);
+      for (const [kind, count] of HILL_TREES[road.route.climate ?? "lowland"]) {
+        const { far, material } = plants[kind];
+        const matrices: THREE.Matrix4[] = [];
+        const tints: THREE.Color[] = [];
+        for (let index = 0; index < count; index++) {
+          const s = start + random() * CHUNK_LENGTH;
+          const distance = nearest + (farthest - nearest) * random();
+          const scale = 0.9 + random() * 0.9;
+          const isKept = random() > road.teaShareAt(s) * (1 - HILL_TREES_AMONG_TEA);
+          if (s > road.end || !isKept || isInTown(road, s) || hidesTheView(road, s, side)) continue;
+          const { x, z } = road.toWorld(s, side * distance);
+          // Inside a bend this can be another part of the road.
+          if (terrain.distanceToRoad(x, z) < nearest - 4 || clearance?.isOnOtherRoad(x, z, 8)) continue;
+          if ((waterLand(road)?.outside(x, z) ?? 9) < 4 || riverLand(road)?.isTaken(s, side * distance, 3)) continue;
+          if (lawnShareAt(road, s, side * distance) > 0.1) continue;
+          placement.position.set(x, terrain.heightAt(x, z) - (kind === "tree" ? 2 : 0.5), z).sub(middle);
+          placement.rotation.y = random() * Math.PI * 2;
+          placement.scale.set(scale * (0.8 + random() * 0.4), scale, scale);
+          placement.updateMatrix();
+          matrices.push(placement.matrix.clone());
+          tints.push(new THREE.Color().setHSL(0.19 + random() * 0.12, 0.2, 0.5 + random() * 0.28));
+        }
+        if (matrices.length > 0) planted.add(createStretch({ geometry: far!.geometry, material }, middle, matrices, tints));
+      }
+    }
+  }
+  return planted;
 }
 
 /** Plants in short stretches of road, so the ones out of view are skipped. */
@@ -220,10 +272,12 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         const bank = distance < 24 ? y + bankAt(road, s, side * distance) : -Infinity;
         placement.position.set(x, Math.max(bank, terrain.heightAt(x, z)) - 0.06, z).sub(middle);
         placement.rotation.set((random() - 0.5) * 0.16, random() * Math.PI * 2, (random() - 0.5) * 0.16);
-        placement.scale.setScalar(scale);
+        // Some trees are slender, so a row of them has no two alike.
+        const width = isLow ? scale : scale * (0.74 + 0.26 * ((index * 0.618) % 1));
+        placement.scale.set(width, scale, width);
         placement.updateMatrix();
         matrices.push(placement.matrix.clone());
-        tints.push(new THREE.Color().setHSL(0.13 + random() * 0.09, 0.3, 0.68 + random() * 0.24));
+        tints.push(new THREE.Color().setHSL(0.17 + random() * 0.12, 0.2, 0.6 + random() * 0.3));
       }
       if (matrices.length > 0) planted.add(createStretch(plant, middle, matrices, tints));
     }
