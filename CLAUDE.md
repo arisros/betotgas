@@ -30,8 +30,9 @@ One ticket changes one area. Each area is a folder, so people do not meet in the
 Create `client/src/features/<name>/index.ts` with a default export that has `mount(game)`. It is found by itself, so there is no list to edit.
 
 - Add elements to a place in `slots` from `game/shell.ts`, and keep the styles in the feature's own `style.css`.
+- Put a button that comes and goes during the ride in `slots.hud`, which lies above the area for steering.
 - Read `game.ride`, `game.input` and `game.friends`. Listen with `game.events.on` and `game.onFrame`.
-- Read who is in the room from `game.roster`, who talks from `game.speaking` and who is connected to the voice from `game.inVoice`, and listen for `roster`, `speaking` and `inVoice`.
+- Read who is in the room from `game.roster`, who leads it from `game.leaderId`, who talks from `game.speaking` and who is connected to the voice from `game.inVoice`, and listen for `roster`, `speaking` and `inVoice`.
 - Use the colours of `game/shell.css`: `--tank` only for the start button, the open throttle and progress, `--paper` for text and what is chosen, `--board` for routes and places, `--marking` only for warnings.
 - Add a camera with `game.cameraViews`, a small button on the menu with `slots.corner`, a pause menu entry with `slots.pause`, a lobby entry with `slots.lobby`, a result after the finish with `slots.finish`, and a choice on the settings screen with `slots.settings` and `game/setting-rows.ts`.
 - Set `isOffByDefault: true` while it is unfinished, and open the game with `?with=<name>` to try it.
