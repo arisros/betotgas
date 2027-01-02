@@ -27,8 +27,8 @@ export interface Quality {
 
 /** From the best picture to the fastest. Each step gives up one thing. */
 export const QUALITY_STEPS: readonly Quality[] = [
-  { pixelRatio: 2, shadowSize: 2048, shadowReach: 16, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
-  { pixelRatio: 1.6, shadowSize: 2048, shadowReach: 16, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
+  { pixelRatio: 2, shadowSize: 2048, shadowReach: 26, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
+  { pixelRatio: 1.6, shadowSize: 2048, shadowReach: 26, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
   { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: true, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
   { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: true, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },
   { pixelRatio: 1.6, shadowSize: 1024, shadowReach: 7, drawDistance: 340, mirrorInterval: 2, hasMotionBlur: false, hasOverlay: false, hasGlow: true, hasFullPlants: true, hasFullSurfaces: true, hasReflections: true },

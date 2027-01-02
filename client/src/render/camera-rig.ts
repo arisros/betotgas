@@ -28,6 +28,8 @@ const KNEES_SOAK_UP = 0.6;
 
 /** Radians the rider looks down. Upright they look further down, which leaves room for the buttons below the handlebar. */
 const LOOK_DOWN = { sideways: 0.34, upright: 0.46 };
+/** Radians more on the pegs, so the bars stay in view from higher up. */
+const STANDING_LOOK_DOWN = 0.17;
 /** Degrees from the bottom to the top of the picture. */
 const COCKPIT_VIEW = { sideways: 74, upright: 94 };
 /** Metres from the grip to the outside of the hand, and back to the wrist. */
@@ -81,7 +83,7 @@ export class CameraRig {
     const { heading: bendHeading } = road.at(pose.s + 6 + pose.speed * 0.6);
     const lookHeading = heading + pose.heading * 0.6 + (bendHeading - heading) * 0.45;
     const hold = this.camera.aspect < 1 ? "upright" : "sideways";
-    const lookPitch = Math.atan(grade) - LOOK_DOWN[hold] + pose.wheelie * 0.45 - this.braking * BRAKE_NOD;
+    const lookPitch = Math.atan(grade) - LOOK_DOWN[hold] - pose.standing * STANDING_LOOK_DOWN + pose.wheelie * 0.45 - this.braking * BRAKE_NOD;
     this.camera.rotation.set(lookPitch, -lookHeading, -pose.lean * (0.55 + feel * 0.13), "YXZ");
     // Never narrower than the view that `stepBackToShow` fits the hands into.
     this.zoomTo(COCKPIT_VIEW[hold] + Math.max(feel * COCKPIT_WIDEN[hold] - this.braking * BRAKE_NARROW, 0));

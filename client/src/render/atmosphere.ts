@@ -3,6 +3,7 @@ import type { RouteSpec } from "../sim/road/route";
 import { copyOfAir, mixAirs, skyAt, type Air } from "./air";
 import { Glow } from "./glow";
 import type { Quality } from "./graphics";
+import { addGroundingToShaders, Grounding } from "./grounding";
 import { CLEAR_GLOW, cloudPhoto, setSunInAir, Sky, SUN_GLOW_GLSL, sunInAir } from "./sky";
 
 /** Where the haze of rain ends, as a share of the draw distance, and where it starts. */
@@ -17,6 +18,10 @@ const CLEAR_START_SHARE = 0.4;
 const MIST_START = 4;
 const MIST_END = 85;
 const SUNLIGHT_IN_MIST = 0.9;
+/** Metres towards the sun from which things still cast a shadow. */
+const SUN_DISTANCE = 45;
+const ORIGIN = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 /** The draw distance the sky was built for. */
 const SKY_DRAW_DISTANCE = 340;
 
@@ -89,7 +94,10 @@ export class Atmosphere {
   private readonly skylight: THREE.HemisphereLight;
   private readonly sky: Sky;
   private readonly glow: Glow;
+  readonly grounding: Grounding;
   private drawDistance = SKY_DRAW_DISTANCE;
+  private readonly shadowTurn = new THREE.Matrix4();
+  private readonly shadowMiddle = new THREE.Vector3();
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -105,6 +113,7 @@ export class Atmosphere {
     this.sky = new Sky(this.air, mountain, this.fog.color, skyline);
     setSunInAir(this.air);
     replaceFog();
+    addGroundingToShaders();
     // Drawn once for the usual sky. Later skies only dim it, because a new one would stop the picture for a moment.
     scene.environment = reflectionsOf(new Sky(copyOfAir(usual)));
     // Once more when the clouds are here, so that paint and water mirror them too.
@@ -117,6 +126,12 @@ export class Atmosphere {
     }, () => {});
     scene.fog = this.fog;
     this.glow = new Glow(scene);
+    this.grounding = new Grounding(scene);
+    const gatherGlow = scene.onBeforeRender;
+    scene.onBeforeRender = (...picture) => {
+      gatherGlow.apply(scene, picture);
+      this.grounding.gather(picture[2]);
+    };
     this.sun.shadow.normalBias = 0.03;
     scene.add(this.skylight, this.sun, this.sun.target, this.sky);
   }
@@ -136,9 +151,20 @@ export class Atmosphere {
       shadow.map = null;
     }
     Object.assign(shadow.camera, {
-      left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 1, far: 60,
+      left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 1, far: SUN_DISTANCE * 2,
     });
     shadow.camera.updateProjectionMatrix();
+    this.grounding.setShadowReach(shadowReach);
+  }
+
+  /** The place nearest to the bike where the shadow map covers the same squares of road, so the edges of shadows do not crawl. */
+  private middleOfShadows(bike: THREE.Vector3): THREE.Vector3 {
+    const { shadow } = this.sun;
+    const texel = (shadow.camera.right - shadow.camera.left) / shadow.mapSize.x;
+    this.shadowTurn.lookAt(this.air.sunDirection, ORIGIN, UP);
+    const middle = this.shadowMiddle.copy(bike).applyMatrix4(this.shadowTurn.transpose());
+    middle.set(Math.round(middle.x / texel) * texel, Math.round(middle.y / texel) * texel, middle.z);
+    return middle.applyMatrix4(this.shadowTurn.transpose());
   }
 
   /** Lights the scene with the sky over this place on the road. */
@@ -174,7 +200,8 @@ export class Atmosphere {
     this.sky.update(mist, performance.now() / 1000, weather);
     this.glow.setMist(mist);
     this.sky.position.copy(camera);
-    this.sun.target.position.copy(bike);
-    this.sun.position.copy(this.air.sunDirection).multiplyScalar(30).add(bike);
+    const middle = this.middleOfShadows(bike);
+    this.sun.target.position.copy(middle);
+    this.sun.position.copy(this.air.sunDirection).multiplyScalar(SUN_DISTANCE).add(middle);
   }
 }
