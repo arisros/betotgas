@@ -38,7 +38,7 @@ export default {
     rightFootrest: [0.165, 0.31, 0.07],
     dashboard: { position: [0, 1.005, -0.345], tilt: -0.628, turnsWithBars: true },
     plate: { position: [0, 0.57, 0.985], tilt: -0.49 },
-    frontPlate: { position: [0, 0.655, -0.77], tilt: -0.35 },
+    frontPlate: { position: [0, 0.678, -0.7], tilt: -0.35 },
     suspension: {
       rake: 0.47,
       armPivot: [0.36, -0.11],

@@ -37,7 +37,7 @@ export default {
     leansAhead: 0.42,
     dashboard: { position: [0, 0.969, -0.534], tilt: -0.524 },
     plate: { position: [0, 0.668, 0.98], tilt: -0.49 },
-    frontPlate: { position: [0, 0.655, -0.84], tilt: -0.35 },
+    frontPlate: { position: [0, 0.68, -0.79], tilt: -0.35 },
     suspension: {
       rake: 0.419,
       armPivot: [0.4, -0.17],
