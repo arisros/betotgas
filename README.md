@@ -49,6 +49,7 @@
 | Steer | Drag on the left half, or tilt the phone (set it in the pause menu) | Left and right, or A and D |
 | Wheelie on a scooter | Hold Angkat, tap it to balance, let go to come down | Left Shift with the throttle open |
 | Wheelie on a bike with a clutch | Hold Kopling and Gas until the engine is loud, let Kopling go, then balance with Gas and Belakang: slide down or the front goes over | The same with Left Shift, Up and Space |
+| Shift gears by hand, on a bike with a clutch | Set Gigi motor kopling to Manual in the settings, then Naik and Turun. Tap Gas on the way down to match the revs | E up, Q down |
 | Stand on the pegs | Berdiri | F |
 | Push backwards with the feet | Stop, then hold Mundur | Stop, then hold R |
 | Cockpit camera | Handlebar icon | C |

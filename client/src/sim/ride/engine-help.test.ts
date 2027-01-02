@@ -31,12 +31,13 @@ function rideFor(seconds: number, state: RideState, input: Partial<RideInput>, t
 const cruising = (speed: number, tuning: BikeTuning): RideState =>
   ({ ...rideFor(3, { ...startingState(), speed: kmh(speed), gear: tuning.gearSpeeds.length - 1 }, { throttle: 0.2 }, tuning), speed: kmh(speed) });
 
-/** Brakes from 70 to 45 km/h with both levers, and keeps the highest revs of the way. */
+/** Brakes with both levers from half of the last gear's speed to less than a third, and keeps the highest revs of the way. */
 function brake(lever: number, tuning: BikeTuning, { heat = 0, grade = 0 } = {}) {
-  let state: RideState = { ...cruising(70, tuning), frontHeat: heat, rearHeat: heat };
+  const fastest = tuning.gearSpeeds.at(-1)!;
+  let state: RideState = { ...cruising(fastest * 0.5 * 3.6, tuning), frontHeat: heat, rearHeat: heat };
   if (tuning.hasSteplessGearbox) state.gear = 0;
   let revs = 0;
-  for (let time = 0; time < 20 && state.speed > kmh(45); time += STEP_SECONDS) {
+  for (let time = 0; time < 20 && state.speed > fastest * 0.3; time += STEP_SECONDS) {
     state = step(state, { ...coast, frontBrake: lever, rearBrake: lever }, plainRoad(grade), tuning);
     revs = Math.max(revs, state.engineSpeed);
   }
@@ -46,7 +47,7 @@ function brake(lever: number, tuning: BikeTuning, { heat = 0, grade = 0 } = {}) 
 test.each(ENGINE_BIKES)("a hard stop of $id revs the engine to help the brakes, and never past the limiter", ({ tuning }) => {
   const gentle = brake(0.2, tuning);
   const hard = brake(1, tuning);
-  expect(hard.revs).toBeGreaterThan(gentle.revs + 0.1);
+  expect(hard.state.engineSpeed).toBeGreaterThan(gentle.state.engineSpeed + 0.1);
   expect(hard.revs).toBeLessThan(0.95);
   expect(hard.state.crashes).toBe(0);
 });
