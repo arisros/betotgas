@@ -57,15 +57,15 @@ const groupGains = () => SOUND_GROUPS.map((group) => output!.groups[group].gain.
 
 test("full volume changes nothing, and each group turns down on its own", () => {
   const sound = startOnPhone({});
-  expect(groupGains()).toEqual([1, 1, 1, 1]);
+  expect(groupGains()).toEqual([1, 1, 1, 1, 1]);
   sound.setVolume("nature", 0.5);
   sound.setVolume("others", 0);
-  expect(groupGains()).toEqual([1, 1, 0.25, 0]);
+  expect(groupGains()).toEqual([1, 1, 0.25, 0, 1]);
 });
 
 test("a volume chosen before the first ride counts from its first sound", () => {
   startOnPhone({}, (sound) => sound.setVolume("engine", 0));
-  expect(groupGains()).toEqual([0, 1, 1, 1]);
+  expect(groupGains()).toEqual([0, 1, 1, 1, 1]);
 });
 
 test("sound that is switched on again has the volume it had", () => {
