@@ -1,0 +1,14 @@
+#catch-up {
+  position: absolute;
+  top: calc(var(--top) + 8px);
+  left: 50%;
+  display: grid;
+  min-height: 56px;
+  padding: 6px 22px;
+  transform: translateX(-50%);
+}
+#catch-up[hidden] { display: none; }
+#catch-up small { font-size: 0.85rem; opacity: 0.75; }
+#catch-up-fade { position: fixed; inset: 0; background: var(--asphalt); opacity: 0; pointer-events: none; }
+/* Upright, the speed and the points fill the top. */
+@media (max-width: 600px) and (min-height: 461px) { #catch-up { top: calc(var(--top) + 128px); } }
