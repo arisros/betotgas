@@ -7,8 +7,8 @@ import type { BikeTuning } from "./tuning";
 
 const COMFORTABLE_CORNERING = 3.6;
 
-/** Where a finished rider parks, on the verge in front of the plaza. */
-const PARKED_D = -3.7;
+/** Metres from the tarmac to where a finished rider parks, on the verge in front of the plaza. */
+const PARKED_OFF = 0.5;
 const PARKED_SHARE = 0.62;
 /** Metres between two parked riders. */
 const SPOT_SPACING = 3.4;
@@ -58,7 +58,7 @@ export function arrivalInput(state: RideState, road: Road, tuning: BikeTuning, s
   const frontPower = brakePower(state.frontHeat);
   const fullBraking = tuning.frontBrake * frontPower + tuning.rearBrake * 0.5 * brakePower(state.rearHeat);
   const brake = needed > GENTLE_BRAKING ? Math.min(needed / fullBraking, HARDEST_BRAKE / frontPower, 1) : 0;
-  const d = state.speed > PULL_OVER_SPEED || left > PULL_OVER_DISTANCE ? LANE_CENTER : PARKED_D;
+  const d = state.speed > PULL_OVER_SPEED || left > PULL_OVER_DISTANCE ? LANE_CENTER : -road.halfWidthAt(state.s) - PARKED_OFF;
   const steer = steerTowards(d, state, road, tuning);
   return {
     throttle: brake === 0 && state.speed < ROLLING_SPEED ? 0.6 : 0, frontBrake: brake, rearBrake: brake * 0.5,
@@ -73,11 +73,13 @@ export function autopilotInput(state: RideState, road: Road, tuning: BikeTuning,
   const d = isTurningIn ? LANE_CENTER + fork.side * (INTO_FORK + FORK_MARGIN) : LANE_CENTER;
   const steer = steerTowards(d, state, road, tuning);
 
+  // A descent takes some of the braking, so the bike slows down earlier for a bend on one.
+  const braking = Math.max(2.5 + Math.min(road.at(state.s).grade, 0) * GRAVITY, 1);
   let wantedSpeed = topSpeed;
   for (let ahead = 0; ahead < 60; ahead += 5) {
     const bend = Math.abs(road.at(road.advance(state.s, ahead, d)).curvature);
     const bendSpeed = Math.sqrt(COMFORTABLE_CORNERING / Math.max(bend, 1e-4));
-    wantedSpeed = Math.min(wantedSpeed, Math.sqrt(bendSpeed ** 2 + 2 * 2.5 * ahead));
+    wantedSpeed = Math.min(wantedSpeed, Math.sqrt(bendSpeed ** 2 + 2 * braking * ahead));
   }
   const brake = Math.min(Math.max((state.speed - wantedSpeed - 0.5) / 4, 0), 0.6);
   return {

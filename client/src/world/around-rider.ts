@@ -34,7 +34,7 @@ export function verge(road: Road, clearance: Clearance): (s: number, d: number) 
   const bridges = river ? [river.data.channel.bridge, river.data.river.bridge] : [];
   return (s, d) => {
     const side = Math.sign(d);
-    if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1)) return null;
+    if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1) || road.route.circuit) return null;
     if (isOnShopLot(shopLots(road.route), s, side, Math.abs(d), 0.5) || isInPaddy(road, s, side, Math.abs(d))) return null;
     // A stop has its forecourt here.
     if (road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PAD_HALF_LENGTH)) return null;

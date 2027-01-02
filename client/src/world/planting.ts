@@ -182,6 +182,8 @@ const HILL_TREES: Record<NonNullable<RouteSpec["climate"]>, readonly (readonly [
   lowland: [["tree", 22], ["palm", 4]], highland: [["tree", 14], ["pine", 14]], mountain: [["tree", 14], ["pine", 20]],
 };
 const HILL_REACH = [38, 165] as const;
+/** Metres around a circuit that stay open, for the stands and the view of the track. */
+const CIRCUIT_TREES = 112;
 const HILL_TREES_AMONG_TEA = 0.12;
 
 /** Distant trees that give the hills an uneven edge. They are never near, so they only have the simple shape. */
@@ -208,7 +210,7 @@ export function plantHills(road: Road, terrain: Terrain, clearance?: Clearance):
           if (s > road.end || !isKept || isInTown(road, s) || hidesTheView(road, s, side)) continue;
           const { x, z } = road.toWorld(s, side * distance);
           // Inside a bend this can be another part of the road.
-          if (terrain.distanceToRoad(x, z) < nearest - 4 || clearance?.isOnOtherRoad(x, z, 8)) continue;
+          if (terrain.distanceToRoad(x, z) < (road.route.circuit ? CIRCUIT_TREES : nearest - 4) || clearance?.isOnOtherRoad(x, z, 8)) continue;
           if ((waterLand(road)?.outside(x, z) ?? 9) < 4 || riverLand(road)?.isTaken(s, side * distance, 3)) continue;
           if (lawnShareAt(road, s, side * distance) > 0.1) continue;
           placement.position.set(x, terrain.heightAt(x, z) - (kind === "tree" ? 2 : 0.5), z).sub(middle);
@@ -261,7 +263,7 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         const scale = size[0] + (size[1] - size[0]) * random();
         const isLow = height * scale < LOW_PLANT_HEIGHT;
         // A town has paving and houses where the country has plants.
-        if (isInTown(road, s)) return;
+        if (isInTown(road, s) || road.route.circuit) return;
         const leafReach = radius * scale;
         const distance = Math.max(
           nearest + (farthest - nearest) * random() ** 1.5, leafReach + (isLow ? LOW_LEAF_EDGE : HIGH_LEAF_EDGE),

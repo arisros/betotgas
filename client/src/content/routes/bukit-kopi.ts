@@ -1,4 +1,5 @@
 import type { RouteSpec } from "../../sim/road/route";
+import { home } from "../homes";
 import { shop } from "../shops";
 
 export default {
@@ -13,6 +14,11 @@ export default {
   ],
   slope: { average: -0.035, waves: [{ height: 0.035, length: 47 }, { height: 0.015, length: 19 }] },
   buildings: [
+    // Homes in the villages along the way.
+    home(48, 21, 0.2, 2.5), home(51, -20, -0.2, -1.5), home(71, 21, -0.2, 2.5), home(422, 21, -0.1, 2.5),
+    home(423, -21, 0.1, -1.5), home(472, 21, 0.2, 2.5), home(496, 21, 0.1, 2.5), home(543, -20, -0.1, -1.5),
+    home(864, 22, 0, 2.5), home(865, -20, 0.2, -1.5), home(893, -21, 0.2, -1.5), home(931, 22, -0.1, 2.5),
+    home(1018, 21, 0.1, 2.5), home(1073, 22, 0.2, 2.5), home(1111, 21, 0.1, 2.5),
     // Shops of the roadside.
     shop("indomart", 123, 1), shop("mbg", 447, 1), shop("pecel", 792, 1),
     shop("padang", 1092, 1),

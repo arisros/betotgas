@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
+import { landslidesOf } from "../content/routes/hazards/landslides";
 import { SHOP_FRONT, shopLots } from "../sim/road/roadside";
 import { PUDDLE_TILE, drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
 import { hillMaterial } from "./hill-surface";
@@ -49,9 +50,15 @@ export interface RoadsidePad {
 /** Height above the road for each distance from its centre. */
 const CLIFF: readonly (readonly [number, number])[] = [[5.8, -0.1], [7.5, 0.7], [10, 3.2], [14, 6], [19, 7.5], [25, 4.5]];
 const VALLEY: readonly (readonly [number, number])[] = [[5.8, -0.1], [8, -0.9], [12, -4], [20, -9.5]];
+/** A cliff that stands over the rail. Its corners are at `BANK_OFFSETS`, so the face needs no more triangles. */
+const CLOSE_CLIFF: typeof CLIFF = [[5.8, -0.1], [6.6, 0.15], [7.5, 3.4], [8.7, 5], [10, 5.4], [12, 7.8], [14, 8.4], [19, 9.4], [25, 6]];
+/** Metres over which a close cliff rises from the usual bank and sinks back into it. */
+const CLOSE_BLEND = 14;
 const PAD_HEIGHT = -0.12;
 /** Where the land is level with the road, the hills wait this far before they rise. */
 const FLAT_RISE = [30, 90] as const;
+/** Around a circuit, where the stands need level ground. */
+const CIRCUIT_RISE = [110, 230] as const;
 /** Metres that lift the coarse land up to just under level ground. */
 const FLAT_LIFT = 1.6;
 /** Metres from the centre line to where the drawn banks end. */
@@ -134,7 +141,9 @@ export function bankHeight(
 
 /** Metres of the ground above the road beside it, with the pads and the land of large buildings. */
 export function bankAt(road: Road, s: number, d: number): number {
-  const bank = bankHeight(road.pads, s, d, road.cliffShareAt(s, d), road.flatShareAt(s, d));
+  const usual = bankHeight(road.pads, s, d, road.cliffShareAt(s, d), road.flatShareAt(s, d));
+  const close = closeCliffShare(road, s, d);
+  const bank = close === 0 ? usual : THREE.MathUtils.lerp(usual, closeCliffHeight(s, Math.abs(d)), close);
   const river = riverLand(road);
   if (!road.route.buildings && !river) return bank;
   const { x, y, z } = road.toWorld(s, d);
@@ -143,6 +152,20 @@ export function bankAt(road: Road, s: number, d: number): number {
     ? THREE.MathUtils.lerp(buildingLand(road).level(x, z, y + garden), y + garden, lotShare(road, s, d))
     : y + garden;
   return (river ? river.shape(x, z, level) : level) - y;
+}
+
+/** From 0 to 1 where a close cliff stands, so the land rises and sinks without a step. */
+export function closeCliffShare(road: Road, s: number, d: number): number {
+  let share = 0;
+  for (const { start, end, side } of landslidesOf(road.route.id)) {
+    if (side * d > 0) share = Math.max(share, 1 - smoothstep(Math.max(start - s, s - end), 0, CLOSE_BLEND));
+  }
+  return share;
+}
+
+function closeCliffHeight(s: number, distance: number): number {
+  const rough = (noise(s / 5, distance / 3) - 0.5) * 1.8 * smoothstep(distance, 6.6, 8);
+  return profileHeight(CLOSE_CLIFF, distance) + rough;
 }
 
 /** From 0 to 1 on a shop's lot, which keeps to the road on a slope while the land under the shop lies level. */
@@ -240,6 +263,7 @@ export function createTerrain(road: Road): Terrain {
   const town = townOf(road);
   const townShare = ({ way, s }: (typeof samples)[number]) =>
     town && way === road ? smoothstep(s, town.start - 60, town.start + 60) : 0;
+  const [flatTo, risenAt] = road.route.circuit ? CIRCUIT_RISE : FLAT_RISE;
   const surfaceAt = (x: number, z: number) => {
     let nearest = Infinity;
     let nearestSample = 0;
@@ -278,10 +302,10 @@ export function createTerrain(road: Road): Terrain {
     const { tea } = samples[nearestSample]!;
     const built = townShare(samples[nearestSample]!) * (1 - smoothstep(Math.sqrt(nearest), ...TOWN_REACH));
     const distance = Math.sqrt(nearest);
-    const wild = smoothstep(distance, 20, 95);
+    const wild = road.route.circuit ? smoothstep(distance, flatTo, risenAt) : smoothstep(distance, 20, 95);
     const garden = land.gardenAt(x, z);
     const flat = flatSum / weightSum;
-    const rise = THREE.MathUtils.lerp(smoothstep(distance, 10, 32), smoothstep(distance, ...FLAT_RISE), flat);
+    const rise = THREE.MathUtils.lerp(smoothstep(distance, 10, 32), smoothstep(distance, flatTo, risenAt), flat);
     const slope = THREE.MathUtils.lerp(
       -13 * smoothstep(distance, 9, 34) + wild * (hills(x, z) * 0.5 - 6),
       THREE.MathUtils.lerp(11 * rise + FLAT_LIFT * flat + wild * (hills(x, z) + 16), gardenHeight(distance), garden),
@@ -845,7 +869,7 @@ export function createRoadSurface(road: Road, { clearance, hasCentreLine = true 
   // Drawn before other see-through things, so rain and spray stay in front of the road.
   const flat = { transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true };
   const damage = new THREE.MeshLambertMaterial({ ...flat, map: damageTexture(), polygonOffsetFactor: -1 });
-  add(damageGeometry(road), damage).renderOrder = -2;
+  if (!road.route.circuit) add(damageGeometry(road), damage).renderOrder = -2;
 
   const paint = new THREE.MeshLambertMaterial({ ...flat, map: paintWearTexture(), polygonOffsetFactor: -2 });
   const worn = { color: (s: number, d: number) => [1, 1, 1, 0.55 + 0.45 * smoothstep(noise(s / 6, d + 100), 0.2, 0.6)] };

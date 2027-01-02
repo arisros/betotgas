@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { FORK_START } from "../sim/road/fork";
 import { BARRIER_OFFSET, TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
 import { isOnShopLot, shopLots } from "../sim/road/roadside";
-import { createGrassClump, createSeedingGrass, createVergeTuft, moveWind } from "./foliage";
+import { createGrassClump, createVergeTuft, moveWind } from "./foliage";
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
 import { riverLand } from "./river-land";
 import { bankAt, lawnShareAt } from "./terrain";
@@ -19,17 +19,21 @@ const PAD_HALF_LENGTH = 10;
 /** Metres behind the rider that keep their grass, for the mirrors and the camera. */
 const BEHIND = 8;
 
-interface Detail {
-  /** Metres from the camera at which the grass has shrunk away. */
-  reach: number;
-  /** One tuft in this many is drawn near the rider, and half as many again further on. */
-  every: number;
+/** A ring of grass ahead of the rider. The further ones have fewer tufts. */
+interface Ring {
+  /** Metres from the camera where the ring ends. */
+  to: number;
+  /** One tuft in this many is drawn. Each ring's number divides the next one's, so a tuft never leaves on the way in. */
+  stride: number;
 }
 
-const FULL: Detail = { reach: 46, every: 1 };
-const LIGHT: Detail = { reach: 30, every: 2 };
-/** The share of the reach that has all its tufts. */
-const NEAR_SHARE = 0.4;
+/** Each tuft grows in as the rider nears the end of the last ring that draws it, so none pops up. */
+const FULL: Ring[] = [{ to: 40, stride: 1 }, { to: 70, stride: 2 }, { to: 130, stride: 6 }];
+const LIGHT: Ring[] = [{ to: 28, stride: 2 }, { to: 48, stride: 4 }, { to: 85, stride: 8 }];
+/** Clumps are few and cheap, so they stand much further out and show where the grass is long before the tufts do. */
+const FULL_CLUMPS: Ring[] = [{ to: 80, stride: 1 }, { to: 110, stride: 2 }, { to: 150, stride: 4 }];
+const LIGHT_CLUMPS: Ring[] = [{ to: 55, stride: 1 }, { to: 75, stride: 2 }, { to: 100, stride: 4 }];
+const reachOf = (rings: Ring[]) => rings.at(-1)!.to;
 
 interface Tuft {
   matrix: THREE.Matrix4;
@@ -54,6 +58,7 @@ export interface Growth {
   color(patch: number, dryness: number): THREE.Color;
   create: typeof createVergeTuft;
   seed: number;
+  rings: { full: Ring[]; light: Ring[] };
 }
 
 const TUFTS: Growth = {
@@ -65,28 +70,19 @@ const TUFTS: Growth = {
   color: (patch, dryness) => new THREE.Color().setHSL(0.21 - 0.07 * patch * dryness, 0.34, 0.44 + 0.22 * dryness),
   create: createVergeTuft,
   seed: 0,
+  rings: { full: FULL, light: LIGHT },
 };
 
 /** Tall clumps behind the rail, on every road. */
 export const GRASS_CLUMPS: Growth = {
   name: "grass-clumps",
   insideRail: 0,
-  beyondRail: 2,
+  beyondRail: 2.5,
   height: (size, _, isLawn) => (isLawn ? 0.25 : 0.45) + 0.35 * size ** 2,
   color: (patch, dryness) => new THREE.Color().setHSL(0.2 - 0.06 * patch * dryness, 0.34, 0.46 + 0.16 * dryness),
   create: createGrassClump,
   seed: 7,
-};
-
-/** A few large bushes of seeding grass among the clumps. Each is many more triangles, so they are sparse. */
-export const SEEDING_GRASS: Growth = {
-  name: "grass-seeding",
-  insideRail: 0,
-  beyondRail: 0.5,
-  height: (size, _, isLawn) => (isLawn ? 0.35 : 0.6) + 0.4 * size,
-  color: (patch, dryness) => new THREE.Color().setHSL(0.18 - 0.05 * patch * dryness, 0.28, 0.48 + 0.16 * dryness),
-  create: createSeedingGrass,
-  seed: 11,
+  rings: { full: FULL_CLUMPS, light: LIGHT_CLUMPS },
 };
 
 function seededRandom(seed: number): () => number {
@@ -163,14 +159,19 @@ function tuftsOf(road: Road, cell: number, clearance: Clearance, seed: number, g
 export class VergeGrass {
   readonly mesh: THREE.InstancedMesh;
   private readonly setReach: (metres: number) => void;
+  /** For each tuft, the share of the reach where it has grown away. */
+  private readonly lasts: THREE.InstancedBufferAttribute;
   private readonly cells = new Map<number, Tuft[]>();
   private readonly branch: Road | null;
   private filledFor = "";
 
   constructor(private readonly road: Road, private readonly growth: Growth = TUFTS) {
-    const capacity = Math.ceil((FULL.reach + BEHIND) / CELL_LENGTH + 2) * CELL_LENGTH * (growth.insideRail + growth.beyondRail + (growth.extra ?? 0)) * 2;
+    const capacity = Math.ceil((reachOf(growth.rings.full) + BEHIND) / CELL_LENGTH + 2) * CELL_LENGTH * (growth.insideRail + growth.beyondRail + (growth.extra ?? 0)) * 2;
     const { geometry, material, setReach } = growth.create();
     this.setReach = setReach;
+    this.lasts = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+    this.lasts.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("lasts", this.lasts);
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.name = growth.name;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -184,30 +185,33 @@ export class VergeGrass {
   }
 
   update(s: number, isFull: boolean, isDense = false): void {
-    const { reach, every } = isFull ? FULL : LIGHT;
+    const rings = isFull ? this.growth.rings.full : this.growth.rings.light;
+    const reach = reachOf(rings);
     const isOnFork = this.branch !== null && s >= FORK_START;
     const along = isOnFork ? s - FORK_START : s;
     const first = Math.floor((along - BEHIND) / CELL_LENGTH);
-    const last = Math.floor((along + reach) / CELL_LENGTH);
-    const thinFrom = Math.floor((along + reach * NEAR_SHARE) / CELL_LENGTH);
-    const key = `${isOnFork} ${first} ${thinFrom} ${last} ${every} ${isDense}`;
+    const ends = rings.map(({ to }) => Math.floor((along + to) / CELL_LENGTH));
+    const key = `${isOnFork} ${first} ${ends.join(" ")} ${isFull} ${isDense}`;
     if (key === this.filledFor) return;
     this.filledFor = key;
     this.setReach(reach);
     const hasExtras = isDense && isFull;
     const { mesh } = this;
     let count = 0;
-    for (let cell = first; cell <= last; cell++) {
-      const stride = cell > thinFrom ? every * 2 : every;
+    for (let cell = first; cell <= ends.at(-1)!; cell++) {
+      const ring = ends.findIndex((end) => cell <= end);
+      const { stride } = rings[ring]!;
       for (const { matrix, color, rank, isExtra } of this.cell(cell, isOnFork)) {
-        if ((isExtra && !hasExtras) || rank % stride !== 0 || count >= mesh.instanceMatrix.count) continue;
+        // The extra tufts stop with the first ring.
+        if ((isExtra && (!hasExtras || ring > 0)) || rank % stride !== 0 || count >= mesh.instanceMatrix.count) continue;
         mesh.setMatrixAt(count, matrix);
         mesh.setColorAt(count, color);
+        this.lasts.setX(count, (isExtra ? rings[0]! : rings.findLast((each) => rank % each.stride === 0)!).to / reach);
         count++;
       }
     }
     mesh.count = count;
-    for (const attribute of [mesh.instanceMatrix, mesh.instanceColor!]) {
+    for (const attribute of [mesh.instanceMatrix, mesh.instanceColor!, this.lasts]) {
       attribute.clearUpdateRanges();
       attribute.addUpdateRange(0, Math.max(count, 1) * attribute.itemSize);
       attribute.needsUpdate = true;
