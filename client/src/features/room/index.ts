@@ -126,7 +126,7 @@ export default {
       leader = newLeader;
       roster = players;
       ownId = id;
-      Object.assign(game, { roster, ownId });
+      Object.assign(game, { roster, ownId, leaderId: leader?.id ?? null });
       const isLeading = id !== null && leader?.id === id;
       game.changeRoomRoute = isLeading ? (route) => room?.changeRoute(route) : null;
       for (const known of [shares, riding]) {
