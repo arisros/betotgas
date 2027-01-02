@@ -1,7 +1,17 @@
-def hair(part) = part | smooth(70) | mat("hair", color=(0.29,0.22,0.185), roughness=0.45) | group("head", pivot=(0,0.135,1.575))
-def lock(points, scales) = sweep(ellipse2d(1.0,0.72,segs=8), points, scales=scales, cap="flat")
+def hair(part) = part | smooth(75) | mat("hair", color=(0.29,0.22,0.185), roughness=0.45)
+def on_head(part) = part | group("head", pivot=(0,0.135,1.575))
+# client/src/rider/ponytail.ts bends this group from its pivot down.
+def on_tail(part) = part | group("head/tail", pivot=(0,0.322,1.452))
+def lock(points, scales, flat=0.72, segs=5) = sweep(ellipse2d(1.0,flat,segs=segs), points, scales=scales, cap="flat")
 
-nape = lock([(0,0.190,1.480),(0,0.255,1.462),(0,0.318,1.452)],[0.070,0.058,0.024]) | hair()
-tie = lock([(0,0.308,1.455),(0,0.332,1.448)],[0.026,0.026]) | mat("paint", color=(0.78,0.12,0.10), roughness=0.35) | group("head", pivot=(0,0.135,1.575))
-tail = lock([(0,0.324,1.450),(0.004,0.385,1.432),(0.010,0.432,1.385),(0.014,0.456,1.315),(0.008,0.460,1.235),(-0.006,0.446,1.150)],[0.022,0.037,0.045,0.043,0.032,0.004]) | hair()
-strand = lock([(0.010,0.326,1.448),(0.034,0.388,1.420),(0.047,0.430,1.360),(0.042,0.446,1.290),(0.030,0.442,1.225)],[0.012,0.020,0.022,0.015,0.003]) | hair()
+nape = lock([(0,0.190,1.480),(0,0.250,1.466),(0,0.300,1.457),(0,0.322,1.453)],[0.066,0.054,0.031,0.019],0.72,10) | hair() | on_head()
+tie = lock([(0,0.312,1.455),(0,0.331,1.450)],[0.0215,0.0215],0.85,8) | mat("paint", color=(0.78,0.12,0.10), roughness=0.35) | on_head()
+# The line of the tail from the tie to its end, and how far the locks spread around it.
+def fall(t) = (0.318+0.34*t-0.42*t**2+0.15*t**3, 1.452-0.10*t-0.40*t**2+0.17*t**3)
+def spread(t) = 0.006+0.088*t-0.088*t**2
+def strand(turn, out, length, width, drift) = lock([(out*spread(t)*cos(rad(turn))+drift*t**2, fall(t)[0]+0.75*out*spread(t)*sin(rad(turn)), fall(t)[1]) for t in [length*i/4 for i in range(5)]],[width*w for w in [0.62,1.0,0.98,0.72,0.07]])
+STRANDS = [(0,0,1.0,0.0200,0.004),(20,1.0,0.90,0.0150,0.014),(75,1.0,0.97,0.0155,0.003),(130,1.0,0.84,0.0150,-0.010),(185,1.0,0.93,0.0145,-0.016),(240,0.9,0.80,0.0140,-0.004),(300,0.9,0.87,0.0140,0.008),(50,1.5,0.70,0.0075,0.022),(160,1.5,0.76,0.0070,-0.024)]
+tail = [strand(turn,out,length,width,drift) for (turn,out,length,width,drift) in STRANDS] | hair() | on_tail()
+# Loose locks that slip out of the helmet in front of the ears.
+def temple(s, back, length, width) = lock([(s*(0.071+0.008*t-0.010*t**2), 0.118+back+0.012*t-0.020*t**2, 1.540-length*t) for t in [0,0.35,0.7,1.0]],[width,0.95*width,0.7*width,0.08*width],0.45)
+temples = [temple(s,back,length,width) for s in [1,-1] for (back,length,width) in [(0,0.125,0.0085),(0.011,0.098,0.0070)]] | hair() | on_head()

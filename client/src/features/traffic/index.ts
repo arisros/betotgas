@@ -2,7 +2,7 @@ import "@fontsource/kaushan-script/latin-400.css";
 import { BusHorn, SuvHorn } from "../../audio/bus-horn";
 import { TrafficVoices } from "../../audio/traffic-voices";
 import { PutuWhistle } from "../../audio/putu-whistle";
-import { TofuCall } from "../../audio/tofu-call";
+import { PUTU_CALL, SellerCall, TOFU_CALL } from "../../audio/seller-call";
 import type { Feature } from "../../game/feature";
 import type { Game } from "../../game/game";
 import { RideFlag } from "../../net/codec";
@@ -56,7 +56,8 @@ function mount(game: Game): void {
   const suvWarningSeconds = [0, 0];
   const engines = new TrafficVoices();
   const putuWhistle = new PutuWhistle();
-  const tofuCall = new TofuCall();
+  const tofuCall = new SellerCall(TOFU_CALL);
+  const putuCall = new SellerCall(PUTU_CALL);
   const signs = new HazardSigns();
   let warningSeconds = 0;
   let convoyBlinkSeconds = 0;
@@ -81,6 +82,7 @@ function mount(game: Game): void {
     signs.hide();
     putuWhistle.update(false, 0, 0, 0);
     tofuCall.update(null);
+    putuCall.update(null);
   };
   const relativeToRider = (targetS: number, targetD: number) => {
     const rider = road.toWorld(game.ride.s, game.ride.d);
@@ -176,6 +178,7 @@ function mount(game: Game): void {
       Math.hypot(putuRel.ahead, putuRel.side) <= PUTU_WHISTLE_REACH;
     tofuCall.update(game.screen === "ride" && !onFork ? nearestTofuPickup(vehicles, places) : null);
     putuWhistle.update(hearsPutu, putuRel.ahead, putuRel.side, seconds);
+    putuCall.update(hearsPutu ? putuRel : null);
     if (game.screen !== "ride") {
       contacts.reset();
       signs.hide();

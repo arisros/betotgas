@@ -110,7 +110,7 @@ test.each(EVERY_BODY)("a $build $body rider reaches the grips and footrests of e
   }
 });
 
-test.each(EVERY_BODY)("a $build $body rider has loose arms and a straight back on every bike, and leans further on low bars", (look) => {
+test.each(EVERY_BODY)("a $build $body rider has loose arms and a straight back on every bike, and lies down behind the bars at speed", (look) => {
   const rest = shapeJoints(DRAWN_JOINTS, proportionsOf(look));
   const joints = new Joints(rest);
   const arm = rest.upper_arm_left.distanceTo(rest.lower_arm_left) + rest.lower_arm_left.distanceTo(rest.hand_left);
@@ -119,7 +119,7 @@ test.each(EVERY_BODY)("a $build $body rider has loose arms and a straight back o
     const { torso, chest, head, upper_arm_left: shoulder, hand_left: hand } = joints.position;
     const leanBetween = (low: THREE.Vector3, high: THREE.Vector3) => Math.atan2(low.z - high.z, high.y - low.y);
     return {
-      reach: shoulder.distanceTo(hand) / arm, headAhead: shoulder.z - head.z,
+      reach: shoulder.distanceTo(hand) / arm, headAhead: shoulder.z - head.z, headHeight: head.y,
       hipLean: leanBetween(torso, chest), shoulderLean: leanBetween(chest, shoulder),
     };
   };
@@ -133,7 +133,9 @@ test.each(EVERY_BODY)("a $build $body rider has loose arms and a straight back o
     expect(relaxed.hipLean, id).toBeLessThan(0.3 + (fit.leansAhead ?? 0));
     expect(tucked.hipLean, id).toBeGreaterThan(relaxed.hipLean + 0.15);
     expect(relaxed.headAhead, id).toBeLessThan(0.06 + (fit.leansAhead ?? 0) * 0.1);
-    for (const { hipLean, shoulderLean } of [relaxed, tucked]) expect(shoulderLean, id).toBeLessThan(hipLean);
+    expect(relaxed.shoulderLean, id).toBeLessThan(relaxed.hipLean);
+    expect(tucked.shoulderLean, id).toBeLessThan(tucked.hipLean + 0.25);
+    expect(tucked.headHeight, id).toBeLessThan(relaxed.headHeight - 0.03);
   }
 });
 
