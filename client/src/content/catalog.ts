@@ -62,6 +62,8 @@ export interface BikeFit {
   /** Set `turnsWithBars` when the model's instruments sit on the handlebar instead of the body. */
   dashboard: { position: Point; tilt: number; turnsWithBars?: boolean };
   plate: { position: Point; tilt: number };
+  /** On the front, carried up and down with the front wheel. */
+  frontPlate: { position: Point; tilt: number };
   suspension: SuspensionFit;
 }
 

@@ -41,6 +41,7 @@ export default {
     seatDrop: 0.13,
     dashboard: { position: [0, 1.067, -0.296], tilt: -0.698, turnsWithBars: true },
     plate: { position: [0, 0.479, 1.236], tilt: -0.49 },
+    frontPlate: { position: [0, 0.765, -0.66], tilt: -0.35 },
     suspension: {
       rake: 0.698,
       armPivot: [0.43, -0.17],

@@ -33,6 +33,7 @@ export default {
     pedals: { cranks: [0.27, 0.085], length: 0.155, side: 0.112 },
     dashboard: { position: [0, 0.9055, -0.422], tilt: -1.326, turnsWithBars: true },
     plate: { position: [0, 0.752, 0.376], tilt: -0.21 },
+    frontPlate: { position: [0, 0.745, -0.53], tilt: -0.35 },
     suspension: {
       isRigid: true,
       rake: 0.297,
