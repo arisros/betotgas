@@ -25,6 +25,7 @@ import { plantTea } from "./tea";
 import { setLeafLight } from "./foliage";
 import { GRASS_CLUMPS, SEEDING_GRASS, VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
+import { createShopLots } from "./shop-lots";
 import { createPlayground, createTown } from "./town";
 import { createRoadSurface, createTerrain, type Terrain } from "./terrain";
 import { createWater } from "./water";
@@ -71,7 +72,7 @@ export class World {
     this.root.userData.reflector = this.reflector;
     this.scenery.add(
       terrain.mesh, createRoadSurface(road, { clearance }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
-      createProps(road, models), ...createFork(road, terrain, models),
+      createProps(road, models), ...createShopLots(road), ...createFork(road, terrain, models),
       createPlazas(road, models), tea, shoots, createPowerLine(road), water, createRiver(road, terrain), createTown(road, terrain), createSights(road, terrain),
     );
     splitLargeMeshes(this.scenery);
