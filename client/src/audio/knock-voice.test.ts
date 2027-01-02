@@ -7,7 +7,7 @@ import { tyreLevels } from "./tyre-voice";
 const riding: Telemetry = {
   speed: 12, engineSpeed: 0.4, engineLoad: 0, engineBraking: 0, clutch: 0, gearPedal: 0, frontBrake: 0, rearBrake: 0,
   frontSlip: 0, rearSlip: 0, frontLock: 0, rearLock: 0, gripUse: 0.3, pegScrape: 0, frontJolt: 0, rearJolt: 0, barrierScrape: 0, isDown: false,
-  surface: "dry",
+  surface: "dry", frontBrakeHeat: 0, rearBrakeHeat: 0,
 };
 
 test("every knock starts loud, fades out and never clips", () => {
