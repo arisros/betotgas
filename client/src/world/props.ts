@@ -1,10 +1,13 @@
 import * as THREE from "three";
+import { landslidesOf } from "../content/routes/hazards/landslides";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { HOME } from "../content/homes";
 import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
 import { lonelyStops, places, type PlaceKind } from "../sim/road/roadside";
 import type { Building } from "../sim/road/route";
 import { moveWind } from "./foliage";
+import { createHomes, type Home } from "./homes";
 import { bundGrass, PADDY_SOIL, paddyWater, plantRice, RICE_GREENS, type Planted } from "./paddy";
 import { PADDY_FAR, PADDY_NEAR, paddiesOf } from "./paddy-land";
 import { bankAt, bankHeight, type RoadsidePad } from "./terrain";
@@ -42,6 +45,8 @@ function createLandmarks(road: Road, models: Models): THREE.Group {
     landmarks.add(copy);
     return copy;
   };
+  // A circuit has its own gantries and boards.
+  if (road.route.circuit) return landmarks;
   place(models.gate, 28, 0, 0);
   place(models.arrivalGate, road.length - FINISH_MARGIN, 0, 0);
   for (const { s, side, stall } of lonelyStops(road.route)) {
@@ -62,6 +67,7 @@ const isForecourt = (road: Road, s: number, side: number) =>
   road.openings(side).some(({ start, end }) => s > start && s < end);
 
 function createChevrons(road: Road): THREE.Mesh[] {
+  if (road.route.circuit) return [];
   const boards: THREE.BufferGeometry[] = [];
   const posts: THREE.BufferGeometry[] = [];
   for (let s = 40 - Math.floor((40 - road.start) / 11) * 11; s < road.end; s += 11) {
@@ -250,6 +256,49 @@ export function mergeModels(road: Road, items: Item[]): THREE.Mesh {
 }
 
 export const facingRoad = (side: number) => (side < 0 ? Math.PI / 2 : -Math.PI / 2);
+
+const LONGSOR_SIGN = { width: 1.5, height: 1.1, offset: 5.7, middle: 1.7 };
+/** Metres before a close cliff that its warning stands. */
+export const LONGSOR_SIGN_LEAD = 35;
+
+/** "Awas Longsor" before every close cliff. The boards share one material, so they cost two draw calls. */
+function createLandslideSigns(road: Road): THREE.Mesh[] {
+  const landslides = landslidesOf(road.route.id);
+  if (landslides.length === 0) return [];
+  const { width, height, offset, middle } = LONGSOR_SIGN;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 188;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#e9b514";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = context.fillStyle = "#17150f";
+  context.lineWidth = 9;
+  context.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+  context.textAlign = "center";
+  context.font = "800 62px 'Barlow Condensed', sans-serif";
+  context.fillText("AWAS", canvas.width / 2, 78, 220);
+  context.fillText("LONGSOR", canvas.width / 2, 146, 220);
+  const faces: THREE.BufferGeometry[] = [];
+  const posts: THREE.BufferGeometry[] = [];
+  for (const { start } of landslides) {
+    const at = Math.max(start - LONGSOR_SIGN_LEAD, 0);
+    const { x, y, z } = road.toWorld(at, -offset);
+    const placement = new THREE.Matrix4().makeRotationY(0.12 - road.at(at).heading).setPosition(x, y, z);
+    faces.push(new THREE.PlaneGeometry(width, height).translate(0, middle, 0.05).applyMatrix4(placement));
+    posts.push(new THREE.BoxGeometry(width + 0.06, height + 0.06, 0.06).translate(0, middle, 0).applyMatrix4(placement));
+    posts.push(new THREE.BoxGeometry(0.09, middle, 0.09).translate(0, middle / 2, -0.06).applyMatrix4(placement));
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return [
+    new THREE.Mesh(
+      mergeGeometries(faces), new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.25 }),
+    ),
+    new THREE.Mesh(mergeGeometries(posts), new THREE.MeshLambertMaterial({ color: 0x6d757a })),
+  ];
+}
 
 const NAME_SIGN = { width: 2.3, height: 0.62, offset: 6.3, middle: 2.3, pixels: 128 };
 /** Metres before a landmark, so a rider reads the name first. */
@@ -555,24 +604,20 @@ function createTeaField(road: Road, run: RoadsidePad[], models: Models): THREE.O
   return [new THREE.Mesh(mergeGeometries(field), leafMaterial()), ...(huts.length ? [mergeModels(road, huts)] : [])];
 }
 
-const HOUSE_COLORS = [0xd9cba6, 0x8fb7a6, 0xd9a58a, 0xa9bccb, 0xd8c072];
-
 /** Houses on both sides, a guard post, a warung and the washing between them. */
 function createVillage(road: Road, run: RoadsidePad[], models: Models): THREE.Object3D[] {
   const items: Item[] = [];
+  const homes: Home[] = [];
   run.forEach(({ s, side }, index) => {
     const spot = { s, y: -0.1, turn: facingRoad(side) };
     if (index === 1) items.push({ ...spot, model: models.guardPost, d: side * 8.2 });
     else if (index === 4) items.push({ ...spot, model: models.warung, d: side * STALL_OFFSET });
-    else {
-      const wall = HOUSE_COLORS[index % HOUSE_COLORS.length]!;
-      items.push({ ...spot, model: models.house, d: side * between(10, 10.4), wall });
-    }
+    else homes.push({ s, d: side * between(10.6, 11), height: -0.1, turn: 0 });
     const hasNeighbour = run.some((stop) => stop.side === side && stop.s > s);
     if (!hasNeighbour || index % 3 === 1) return;
     items.push({ ...spot, model: models.clothesline, s: s + 5.5, d: side * between(9, 10.5) });
   });
-  return [mergeModels(road, items)];
+  return [mergeModels(road, items), ...createHomes(road, homes)];
 }
 
 type CreatePlace = (road: Road, run: RoadsidePad[], models: Models) => THREE.Object3D[];
@@ -642,13 +687,15 @@ function createShop(road: Road, { model, s, d, y, turn }: Item): THREE.Object3D 
 }
 
 function createBuildings(road: Road, models: Models): THREE.Object3D[] {
-  return (road.route.buildings ?? []).flatMap((building) => {
+  const buildings = road.route.buildings ?? [];
+  const modelled = buildings.filter(({ model }) => model !== HOME).flatMap((building) => {
     const { model, s, d, turn, height, sign } = building;
     const item = { model: models.buildings.get(model)!, s, d, y: height, turn: facingRoad(Math.sign(d)) + turn };
     const drawn: THREE.Object3D[] = [model.startsWith(SHOP) ? createShop(road, item) : mergeModels(road, [item])];
     if (sign) drawn.push(createNameWall(road, building, sign));
     return drawn;
   });
+  return [...modelled, ...createHomes(road, buildings.filter(({ model }) => model === HOME))];
 }
 
 export function createProps(road: Road, models: Models): THREE.Group {
@@ -656,6 +703,7 @@ export function createProps(road: Road, models: Models): THREE.Group {
   props.add(
     createLandmarks(road, models), ...createChevrons(road), ...createGuidePosts(road), ...createPlaces(road, models), ...createPaddies(road),
     ...createBuildings(road, models), ...createNameSigns(road),
+    ...createLandslideSigns(road),
   );
   return props;
 }

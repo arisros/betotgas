@@ -14,6 +14,8 @@ import { drivenLength, Traffic, type RoadUser } from "../../sim/traffic/traffic"
 import { busSignals, suvSignals } from "./bus-signals";
 import { convoyBlink } from "./convoy-view";
 import { FleetView } from "./fleet-view";
+import { HazardSigns } from "./hazard-sign";
+import { hazardsAround } from "./hazards";
 import { PutuView } from "./putu-view";
 import { PLACES_MESSAGE, SharedTraffic } from "./shared-traffic";
 
@@ -44,12 +46,14 @@ function ridersOf({ ride, screen, friends, road }: Game): RoadUser[] {
 
 function mount(game: Game): void {
   const { road } = game;
+  if (road.route.circuit) return;
   const contacts = new ContactWatch();
   const busHorn = new BusHorn();
   const suvHorns = [new SuvHorn(), new SuvHorn()] as const;
   const suvWarningSeconds = [0, 0];
   const engines = new TrafficVoices();
   const putuWhistle = new PutuWhistle();
+  const signs = new HazardSigns();
   let warningSeconds = 0;
   let convoyBlinkSeconds = 0;
   let traffic: Traffic;
@@ -70,6 +74,7 @@ function mount(game: Game): void {
     busHorn.update(false, 0, 0);
     for (const horn of suvHorns) horn.update(false, 0, 0);
     engines.silence();
+    signs.hide();
     putuWhistle.update(false, 0, 0, 0);
   };
   const relativeToRider = (targetS: number, targetD: number) => {
@@ -164,6 +169,7 @@ function mount(game: Game): void {
     putuWhistle.update(hearsPutu, putuRel.ahead, putuRel.side, seconds);
     if (game.screen !== "ride") {
       contacts.reset();
+      signs.hide();
       return;
     }
     if (game.autopilotSpeed !== null && game.ride.crashSecondsLeft <= 0 && !road.isOnFork(game.ride.s)) {
@@ -179,6 +185,10 @@ function mount(game: Game): void {
       if (putuContact.hitNow) putuWhistle.playCrash(putuRel.ahead, putuRel.side);
     }
     if (game.ride.crashes > crashesBefore) game.events.emit("crash", undefined);
+
+    const { ride } = game;
+    if (!signs.isOn || onFork || ride.finished || ride.crashSecondsLeft > 0) return signs.hide();
+    signs.show(hazardsAround({ ride, vehicles, places, isConvoySignaling: traffic.convoy.isSignalingLeft, putu: traffic.putu }), seconds);
   });
 }
 

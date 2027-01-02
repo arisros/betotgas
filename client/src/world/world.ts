@@ -3,6 +3,8 @@ import { surfaceDetail } from "../content/surfaces";
 import type { Models } from "../content/models";
 import type { Rub } from "../sim/ride/rub";
 import type { Road } from "../sim/road/road";
+import { createCircuit } from "./circuit";
+import { circuitView } from "./circuit-view";
 import { createCrossTraffic, type CrossTraffic } from "./cross-traffic";
 import { createFork } from "./fork";
 import { clearOfFork } from "./fork-view";
@@ -24,7 +26,7 @@ import { Spray } from "./spray";
 import { createRiver } from "./river";
 import { plantTea } from "./tea";
 import { setLeafLight } from "./foliage";
-import { GRASS_CLUMPS, SEEDING_GRASS, VergeGrass } from "./verge-grass";
+import { GRASS_CLUMPS, VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
 import { createShopLots } from "./shop-lots";
 import { createPlayground, createTown } from "./town";
@@ -60,14 +62,19 @@ export class World {
   private readonly townTrees: TownTrees;
   private readonly reflector: Reflector;
 
-  constructor(private readonly road: Road, models: Models) {
+  private readonly road: Road;
+
+  constructor(ridden: Road, models: Models) {
+    const road = circuitView(ridden);
+    this.road = road;
+    const isCircuit = road.route.circuit !== undefined;
     const terrain = createTerrain(road);
     this.terrain = terrain;
     this.paragliders = new Paragliders(road);
     this.grillSmoke = new GrillSmoke(road);
     this.crossTraffic = createCrossTraffic(road);
     this.playground = createPlayground(road, terrain);
-    this.vergeGrass = [new VergeGrass(road), new VergeGrass(road, GRASS_CLUMPS), new VergeGrass(road, SEEDING_GRASS)];
+    this.vergeGrass = [new VergeGrass(road), new VergeGrass(road, GRASS_CLUMPS)];
     const clearance = clearOfFork(road);
     const { tea, shoots } = plantTea(road, terrain);
     this.teaShoots = shoots;
@@ -76,9 +83,9 @@ export class World {
     this.root.userData.reflector = this.reflector;
     const trees: TreeAt[] = streetTrees(road, terrain);
     this.scenery.add(
-      terrain.mesh, createRoadSurface(road, { clearance }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
+      terrain.mesh, createRoadSurface(road, { clearance, hasCentreLine: !isCircuit }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
       plantHills(road, terrain, clearance), weathered(createProps(road, models)), ...createShopLots(road), ...createFork(road, terrain, models),
-      weathered(createPlazas(road, models)), tea, shoots, createPowerLine(road), water, weathered(createRiver(road, terrain)),
+      ...(isCircuit ? createCircuit(ridden, terrain) : [weathered(createPlazas(road, models)), createPowerLine(road)]), tea, shoots, water, weathered(createRiver(road, terrain)),
       weathered(createTown(road, terrain, trees)), createSights(road, terrain, trees),
     );
     this.townTrees = new TownTrees(models.trees ?? new Map(), trees);

@@ -37,7 +37,6 @@ const MAX_TRIANGLES = {
   gapura: 4000,
   gapura_tiba: 4000,
   rambu: 800,
-  rumah: 4000,
   pos_ronda: 4000,
   saung: 4000,
   huruf_puncak: 4000,

@@ -2,6 +2,7 @@ import { BufferAttribute, Mesh, type Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { RouteSpec } from "../sim/road/route";
 import { BUILDINGS } from "./buildings";
+import { HOME } from "./homes";
 import { Looks, type Look } from "./looks";
 import { STALLS } from "./stalls";
 import gapuraUrl from "./models/gapura.glb?url";
@@ -16,11 +17,10 @@ import pineUrl from "./models/pinus.glb?url";
 import smallTreeUrl from "./models/pohon_kecil.glb?url";
 import shadeTreeUrl from "./models/pohon_rimbun.glb?url";
 import rainTreeUrl from "./models/trembesi.glb?url";
-import houseUrl from "./models/rumah.glb?url";
 import hutUrl from "./models/saung.glb?url";
 import warungUrl from "./models/warung.glb?url";
 
-const SHARED_MODEL_COUNT = 9;
+const SHARED_MODEL_COUNT = 8;
 /** The trees of Kota Batu, which only its route needs. */
 const TOWN_TREES = new Map([
   ["glodokan", glodokanUrl], ["palem_raja", palmUrl], ["pinus", pineUrl], ["pohon_kecil", smallTreeUrl],
@@ -39,7 +39,6 @@ export interface Models extends Pick<Looks, "bikes" | "wardrobe"> {
   gate: Object3D;
   arrivalGate: Object3D;
   curveSign: Object3D;
-  house: Object3D;
   guardPost: Object3D;
   hut: Object3D;
   clothesline: Object3D;
@@ -65,7 +64,7 @@ function unpackNormals(model: Object3D): void {
 /** Only what this route and this rider need. Without a rider it loads every bike and all clothes. */
 export async function loadModels(onProgress: (share: number) => void, route?: RouteSpec, look?: Look): Promise<Models> {
   const loader = new GLTFLoader();
-  const buildingUrls = new Map((route?.buildings ?? []).map(({ model }) => [model, BUILDINGS.get(model)!]));
+  const buildingUrls = new Map((route?.buildings ?? []).filter(({ model }) => model !== HOME).map(({ model }) => [model, BUILDINGS.get(model)!]));
   const stallUrls = new Map((route?.stops ?? []).flatMap(({ stall }) => (stall ? [[stall, STALLS.get(stall)!] as const] : [])));
   const treeUrls = !route || route.id === "batu" ? TOWN_TREES : new Map<string, string>();
   const sceneryCount = SHARED_MODEL_COUNT + buildingUrls.size + stallUrls.size + treeUrls.size;
@@ -93,13 +92,13 @@ export async function loadModels(onProgress: (share: number) => void, route?: Ro
     lookShare = 1;
     report();
   };
-  const [parkedBikes, rider, warung, gate, arrivalGate, curveSign, house, guardPost, hut, clothesline, buildings, stalls, trees] = await Promise.all([
+  const [parkedBikes, rider, warung, gate, arrivalGate, curveSign, guardPost, hut, clothesline, buildings, stalls, trees] = await Promise.all([
     looks.loadParkedBikes(), load(riderUrl), load(warungUrl), load(gapuraUrl), load(arrivalGateUrl), load(signUrl),
-    load(houseUrl), load(guardPostUrl), load(hutUrl), load(clotheslineUrl), loadByName(buildingUrls),
+    load(guardPostUrl), load(hutUrl), load(clotheslineUrl), loadByName(buildingUrls),
     loadByName(stallUrls), loadByName(treeUrls), loadLook(),
   ]);
   return {
     looks, bikes: looks.bikes, wardrobe: looks.wardrobe, parkedBikes, rider,
-    warung, gate, arrivalGate, curveSign, house, guardPost, hut, clothesline, buildings, stalls, trees,
+    warung, gate, arrivalGate, curveSign, guardPost, hut, clothesline, buildings, stalls, trees,
   };
 }

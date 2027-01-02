@@ -17,7 +17,7 @@ export default {
   mount(game) {
     const { road, stage } = game;
     const spots = spotsOn(road);
-    const judge = new Judge(spots);
+    const judge = new Judge(spots, game.road.route.circuit?.halfWidth);
     const album = new Album();
     const figure = new PhotographerFigure(game.models);
     stage.scene.add(figure.root);
