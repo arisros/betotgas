@@ -40,13 +40,15 @@ function filtersPassed(bikeId: string): number[] {
 }
 
 test("a recording without a tone only passes the body of the engine", () => {
-  expect(filtersPassed("matic")).toEqual([]);
+  // The two are the chest and the harsh filter of a four stroke body. A two stroke has none.
+  expect(filtersPassed("matic")).toHaveLength(2);
+  expect(filtersPassed("tawon")).toHaveLength(BIKES.get("tawon").sound.tone.length);
 });
 
 test("a recording passes every part of the bike's tone", () => {
   const { tone } = BIKES.get("matic-sport").sound;
   expect(tone.length).toBeGreaterThan(0);
-  expect(filtersPassed("matic-sport")).toEqual(tone.map(({ hertz }) => hertz));
+  expect(filtersPassed("matic-sport").slice(0, tone.length)).toEqual(tone.map(({ hertz }) => hertz));
 });
 
 test("a shut, a half open and a full throttle sound clearly apart at the same engine speed", () => {

@@ -48,7 +48,7 @@ const LOW_BARS = 0.975;
 /** The jacket is drawn with a round back, which the chest straightens. */
 const CHEST_OUT = THREE.MathUtils.degToRad(10);
 /** How straight the arms are. */
-const RELAXED_STRETCH = 0.87;
+const RELAXED_STRETCH = 0.82;
 const TUCKED_STRETCH = 0.8;
 const HANGING_STRETCH = 0.96;
 const HIPS_FORWARD = 0.1;
