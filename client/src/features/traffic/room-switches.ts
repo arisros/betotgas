@@ -4,6 +4,7 @@ import { TRAFFIC_ITEMS, type SwitchedOff } from "../../sim/traffic/items";
 export class RoomSwitches {
   private isInRoom = false;
   private isLeading = false;
+  private leaderId: number | null = null;
   /** Null until this phone leads or hears from the leader. */
   private ofRoom: SwitchedOff | null = null;
 
@@ -22,13 +23,15 @@ export class RoomSwitches {
   enter(isRoom: boolean): void {
     this.isInRoom = isRoom;
     this.isLeading = false;
+    this.leaderId = null;
     this.ofRoom = null;
   }
 
-  /** A new leader keeps what the room had. */
-  lead(isLeading: boolean): void {
-    this.isLeading = isLeading;
-    if (isLeading) this.ofRoom ??= this.own;
+  /** Call when the room has another leader. If that is this rider, they keep what the room had. */
+  follow(leaderId: number | null, ownId: number | null): void {
+    this.leaderId = leaderId;
+    this.isLeading = leaderId !== null && leaderId === ownId;
+    if (this.isLeading) this.ofRoom ??= this.own;
   }
 
   choose(off: SwitchedOff): void {
@@ -37,9 +40,9 @@ export class RoomSwitches {
     if (this.isInRoom) this.ofRoom = off;
   }
 
-  /** `data` comes from another phone. A newer game can name items that this one does not have. */
-  hear(data: unknown): void {
-    if (!Array.isArray(data) || this.isLeading) return;
+  /** Only the leader counts. A newer game can name items that this one does not have. */
+  hear(data: unknown, from: number): void {
+    if (from !== this.leaderId || !Array.isArray(data)) return;
     this.ofRoom = new Set(TRAFFIC_ITEMS.filter((item) => data.includes(item)));
   }
 }

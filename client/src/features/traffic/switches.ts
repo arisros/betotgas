@@ -96,13 +96,13 @@ export function offerSwitches(game: Game, onChange: (off: SwitchedOff) => void):
     refresh();
   });
   game.events.on("roster", () => {
-    room.lead(game.changeRoomRoute !== null);
+    room.follow(game.leaderId, game.ownId);
     refresh();
     tell();
   });
   game.events.on("screen", () => sheet.close());
-  game.roomMessages.on(OFF_MESSAGE, (data) => {
-    room.hear(data);
+  game.roomMessages.on(OFF_MESSAGE, (data, from) => {
+    room.hear(data, from);
     refresh();
   });
   setInterval(tell, REPEAT_MS);
