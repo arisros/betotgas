@@ -48,9 +48,9 @@ export default {
     },
   },
   tuning: {
-    maxDrive: 9.5,
-    power: 330,
-    airDrag: 0.00085,
+    maxDrive: 9.8,
+    power: 480,
+    airDrag: 0.00122,
     rollingDrag: 0.14,
     engineBrake: 3,
     gearSpeeds: [34, 44, 53, 61, 68.5, 76],
