@@ -2,8 +2,6 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { ALPHA_CUT, leafTexture, photoTexture, STEM_SHARE, type LeafKind } from "./leaf-textures";
 import clumpsUrl from "./grass-clumps.webp?url";
-import seedingUrl from "./grass-seeding.webp?url";
-import { INDICES, POSITIONS, UVS } from "./grass-seeding-mesh";
 
 export type PlantKind = "grass" | "fern" | "taro" | "bush" | "tree" | "treeFern" | "banana" | "palm" | "bamboo" | "pine";
 
@@ -291,6 +289,7 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
       .replace("#include <common>", `#include <common>
         attribute float flex;
         attribute float thin;
+        attribute float lasts;
         varying float vThin;
         uniform float windTime;
         uniform float goneDistance;`)
@@ -301,7 +300,12 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
         float gust = 0.65 + 0.35 * sin(windTime * 0.4 + dot(foot.xz, vec2(0.05, 0.08)));
         transformed += flex * gust * vec3(sin(beat), 0.4 * sin(beat * 1.9 + position.x + position.z), cos(beat * 0.8));
         transformed.xz += 0.018 * thin * gust * clamp(position.y, 0.0, 1.0) * sin(windTime * 4.0 + beat + position.zx * 6.0);
-        transformed *= 1.0 - smoothstep(0.7, 1.0, distance(cameraPosition, (modelMatrix * vec4(foot, 1.0)).xyz) / goneDistance);`);
+        float away = distance(cameraPosition, (modelMatrix * vec4(foot, 1.0)).xyz) / goneDistance;
+        // Grass around the rider says how far out each tuft lasts, and what stays further gets wider to cover the ground.
+        // Nothing else has the attribute, so it reads 0 there.
+        float ends = lasts > 0.0 ? lasts : 1.0;
+        if (lasts > 0.0) transformed.xz *= 1.0 + 0.8 * smoothstep(0.2, 0.7, away);
+        transformed *= 1.0 - smoothstep(0.7 * ends, ends, away);`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform float sunThrough;
@@ -361,19 +365,6 @@ export function createGrassClump() {
   return {
     geometry: bendInWind(lightFromAbove(mergeGeometries(cards), 0), 0.07),
     material: leafMaterial(photoTexture(clumpsUrl, 512), NEVER, goneDistance),
-    setReach: (metres: number) => void (goneDistance.value = metres),
-  };
-}
-
-/** Bushy grass with seed heads, modelled, one metre high before it is scaled. */
-export function createSeedingGrass() {
-  const goneDistance = { value: NEVER };
-  const mesh = new THREE.BufferGeometry().setIndex(INDICES);
-  mesh.setAttribute("position", new THREE.Float32BufferAttribute(POSITIONS.map((value) => value / 1000), 3));
-  mesh.setAttribute("uv", new THREE.Float32BufferAttribute(UVS.map((value) => value / 1000), 2));
-  return {
-    geometry: bendInWind(lightFromAbove(shade(whole(mesh), 0, 1), 0), 0.07),
-    material: leafMaterial(photoTexture(seedingUrl, 512), NEVER, goneDistance),
     setReach: (metres: number) => void (goneDistance.value = metres),
   };
 }
