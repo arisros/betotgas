@@ -26,6 +26,8 @@ const MAX_CATCH_UP_SECONDS = 0.1;
 const MENU_START = 60;
 const MENU_SPEED = 11;
 const ROAD_START = 10;
+/** Radians a bike leans on its side stand. */
+const STAND_LEAN = -0.13;
 
 /** Places the camera for this frame and returns true, or returns false to let the next view try. */
 export type CameraView = (pose: BikePose, seconds: number) => boolean;
@@ -58,6 +60,8 @@ export class Game {
   readonly cameraViews: CameraView[] = [];
   /** Other riders in the room, by player id. */
   readonly friends = new Map<number, FriendOnRoad>();
+  /** Player ids of the friends who left their bike standing and walk around. */
+  readonly offBike = new Set<number>();
   /** Everyone in the room, this rider too. Empty alone and while the connection is gone. */
   roster: readonly RosterEntry[] = [];
   ownId: number | null = null;
@@ -83,6 +87,8 @@ export class Game {
   autopilotSpeed: number | null = null;
   /** Where the bike parks after the finish. Every rider in a room has their own spot, from 0 to 7. */
   parkingSpot = 0;
+  /** True while the bike stands by itself and the rider is off it. Change it with `park` and `rideOn`. */
+  isParked = false;
   bikeSpec: BikeSpec;
   bike: BikeView;
   /** Refreshed every frame before the frame listeners run. */
@@ -154,7 +160,26 @@ export class Game {
     this.restart();
   }
 
+  /** Stands the bike here, without its rider and without physics. `heading` is radians to the right of the road. */
+  park(s: number, d: number, heading: number): void {
+    this.isParked = true;
+    this.placeRide({ s, d, heading, lean: STAND_LEAN });
+  }
+
+  /** Puts the rider back on the bike, standing still at this place. */
+  rideOn(s: number, d: number): void {
+    this.isParked = false;
+    this.placeRide({ s, d });
+    this.rig.snapTo(poseOf(this.ride, this.input));
+  }
+
+  private placeRide(place: Pick<RideState, "s" | "d"> & Partial<RideState>): void {
+    this.ride = { ...startingState(place.s, place.d), crashes: this.ride.crashes, ...place };
+    this.rideBefore = this.ride;
+  }
+
   restart(): void {
+    this.isParked = false;
     const spread = this.roomCode ? (Math.random() - 0.5) * 1.6 : 0;
     this.ride = startingState(ROAD_START, LANE_CENTER + spread);
     this.rideSeconds = 0;
@@ -164,6 +189,7 @@ export class Game {
 
   leave(message = ""): void {
     this.roomCode = null;
+    this.isParked = false;
     this.ride = startingState(MENU_START);
     this.events.emit("leave", message);
     this.show("menu");
@@ -182,7 +208,7 @@ export class Game {
   /** Call when `models.looks` has the bike. On the road the rider starts again from where they are, standing still. */
   switchBike(choice: Pick<RiderProfile, "bike" | "color">): void {
     Object.assign(this.profile, choice);
-    if (this.isPlaying) {
+    if (this.isPlaying && !this.isParked) {
       const { s, d, crashes, crashSecondsLeft } = this.ride;
       this.ride = { ...startingState(s, crashSecondsLeft > 0 ? LANE_CENTER : d), crashes };
       this.rideBefore = this.ride;
@@ -220,7 +246,7 @@ export class Game {
     this.lastFrame = now;
 
     if (this.isPlaying && this.screen !== "finish") this.readControls(seconds);
-    if (this.screen !== "pause") this.advance(seconds);
+    if (this.screen !== "pause" && !this.isParked) this.advance(seconds);
     this.telemetry = this.readTelemetry();
     this.placeCamera(seconds);
     const { ride, bike, stage } = this;
@@ -280,6 +306,7 @@ export class Game {
     const { bike, road, rig, stage } = this;
     const pose = { ...poseOf(this.drawnRide, this.input), controls: this.telemetry };
     bike.update(pose, road, this.screen === "pause" ? 0 : seconds, stage.camera.position, this.solids);
+    bike.showRider(!this.isParked);
     bike.root.updateWorldMatrix(true, true);
     bike.showFromCockpit(false);
     if (!this.cameraViews.some((view) => view(pose, seconds))) rig.follow(pose, road, seconds);

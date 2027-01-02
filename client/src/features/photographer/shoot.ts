@@ -1,10 +1,8 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from "three";
 import type { Game } from "../../game/game";
+import { printPhoto } from "../../game/print-photo";
 import type { PhotographerFigure } from "./figure";
 import { frameBike, frameFall } from "./framing";
-
-const LONGEST_SIDE = 1500;
-const JPEG_QUALITY = 0.9;
 
 const camera = new PerspectiveCamera(40, 1, 0.5, 340);
 const target = new Vector3();
@@ -37,21 +35,5 @@ export function takePhoto({ stage, bike, ride, road }: Game, figure: Photographe
   figure.root.visible = true;
   bike.showFromCockpit(wasFromCockpit);
 
-  const scale = Math.min(LONGEST_SIDE / Math.max(width, height), 1);
-  const print = document.createElement("canvas");
-  print.width = Math.round(width * scale);
-  print.height = Math.round(height * scale);
-  const context = print.getContext("2d")!;
-  context.drawImage(canvas, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height, 0, 0, print.width, print.height);
-
-  const letter = print.height / 16;
-  context.fillStyle = "#fff6dc";
-  context.shadowColor = "rgb(0 0 0 / 0.6)";
-  context.shadowBlur = letter / 4;
-  context.font = `italic 800 ${letter}px 'Barlow Condensed', sans-serif`;
-  context.fillText("BETOT GAS", letter * 0.7, print.height - letter * 0.8);
-  context.textAlign = "right";
-  context.font = `600 ${letter * 0.7}px 'Barlow Condensed', sans-serif`;
-  context.fillText(caption, print.width - letter * 0.7, print.height - letter * 0.8);
-  return new Promise((resolve) => print.toBlob(resolve, "image/jpeg", JPEG_QUALITY));
+  return printPhoto(canvas, width, height, caption);
 }

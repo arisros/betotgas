@@ -345,6 +345,12 @@ export class BikeView {
     for (const bloom of this.brakeBlooms) bloom.userData.glow.strength = pose.isBraking ? BRAKE_BLOOM : TAIL_BLOOM;
   }
 
+  /** Without its rider the bike stands by itself, as while they walk around. */
+  showRider(isShown: boolean): void {
+    this.rider.root.visible = isShown;
+    if (this.tag) this.tag.visible = isShown;
+  }
+
   showFromCockpit(isCockpit: boolean): void {
     this.isCockpit = isCockpit;
     this.rider.showFromCockpit(isCockpit);

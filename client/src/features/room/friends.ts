@@ -75,7 +75,10 @@ export class Friends {
     const blend = Math.min(seconds * POSE_BLEND_PER_SECOND, 1);
     for (const [id, friend] of this.friends) {
       const { view, motion } = friend;
-      if (view) view.root.visible = motion !== null;
+      if (view) {
+        view.root.visible = motion !== null;
+        view.showRider(!this.game.offBike.has(id));
+      }
       if (!motion) continue;
       const pose = motion.poseAt(now);
       poses.set(id, Object.assign(pose, { bike: friend.profile.bike }));
