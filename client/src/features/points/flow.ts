@@ -21,8 +21,8 @@ const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
 const within = (value: number, [start, end]: readonly [number, number]) => clamp((value - start) / (end - start));
 
 /** From 0 for a smooth ride to 1 for a wild one. */
-export function roughness({ d, acceleration, leanRate, frontSlide, rearSlide, barrierTouch }: Riding): number {
-  if (Math.abs(d) > TARMAC_HALF_WIDTH) return 1;
+export function roughness({ d, acceleration, leanRate, frontSlide, rearSlide, barrierTouch }: Riding, halfWidth = TARMAC_HALF_WIDTH): number {
+  if (Math.abs(d) > halfWidth) return 1;
   return Math.max(
     within(Math.abs(leanRate), ROUGH_LEAN_RATE),
     within(-acceleration, ROUGH_BRAKING),
@@ -38,7 +38,7 @@ export class FlowScore {
   private exactPoints = 0;
   private furthest: number;
 
-  constructor(startS: number) {
+  constructor(startS: number, private readonly halfWidth = TARMAC_HALF_WIDTH) {
     this.furthest = startS;
   }
 
@@ -56,7 +56,7 @@ export class FlowScore {
     const metres = ride.s - this.furthest;
     this.furthest = Math.max(this.furthest, ride.s);
     if (ride.crashSecondsLeft > 0) return;
-    const rough = roughness(ride);
+    const rough = roughness(ride, this.halfWidth);
     this.flow = clamp(this.flow - rough * FLOW_LOST_PER_SECOND * seconds);
     if (metres <= 0 || metres > LONGEST_FRAME_METRES / metresPerS) return;
     if (ride.speed > SLOWEST_FLOW) this.flow = clamp(this.flow + ((1 - rough) * metres) / METRES_TO_FULL_FLOW);

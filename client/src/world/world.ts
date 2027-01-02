@@ -3,6 +3,8 @@ import { surfaceDetail } from "../content/surfaces";
 import type { Models } from "../content/models";
 import type { Rub } from "../sim/ride/rub";
 import type { Road } from "../sim/road/road";
+import { createCircuit } from "./circuit";
+import { circuitView } from "./circuit-view";
 import { createCrossTraffic, type CrossTraffic } from "./cross-traffic";
 import { createFork } from "./fork";
 import { clearOfFork } from "./fork-view";
@@ -58,7 +60,12 @@ export class World {
   private readonly playground: ReturnType<typeof createPlayground>;
   private readonly reflector: Reflector;
 
-  constructor(private readonly road: Road, models: Models) {
+  private readonly road: Road;
+
+  constructor(ridden: Road, models: Models) {
+    const road = circuitView(ridden);
+    this.road = road;
+    const isCircuit = road.route.circuit !== undefined;
     const terrain = createTerrain(road);
     this.terrain = terrain;
     this.paragliders = new Paragliders(road);
@@ -73,9 +80,9 @@ export class World {
     this.reflector = new Reflector(road, water);
     this.root.userData.reflector = this.reflector;
     this.scenery.add(
-      terrain.mesh, createRoadSurface(road, { clearance }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
+      terrain.mesh, createRoadSurface(road, { clearance, hasCentreLine: !isCircuit }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
       plantHills(road, terrain, clearance), weathered(createProps(road, models)), ...createShopLots(road), ...createFork(road, terrain, models),
-      weathered(createPlazas(road, models)), tea, shoots, createPowerLine(road), water, weathered(createRiver(road, terrain)),
+      ...(isCircuit ? createCircuit(ridden, terrain) : [weathered(createPlazas(road, models)), createPowerLine(road)]), tea, shoots, water, weathered(createRiver(road, terrain)),
       weathered(createTown(road, terrain)), createSights(road, terrain),
     );
     splitLargeMeshes(this.scenery);

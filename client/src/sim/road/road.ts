@@ -27,6 +27,8 @@ export const FINISH_MARGIN = 25;
 const START_PLAZA = { from: -36, to: 6 };
 const FINISH_PLAZA = { from: 4, to: 56 };
 const PLAZA_PAD_SPACING = 6;
+/** Metres of open ground beside a circuit that a bike can run off onto. */
+const RUN_OFF = 5;
 
 const CURVE_BLEND = 14;
 const SLOPE_BLEND = 30;
@@ -173,8 +175,10 @@ const FLAT_SHARE: Record<Bank, number> = { valley: 0, cliff: 0, flat: 1 };
 export const fromMiddleOf = (patch: Patch, s: number, d: number) =>
   ((s - patch.s) / (patch.length / 2)) ** 2 + ((d - patch.d) / (patch.width / 2)) ** 2;
 
-export function isOnPaint(s: number, d: number): boolean {
-  if (Math.abs(Math.abs(d) - EDGE_LINE_OFFSET) < LINE_WIDTH / 2) return true;
+/** A circuit has no line down its middle. */
+export function isOnPaint(s: number, d: number, edgeLine = EDGE_LINE_OFFSET, hasCentreLine = true): boolean {
+  if (Math.abs(Math.abs(d) - edgeLine) < LINE_WIDTH / 2) return true;
+  if (!hasCentreLine) return false;
   const { spacing, dash } = CENTER_LINE;
   return Math.abs(d) < LINE_WIDTH / 2 && ((s % spacing) + spacing) % spacing < dash;
 }
@@ -212,7 +216,10 @@ export function createRoad(route: RouteSpec): Road {
   const { segments, slope, speedBumps, potholes = [], gravel = [], wetZone, banks = DEFAULT_BANKS, tea = [], mist = [], forest = [] } = route;
   const track = tracksOf(segments, slope, route.startHeight);
   const length = track.x.length - 1;
-  const { tracks, beyond } = extendRoad(track);
+  const { tracks, beyond } = extendRoad(track, route.circuit !== undefined);
+  const halfWidth = route.circuit?.halfWidth ?? TARMAC_HALF_WIDTH;
+  const extraWidth = halfWidth - TARMAC_HALF_WIDTH;
+  const runOff = route.circuit ? RUN_OFF : 0;
   const start = -beyond;
   const end = length + beyond;
   const plazas: Road["plazas"] = {
@@ -246,11 +253,11 @@ export function createRoad(route: RouteSpec): Road {
   }, FORECOURT_OFFSET);
 
   const steadySurfaceAt = (s: number, d: number) => {
-    if (Math.abs(d) > TARMAC_HALF_WIDTH && !isOnLot(s, d)) return "verge";
+    if (Math.abs(d) > halfWidth && !isOnLot(s, d)) return "verge";
     return s > wetZone.start && s < wetZone.end ? "wet" : "dry";
   };
   const gravelAt = (s: number, d: number) =>
-    Math.abs(d) > TARMAC_HALF_WIDTH ? undefined : gravel.find((patch) => fromMiddleOf(patch, s, d) < 1);
+    Math.abs(d) > halfWidth ? undefined : gravel.find((patch) => fromMiddleOf(patch, s, d) < 1);
   const surfaceAt = (s: number, d: number): Surface => (gravelAt(s, d) ? "gravel" : steadySurfaceAt(s, d));
 
   const bankShareAt = (shares: Record<Bank, number>, s: number, side: number) => {
@@ -330,7 +337,7 @@ export function createRoad(route: RouteSpec): Road {
     openings: openingsAt,
     rails: railsAt,
     isWalled: (s, side) => [...railsAt(side), ...openingsAt(side)].some(({ start, end }) => s >= start && s <= end),
-    halfWidthAt: () => TARMAC_HALF_WIDTH,
+    halfWidthAt: () => halfWidth,
     advance: (s, metres) => Math.min(Math.max(s + metres, start + 1), end - 1),
     progress: (s) => s,
     isOnFork: () => false,
@@ -339,7 +346,7 @@ export function createRoad(route: RouteSpec): Road {
     edgeAt(s, side) {
       // The edge leads back in before a rail starts, so nobody meets its end.
       const clear = railsAt(side).reduce((least, rail) => Math.min(least, Math.max(rail.start - s, s - rail.end, 0)), Infinity);
-      return BARRIER_OFFSET + (lotEdge(s, side) - BARRIER_OFFSET) * Math.min(clear / OPENING_FLARE, 1);
+      return BARRIER_OFFSET + extraWidth + (lotEdge(s, side) + runOff - BARRIER_OFFSET) * Math.min(clear / OPENING_FLARE, 1);
     },
     at,
     toWorld(s, d) {
@@ -372,7 +379,7 @@ export function createRoad(route: RouteSpec): Road {
     surfaceAt,
     gripAt(s, d) {
       const surface = surfaceAt(s, d);
-      return surface === "wet" && isOnPaint(s, d) ? WET_PAINT_GRIP : GRIP[surface];
+      return surface === "wet" && isOnPaint(s, d, EDGE_LINE_OFFSET + extraWidth, !route.circuit) ? WET_PAINT_GRIP : GRIP[surface];
     },
     steadyGripAt: (s, d) => GRIP[steadySurfaceAt(s, d)],
   };

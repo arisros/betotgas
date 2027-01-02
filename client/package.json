@@ -15,6 +15,7 @@
     "hand-studio": "node scripts/hand-studio.mjs",
     "menu-pictures": "node scripts/menu-pictures.mjs",
     "import-route": "node scripts/import-route.mjs",
+    "import-circuit": "node scripts/import-circuit.mjs",
     "smooth": "node scripts/smooth.mjs"
   },
   "dependencies": {

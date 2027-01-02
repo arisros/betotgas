@@ -1,11 +1,10 @@
 import type { RouteSpec, Stop } from "../../sim/road/route";
 import shape from "./shapes/puncak";
+import { home } from "../homes";
 import { shop } from "../shops";
 
 const warungs = (side: Stop["side"], from: number, count: number, stall?: string): Stop[] =>
   Array.from({ length: count }, (_, index) => ({ s: from + index * 13, side, ...(stall && { stall }) }));
-
-const house = (s: number, d: number, turn = 0) => ({ model: "rumah", s, d, turn, height: 0.4, radius: 6 });
 
 export default {
   id: "puncak",
@@ -30,11 +29,11 @@ export default {
   ],
   buildings: [
     { model: "gerbang_taman_safari", s: 165, d: 28, turn: 0.5, height: 0.2, radius: 11 },
-    house(420, -25, 0.2), house(500, -26, -0.1), house(780, -24), house(835, -26, 0.2), house(1010, -25, -0.2),
-    house(1345, -25, 0.1), house(1480, 25), house(1700, 25, -0.2), house(1790, -24), house(1960, -26, 0.2),
-    house(2215, -25, 0.1), house(2400, -24), house(2570, 26, 0.2), house(2660, 25), house(2890, 26, 0.2),
-    house(3040, 24), house(3330, -24, -0.1), house(3560, -26, 0.1), house(4060, -25),
-    house(4270, -25, -0.2), house(4400, -24, 0.2),
+    home(420, -25, 0.2, 0.4), home(500, -26, -0.1, 0.4), home(780, -24, 0, 0.4), home(835, -26, 0.2, 0.4), home(1010, -25, -0.2, 0.4),
+    home(1345, -25, 0.1, 0.4), home(1480, 25, 0, 0.4), home(1700, 25, -0.2, 0.4), home(1790, -24, 0, 0.4), home(1960, -26, 0.2, 0.4),
+    home(2215, -25, 0.1, 0.4), home(2400, -24, 0, 0.4), home(2570, 26, 0.2, 0.4), home(2660, 25, 0, 0.4), home(2890, 26, 0.2, 0.4),
+    home(3040, 24, 0, 0.4), home(3330, -24, -0.1, 0.4), home(3560, -26, 0.1, 0.4), home(4060, -25, 0, 0.4),
+    home(4270, -25, -0.2, 0.4), home(4400, -24, 0.2, 0.4),
     { model: "gerbang_gunung_mas", s: 4972, d: 27, turn: 0.5, height: 0.2, radius: 10 },
     { model: "jembatan_riung_gunung", s: 7056, d: 30, turn: 0, height: 5.8, radius: 8 },
     { model: "bukit_paralayang", s: 8149, d: 40, turn: 0.5, height: -2, radius: 13 },
@@ -50,6 +49,13 @@ export default {
     { model: "tugu_puncak_pass", s: 10856, d: 26, turn: 0.6, height: 0.5, radius: 10 },
     { model: "pos_polisi", s: 10920, d: -23, turn: -0.3, height: 0, radius: 6 },
     { model: "tugu_kecap", s: 11260, d: 21, turn: 0.5, height: 1, radius: 4 },
+    // Homes in the villages along the way.
+    home(4482, -20, -0.2, -1.5), home(4487, 22, -0.1, 2.5), home(4511, 21, 0.1, 2.5), home(4512, -22, -0.2, 2.5),
+    home(4543, -21, -0.1, 2.5), home(4681, 21, -0.2, 2.5), home(4708, 21, 0.1, 2.5), home(5182, 21, -0.1, 2.5),
+    home(5207, 21, -0.2, 2.5), home(5382, 21, -0.1, 2.5), home(9907, 22, 0.2, 2.5), home(9936, 22, 0, 2.5),
+    home(9949, -20, 0.1, -1.5), home(9979, -21, 0.1, -1.5), home(10002, -20, 0.2, -1.5),
+    home(10155, 20, 0.1, -1.5), home(10180, 20, 0.1, -1.5), home(10210, 20, -0.1, -1.5),
+    home(11582, -20, 0.2, -1.5),
     // Shops of the roadside.
     shop("indomart", 114, 1), shop("mbg", 846, 1), shop("pecel", 1809, 1),
     shop("padang", 2541, -1), shop("indomart", 3312, 1), shop("indomart", 4077, 1),
