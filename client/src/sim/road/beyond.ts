@@ -22,13 +22,13 @@ const eased = (share: number) => {
 };
 
 /** The road from one end of the route onwards. A direction of -1 goes back from the start. */
-function onwards(route: Tracks, direction: 1 | -1, bend: number): Tracks {
+function onwards(route: Tracks, direction: 1 | -1, bend: number, metres = BEYOND): Tracks {
   const last = direction > 0 ? route.x.length - 1 : 0;
-  const make = () => new Float64Array(BEYOND + 1);
+  const make = () => new Float64Array(metres + 1);
   const beyond: Tracks = { x: make(), y: make(), z: make(), heading: make(), curvature: make(), grade: make() };
   for (const name of Object.keys(beyond) as (keyof Tracks)[]) beyond[name][0] = route[name][last]!;
   const { x, y, z, heading, curvature, grade } = beyond;
-  for (let step = 1; step <= BEYOND; step++) {
+  for (let step = 1; step <= metres; step++) {
     const leaving = 1 - eased(step / EASE);
     curvature[step] = curvature[0]! * leaving + bend * eased((step - STRAIGHT) / EASE);
     grade[step] = grade[0]! * leaving;
@@ -53,9 +53,16 @@ function clearance(route: Tracks, beyond: Tracks, direction: 1 | -1): number {
   return nearest;
 }
 
+/** Both ends of a circuit go straight on and meet halfway. */
+function closeLoop(route: Tracks): Tracks[] {
+  const last = route.x.length - 1;
+  const gap = Math.hypot(route.x[last]! - route.x[0]!, route.z[last]! - route.z[0]!);
+  return ([-1, 1] as const).map((direction) => onwards(route, direction, 0, Math.round(gap / 2)));
+}
+
 /** Lets the road come from somewhere and go on after the route. Each end bends away from the rest of the road. */
-export function extendRoad(route: Tracks): { tracks: Tracks; beyond: number } {
-  const [before, after] = ([-1, 1] as const).map((direction) => {
+export function extendRoad(route: Tracks, isLoop = false): { tracks: Tracks; beyond: number } {
+  const [before, after] = isLoop ? closeLoop(route) : ([-1, 1] as const).map((direction) => {
     const [left, right] = [-HIDING_CURVATURE, HIDING_CURVATURE].map((bend) => onwards(route, direction, bend));
     return clearance(route, left!, direction) > clearance(route, right!, direction) ? left! : right!;
   });
@@ -65,6 +72,6 @@ export function extendRoad(route: Tracks): { tracks: Tracks; beyond: number } {
     tracks: {
       x: join("x"), y: join("y"), z: join("z"), heading: join("heading"), curvature: join("curvature"), grade: join("grade"),
     },
-    beyond: BEYOND,
+    beyond: before!.x.length - 1,
   };
 }

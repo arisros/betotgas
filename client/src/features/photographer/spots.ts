@@ -4,7 +4,7 @@ import { TARMAC_HALF_WIDTH, type Road } from "../../sim/road/road";
 const TIGHT_BEND = 0.013;
 const SHORTEST_GAP = 150;
 /** Behind the barrier, where the ground is still flat. */
-const STAND_OFFSET = 5.4;
+const STAND_OFFSET = 2.2;
 const SHOT_DISTANCE = 10;
 const WATCHED_METRES = 35;
 /** How far on either side of the photographer a crash still makes a good picture. */
@@ -39,7 +39,7 @@ export function spotsOn(road: Road): Spot[] {
     bendStart = null;
     if (road.surfaceAt(middle, 0) !== "dry" || middle - (spots.at(-1)?.shotAt ?? -Infinity) < SHORTEST_GAP) continue;
     const outside = road.at(middle).curvature > 0 ? -1 : 1;
-    spots.push({ s: middle + SHOT_DISTANCE, d: outside * STAND_OFFSET, shotAt: middle });
+    spots.push({ s: middle + SHOT_DISTANCE, d: outside * (road.halfWidthAt(middle) + STAND_OFFSET), shotAt: middle });
   }
   return spots;
 }
@@ -56,7 +56,7 @@ export class Judge {
   /** Riding on after a fall is slow, which is not worth a remark. */
   private crashSpot: Spot | null = null;
 
-  constructor(private readonly spots: readonly Spot[]) {}
+  constructor(private readonly spots: readonly Spot[], private readonly halfWidth = TARMAC_HALF_WIDTH) {}
 
   watch({ s, d, speed, crashSecondsLeft, frontSlide, rearSlide }: RideState): Verdict | null {
     const before = this.lastS;
@@ -79,7 +79,7 @@ export class Judge {
       return null;
     }
     this.hasSlid ||= Math.max(frontSlide, rearSlide) > VISIBLE_SLIDE;
-    this.wasOffRoad ||= Math.abs(d) > TARMAC_HALF_WIDTH;
+    this.wasOffRoad ||= Math.abs(d) > this.halfWidth;
     if (s < spot.shotAt) return null;
     const verdict = this.wasOffRoad ? "off-road" : speed < SLOWEST_SPEED ? "slow" : this.hasSlid ? "slid" : "clean";
     this.forget();

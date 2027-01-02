@@ -44,6 +44,7 @@ function ridersOf({ ride, screen, friends, road }: Game): RoadUser[] {
 
 function mount(game: Game): void {
   const { road } = game;
+  if (road.route.circuit) return;
   const contacts = new ContactWatch();
   const busHorn = new BusHorn();
   const suvHorns = [new SuvHorn(), new SuvHorn()] as const;
