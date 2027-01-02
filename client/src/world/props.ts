@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HOME } from "../content/homes";
 import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
-import { lonelyStops, places, STALL_OFFSET, type PlaceKind } from "../sim/road/roadside";
+import { lonelyStops, lotAt, places, STALL_OFFSET, stallOffsetAt, type PlaceKind } from "../sim/road/roadside";
 import type { Building } from "../sim/road/route";
 import { detailMaterial, markExtras } from "./density";
 import { moveWind } from "./foliage";
@@ -48,19 +48,25 @@ function createLandmarks(road: Road, models: Models): THREE.Group {
   if (road.route.circuit) return landmarks;
   place(models.gate, 28, 0, 0);
   place(models.arrivalGate, road.length - FINISH_MARGIN, 0, 0);
-  for (const { s, side, stall } of lonelyStops(road.route)) {
-    if (stall) landmarks.add(mergeModels(road, [{ model: models.stalls.get(stall)!, s, d: side * STALL_OFFSET, y: -0.1, turn: facingRoad(side) }]));
-    else place(models.warung, s, side * STALL_OFFSET, facingRoad(side));
+  for (const stop of lonelyStops(road.route)) {
+    const { s, side, stall } = stop;
+    const d = side * stallOffsetAt(road.lots, stop);
+    if (stall) landmarks.add(mergeModels(road, [{ model: models.stalls.get(stall)!, s, d, y: -0.1, turn: facingRoad(side) }]));
+    else place(models.warung, s, d, facingRoad(side));
   }
   for (let s = 60; s < road.length - 60; s++) {
     const isBend = (at: number) => Math.abs(road.at(at).curvature) >= SHARP_BEND;
     if (isBend(s) || !isBend(s + 1)) continue;
-    const isOpen = isForecourt(road, s - 24, -1);
-    const sign = place(models.curveSign, s - 24, -(isOpen ? OPEN_SIGN_OFFSET : SIGN_OFFSET), 0);
+    const signAt = beforeLot(road, s - 24, -1);
+    const isOpen = isForecourt(road, signAt, -1);
+    const sign = place(models.curveSign, signAt, -(isOpen ? OPEN_SIGN_OFFSET : SIGN_OFFSET), 0);
     if (road.at(s + 1).curvature < 0) sign.scale.x = -1;
   }
   return landmarks;
 }
+
+/** A sign stands before a lot and not among the bikes that park on it. */
+const beforeLot = (road: Road, s: number, side: number) => Math.min(s, (lotAt(road.lots, s, side)?.start ?? Infinity) - 1);
 
 const isForecourt = (road: Road, s: number, side: number) =>
   road.openings(side).some(({ start, end }) => s > start && s < end);
@@ -303,7 +309,7 @@ function createLandslideSigns(road: Road): THREE.Mesh[] {
   const faces: THREE.BufferGeometry[] = [];
   const posts: THREE.BufferGeometry[] = [];
   for (const { start } of landslides) {
-    const at = Math.max(start - LONGSOR_SIGN_LEAD, 0);
+    const at = Math.max(beforeLot(road, start - LONGSOR_SIGN_LEAD, -1), 0);
     const { x, y, z } = road.toWorld(at, -offset);
     const placement = new THREE.Matrix4().makeRotationY(0.12 - road.at(at).heading).setPosition(x, y, z);
     faces.push(new THREE.PlaneGeometry(width, height).translate(0, middle, 0.05).applyMatrix4(placement));
@@ -346,7 +352,7 @@ function createNameSigns(road: Road): THREE.Mesh[] {
     const top = index * pixels;
     context.strokeRect(9, top + 9, canvas.width - 18, pixels - 18);
     context.fillText(name, canvas.width / 2, top + 88, 460);
-    const at = Math.max(s - NAME_SIGN_LEAD, 0);
+    const at = Math.max(beforeLot(road, s - NAME_SIGN_LEAD, -1), 0);
     const { x, y, z } = road.toWorld(at, -offset);
     const placement = new THREE.Matrix4().makeRotationY(0.2 - road.at(at).heading).setPosition(x, y, z);
     const face = new THREE.PlaneGeometry(width, height).translate(0, middle, 0.05);

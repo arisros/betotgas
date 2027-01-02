@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../sim/road/road";
-import { isOnShopLot, shopLots } from "../sim/road/roadside";
+import { isOnLot } from "../sim/road/roadside";
 import type { RouteSpec } from "../sim/road/route";
 import { markExtras } from "./density";
 import type { Clearance } from "./fork-view";
@@ -310,7 +310,7 @@ export function plantHills(road: Road, terrain: Terrain, clearance?: Clearance):
 export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearance): THREE.Group {
   const planted = new THREE.Group();
   const plants = createPlants();
-  const lots = shopLots(road.route);
+  const lots = road.lots;
   const random = seededRandom(7);
   // Their own numbers, so the plants of the lighter picture stay where they were.
   const extraRandom = seededRandom(71);
@@ -351,7 +351,7 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         if (distance < 27 && isAtJunction(road, s, side, 1 + leafReach / 2)) return;
         const padReach = 5.5 + leafReach / 2;
         const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < padReach && distance < 14);
-        if (isOnShopLot(lots, s, side, distance, leafReach)) return;
+        if (isOnLot(lots, s, side, distance, leafReach)) return;
         // Extra tall plants must not hide the sign of a stop from a rider coming up to it.
         const isExtra = index >= count;
         if (isExtra && !isLow && road.pads.some((pad) => pad.side === side && s > pad.s - STOP_VIEW && s < pad.s + padReach)) return;

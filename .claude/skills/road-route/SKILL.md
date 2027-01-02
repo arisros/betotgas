@@ -46,6 +46,12 @@ A stop makes a flat place with a warung. Three or more stops in a row, each at m
 
 To put another stall there, name its model with `stall: "lapak_sate"`. Any `lapak_*` file works, and only a route that uses it downloads it. `guidePosts: true` puts black and white posts along the valley.
 
+## Places to rest
+
+`photoSpots: [{ name: "Letter S", s: 7849, side: -1 }]` makes a place to pull off at a view: a paved lot 42 m long, a fence and a parking sign. `turn` points the group picture at something that is not straight off the road. Keep it 20 m from a stop on the same side, and off the inside of a tight bend.
+
+A row of stalls with a `warung` or a `lapak_sate` moves back behind a lot by itself. It stays beside the road where the land has no room, such as inside a hairpin or before a home, and nobody rests there. `road.lots` lists what fits, and `sim/road/rest-spots.ts` gives ten riders their places and parking.
+
 ## Gravel
 
 `gravel: [{ s: 610, d: -2.2, length: 7, width: 1.6 }]` spreads loose stones on the tarmac. Put it where trucks and rain leave it: the inside of a bend, or in front of a stall. Keep it out of the wet zone, and leave at least 0.8 m of the rider's own lane free. A test checks both.

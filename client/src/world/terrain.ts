@@ -4,7 +4,7 @@ import {
   BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
 import { landslidesOf } from "../content/routes/hazards/landslides";
-import { SHOP_FRONT, shopLots } from "../sim/road/roadside";
+import { LEVEL_DEPTH, SHOP_FRONT } from "../sim/road/roadside";
 import { PUDDLE_TILE, drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
 import { hillMaterial } from "./hill-surface";
 import { landMaterial } from "./land-surface";
@@ -41,10 +41,13 @@ const LAWN_DEPTH = 0.25;
 
 const PAD_HALF_LENGTH = 7;
 const PAD_BLEND_LENGTH = 9;
+/** Metres across which the land behind a pad goes back to its own slope. */
+const PAD_SLOPE = 5;
 
 export interface RoadsidePad {
   s: number;
   side: -1 | 1;
+  depth?: number;
 }
 
 /** Height above the road for each distance from its centre. */
@@ -106,11 +109,15 @@ export interface Terrain {
   distanceToRoad(x: number, z: number): number;
 }
 
-function padShare(pads: readonly RoadsidePad[], s: number, side: number): number {
+function padShare(pads: readonly RoadsidePad[], s: number, side: number, distance: number): number {
   let share = 0;
   for (const pad of pads) {
     if (pad.side !== side) continue;
-    share = Math.max(share, 1 - smoothstep(Math.abs(s - pad.s), PAD_HALF_LENGTH, PAD_HALF_LENGTH + PAD_BLEND_LENGTH));
+    const along = Math.abs(s - pad.s);
+    if (along >= PAD_HALF_LENGTH + PAD_BLEND_LENGTH) continue;
+    const { depth = LEVEL_DEPTH } = pad;
+    const across = 1 - smoothstep(distance, depth, depth + PAD_SLOPE);
+    share = Math.max(share, across * (1 - smoothstep(along, PAD_HALF_LENGTH, PAD_HALF_LENGTH + PAD_BLEND_LENGTH)));
   }
   return share;
 }
@@ -135,8 +142,7 @@ export function bankHeight(
   const roughness = (noise(s / 9, distance / 6) - 0.5) * CLIFF_ROUGHNESS * roughShare;
   const slope = THREE.MathUtils.lerp(profileHeight(VALLEY, distance), profileHeight(CLIFF, distance) + roughness, cliffShare);
   const height = THREE.MathUtils.lerp(slope, PAD_HEIGHT, flatShare);
-  const flat = distance < 13 ? padShare(pads, s, side) : padShare(pads, s, side) * (1 - smoothstep(distance, 13, 18));
-  return THREE.MathUtils.lerp(height, PAD_HEIGHT, flat);
+  return THREE.MathUtils.lerp(height, PAD_HEIGHT, padShare(pads, s, side, distance));
 }
 
 /** Metres of the ground above the road beside it, with the pads and the land of large buildings. */
@@ -147,7 +153,7 @@ export function bankAt(road: Road, s: number, d: number): number {
   const river = riverLand(road);
   if (!road.route.buildings && !river) return bank;
   const { x, y, z } = road.toWorld(s, d);
-  const garden = road.route.buildings ? THREE.MathUtils.lerp(bank, gardenHeight(Math.abs(d)), gardenShareAt(road, s, d)) : bank;
+  const garden = road.route.buildings ? THREE.MathUtils.lerp(bank, gardenHeight(Math.abs(d)), gardenShareAt(road, s, d) * (1 - restShare(road, s, d))) : bank;
   const level = road.route.buildings
     ? THREE.MathUtils.lerp(buildingLand(road).level(x, z, y + garden), y + garden, lotShare(road, s, d))
     : y + garden;
@@ -168,14 +174,19 @@ function closeCliffHeight(s: number, distance: number): number {
   return profileHeight(CLOSE_CLIFF, distance) + rough;
 }
 
-/** From 0 to 1 on a shop's lot, which keeps to the road on a slope while the land under the shop lies level. */
-function lotShare(road: Road, s: number, d: number): number {
+/** From 0 to 1 on a lot, which keeps to the road on a slope while the land under a building lies level. */
+function lotShare(road: Road, s: number, d: number, isForShops = true): number {
   let share = 0;
-  for (const { start, end, side } of shopLots(road.route)) {
-    if (side * d > 0) share = Math.max(share, 1 - smoothstep(Math.max(start - s, s - end), 4, 10));
+  for (const { kind, start, end, side, depth } of road.lots) {
+    if (side * d < 0 || s < start - 10 || s > end + 10 || (kind === "shop" && !isForShops)) continue;
+    const level = kind === "shop" ? SHOP_FRONT : depth;
+    const across = 1 - smoothstep(Math.abs(d), level, level + 3);
+    share = Math.max(share, across * (1 - smoothstep(Math.max(start - s, s - end), 4, 10)));
   }
-  return share * (1 - smoothstep(Math.abs(d), SHOP_FRONT, SHOP_FRONT + 3));
+  return share;
 }
+
+const restShare = (road: Road, s: number, d: number) => lotShare(road, s, d, false);
 
 const gardenHeight = (distance: number) => 0.1 * Math.max(distance - 5.8, 0) - 0.1;
 

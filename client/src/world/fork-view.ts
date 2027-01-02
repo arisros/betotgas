@@ -58,6 +58,7 @@ function makeView(road: Road): Road | null {
     length,
     start: 0,
     end: length,
+    lots: [],
     pads: stops,
     openings: (side) => (side > 0 ? openings.right : openings.left),
     rails: (side) => {

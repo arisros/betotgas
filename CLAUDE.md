@@ -39,6 +39,7 @@ Create `client/src/features/<name>/index.ts` with a default export that has `mou
 - Change the route with `chooseRoute` from `game/chosen-route.ts`, or `visitRoute` to follow a room. Both load the page again. `game/route-map.ts` draws the shape of a road. The leader of a room takes everyone along with `game.changeRoomRoute`.
 - Put the rider on another bike with `game.switchBike`, once `game.models.looks` has it. The room hears about it by itself.
 - Keep what the rider earned or built with `game.progress`, under the feature's own name. It follows the rider to a new phone.
+- Take the rider off with `game.park`, which holds the bike where it stands, and put them back with `game.rideOn`. Name friends who walk around in `game.offBike`, and send a picture to the album with the `photo` event.
 - Talk to the same feature on the other phones with `game.roomMessages`.
 - If a feature needs something `Game` does not offer, change `Game` in its own pull request first.
 

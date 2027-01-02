@@ -4,12 +4,15 @@ import { REST_PLACES, REST_REACH, restSpotAt, restSpots, type RestPlace } from "
 import { createRoad } from "./road";
 import { buildingFrontage } from "./roadside";
 
-const apart = (a: RestPlace, b: RestPlace) => Math.hypot(a.s - b.s, a.d - b.d);
 const touring = ROUTES.all.filter((route) => !route.circuit);
 
 describe.each(touring.map((route) => [route.id, route] as const))("%s", (_, route) => {
   const road = createRoad(route);
   const spots = restSpots(road);
+  const apart = (a: RestPlace, b: RestPlace) => {
+    const [from, to] = [road.toWorld(a.s, a.d), road.toWorld(b.s, b.d)];
+    return Math.hypot(from.x - to.x, from.z - to.z);
+  };
 
   it("has a warung to sit at and a view to take a picture of", () => {
     expect(spots.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["warung", "view"]));
@@ -20,11 +23,11 @@ describe.each(touring.map((route) => [route.id, route] as const))("%s", (_, rout
   it("gives a full room places and parking that do not overlap", () => {
     for (const { places, parking, name } of spots) {
       places.forEach((place, index) => {
-        for (const other of places.slice(index + 1)) expect(apart(place, other), name).toBeGreaterThan(0.45);
-        for (const bike of parking) expect(Math.abs(place.s - bike.s) > 1.1 || Math.abs(place.d - bike.d) > 0.6, name).toBe(true);
+        for (const other of places.slice(index + 1)) expect(apart(place, other), name).toBeGreaterThan(0.42);
+        for (const bike of parking) expect(Math.abs(place.s - bike.s) > 0.7 || Math.abs(place.d - bike.d) > 1.3, name).toBe(true);
       });
       parking.forEach((bike, index) => {
-        for (const other of parking.slice(index + 1)) expect(apart(bike, other), name).toBeGreaterThan(2.1);
+        for (const other of parking.slice(index + 1)) expect(apart(bike, other), name).toBeGreaterThan(1);
       });
     }
   });

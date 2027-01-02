@@ -51,24 +51,78 @@ export const STALL_OFFSET = 8.4;
 export const LOT_EDGE = 7.8;
 /** Metres from the centre line to the front of a shop. */
 export const SHOP_FRONT = 8.5;
+/** Metres from the centre line that a stop or a lot keeps level, unless it says more. */
+export const LEVEL_DEPTH = 13;
 /** Metres of lot past each end of a shop's plot. */
 const LOT_MARGIN = 2;
 
-/** `back` is how far from the centre line the paving reaches, just behind the shop. */
-export type ShopLot = Stretch & { side: -1 | 1; back: number };
+/** Level land off the road where a bike can park. Every distance is in metres from the centre line. */
+export interface Lot extends Stretch {
+  kind: "shop" | "warung" | "view";
+  side: -1 | 1;
+  /** How far a bike can go. */
+  edge: number;
+  /** How far the paving reaches. */
+  back: number;
+  /** How far the land is level. */
+  depth: number;
+}
 
 /** The paved lots before the shops, which are the buildings with a plot of their own. A side of 1 is right. */
-export function shopLots({ buildings = [] }: Pick<RouteSpec, "buildings">): ShopLot[] {
+export function shopLots({ buildings = [] }: Pick<RouteSpec, "buildings">): Lot[] {
   return buildings.filter(({ plot }) => plot).map(({ s, d, radius }) => ({
+    kind: "shop",
     start: s - radius - LOT_MARGIN,
     end: s + radius + LOT_MARGIN,
     side: d < 0 ? -1 : 1,
+    edge: LOT_EDGE,
     back: 2 * Math.abs(d) - SHOP_FRONT + LOT_MARGIN / 2,
+    depth: LEVEL_DEPTH,
   }));
 }
 
-/** True where something `reach` metres wide would stand on a shop's paving. */
-export function isOnShopLot(lots: readonly ShopLot[], s: number, side: number, distance: number, reach: number): boolean {
+/** The stalls with a bench in front, where a rider can sit. */
+export const WARUNG = "warung";
+const WITH_BENCH: ReadonlySet<string> = new Set([WARUNG, "lapak_sate"]);
+export const hasBench = ({ stall = WARUNG }: Stop): boolean => WITH_BENCH.has(stall);
+
+/** Stalls this close share one lot. */
+const SHARED_LOT = 20;
+const WARUNG_LOT = { half: 19, edge: 9.4, back: 15, depth: 16 };
+const VIEW_LOT = { half: 21, edge: 10.6, back: 11.6, depth: 12.5 };
+/** Metres from the centre line to the middle of a stall that stands back behind its lot. */
+const SET_BACK_STALL = 12.4;
+
+/** Where a rest lot would fit if the land allows it: before a row of stalls with a bench, and at every view. */
+export function wantedRestLots(route: Pick<RouteSpec, "stops" | "photoSpots">): Lot[] {
+  const views = (route.photoSpots ?? []).map(({ s, side }): Lot => {
+    const { half, ...reach } = VIEW_LOT;
+    return { kind: "view", side, start: s - half, end: s + half, ...reach };
+  });
+  const rows = ([-1, 1] as const).flatMap((side) => {
+    const found: Stop[][] = [];
+    for (const stop of lonelyStops(route).filter((stop) => stop.side === side).sort((a, b) => a.s - b.s)) {
+      const row = found.at(-1);
+      if (row && stop.s - row.at(-1)!.s <= SHARED_LOT) row.push(stop);
+      else found.push([stop]);
+    }
+    return found.filter((row) => row.some(hasBench)).map((row): Lot => {
+      const { half, ...reach } = WARUNG_LOT;
+      return { kind: "warung", side, start: row[0]!.s - half, end: row.at(-1)!.s + half, ...reach };
+    });
+  });
+  return [...rows, ...views];
+}
+
+export const lotAt = (lots: readonly Lot[], s: number, side: number): Lot | undefined =>
+  lots.find((lot) => lot.side === side && s > lot.start && s < lot.end);
+
+/** Metres from the centre line to the middle of the stall of a stop. */
+export const stallOffsetAt = (lots: readonly Lot[], { s, side }: Stop): number =>
+  lotAt(lots, s, side)?.kind === "warung" ? SET_BACK_STALL : STALL_OFFSET;
+
+/** True where something `reach` metres wide would stand on the paving of a lot. */
+export function isOnLot(lots: readonly Lot[], s: number, side: number, distance: number, reach: number): boolean {
   return lots.some((lot) => lot.side === side && s > lot.start - reach && s < lot.end + reach && distance - reach < lot.back);
 }
 

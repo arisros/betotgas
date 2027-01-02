@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { FINISH_MARGIN, TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
-import { isOnShopLot, shopLots } from "../sim/road/roadside";
+import { isOnLot } from "../sim/road/roadside";
 import { chances } from "../content/noise";
 import { framedWindow, gableRoof, house, pick, ROOFS, sideWindows, TANKS } from "./houses";
 import { personGeometry, SEAT_HEIGHT, type Placing } from "./people";
@@ -347,7 +347,7 @@ function createStreets(road: Road, terrain: Terrain, shapes: Shapes, town: Town,
     road.route.stops.some((stop) => stop.side === side && Math.abs(stop.s - s) < reach) ||
     Object.values(road.plazas).some((plaza) => plaza.side === side && s > plaza.start - 6 && s < plaza.end + 6);
   const end = Math.min(town.end, road.end);
-  const lots = shopLots(road.route);
+  const lots = road.lots;
   /** Nothing stands between the road and a building that the route names. */
   const isInFront = (s: number, side: number, from: number) =>
     (road.route.buildings ?? []).some((named) => Math.sign(named.d) === side && from < Math.abs(named.d) && Math.abs(named.s - s) < named.radius + 4);
@@ -376,7 +376,7 @@ function createStreets(road: Road, terrain: Terrain, shapes: Shapes, town: Town,
   }
   for (const side of [-1, 1]) {
     for (let s = town.start + 5; s < end; s += 4) {
-      if (isByStop(s, side, 8) || isKeptClear(road, s, side) || isOnShopLot(lots, s, side, 7, 1)) continue;
+      if (isByStop(s, side, 8) || isKeptClear(road, s, side) || isOnLot(lots, s, side, 7, 1)) continue;
       // Few people and parked bikes before the shops start.
       const roll = next() + (s < (town.dense ?? town.start) ? 0.22 : 0);
       const d = side * (7 + next() * 1.6);
@@ -390,7 +390,7 @@ function createStreets(road: Road, terrain: Terrain, shapes: Shapes, town: Town,
     for (let s = town.start + (side > 0 ? 12 : 28); s < end; s += 32) {
       const d = side * 5.9;
       const { x, z } = road.toWorld(s, d);
-      if (terrain.distanceToRoad(x, z) < 5.4 || isByStop(s, side, 7) || isKeptClear(road, s, side) || isOnShopLot(lots, s, side, 6, 0.5)) continue;
+      if (terrain.distanceToRoad(x, z) < 5.4 || isByStop(s, side, 7) || isKeptClear(road, s, side) || isOnLot(lots, s, side, 6, 0.5)) continue;
       place(s, d);
       lamp(shapes);
     }
@@ -426,7 +426,7 @@ function createPavements(road: Road, town: Town): THREE.Mesh {
   const end = Math.min(town.end, road.end);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 });
   const strips: THREE.BufferGeometry[] = [];
-  const lots = shopLots(road.route);
+  const lots = road.lots;
   for (const side of [-1, 1]) {
     // Concrete where the country has a grass verge, then a kerb, then paving as far as the doors.
     for (const [from, to, shade, lift] of [[TARMAC_HALF_WIDTH, 4.75, 0.2, 0.012], [4.75, 5, 0.72, 0.1], [5, 9.6, 0.42, 0.05]] as const) {
@@ -435,7 +435,7 @@ function createPavements(road: Road, town: Town): THREE.Mesh {
       const across = side > 0 ? offsets : offsets.map((d) => -d).reverse();
       strips.push(ribbon(road, across.map((d) => ({ d, y: 0 })), town.start, end, 3, {
         // Flat before a shop, under its lot, so a bike rolls off the road with no kerb in the way.
-        height: (at, d) => bankAt(road, at, d) + (isOnShopLot(lots, at, side, Math.abs(d), 0) ? 0.012 : lift), color: (s) => Array<number>(3).fill(shade + (Math.floor(s / 3) % 2) * 0.03),
+        height: (at, d) => bankAt(road, at, d) + (isOnLot(lots, at, side, Math.abs(d), 0) ? 0.012 : lift), color: (s) => Array<number>(3).fill(shade + (Math.floor(s / 3) % 2) * 0.03),
       }));
     }
   }

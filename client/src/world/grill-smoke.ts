@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Road } from "../sim/road/road";
 import { facingRoad } from "./props";
-import { STALL_OFFSET } from "../sim/road/roadside";
+import { stallOffsetAt } from "../sim/road/roadside";
 import { Puffs } from "./puffs";
 
 const GRILL_STALL = "lapak_jagung";
@@ -23,8 +23,9 @@ export class GrillSmoke {
   private thrown = 0;
 
   constructor(road: Road) {
-    this.grills = road.route.stops.filter(({ stall }) => stall === GRILL_STALL).map(({ s, side }) => {
-      const { x, y, z } = road.toWorld(s, side * STALL_OFFSET);
+    this.grills = road.route.stops.filter(({ stall }) => stall === GRILL_STALL).map((stop) => {
+      const { s, side } = stop;
+      const { x, y, z } = road.toWorld(s, side * stallOffsetAt(road.lots, stop));
       return GRILL.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, facingRoad(side) - road.at(s).heading).add({ x, y, z });
     });
   }

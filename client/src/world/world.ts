@@ -30,7 +30,7 @@ import { setLeafLight, setPlantFade } from "./foliage";
 import { VergeDetails } from "./verge-details";
 import { GRASS_CLUMPS, VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
-import { createShopLots } from "./shop-lots";
+import { createLots } from "./lots";
 import { createPlayground, createTown } from "./town";
 import { Pebbles } from "./pebbles";
 import { TownTrees, streetTrees, type TreeAt } from "./town-trees";
@@ -91,7 +91,7 @@ export class World {
     const trees: TreeAt[] = streetTrees(road, terrain);
     this.scenery.add(
       terrain.mesh, createRoadSurface(road, { clearance, hasCentreLine: !isCircuit }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
-      plantHills(road, terrain, clearance), weathered(createProps(road, models)), ...createShopLots(road), ...createFork(road, terrain, models),
+      plantHills(road, terrain, clearance), weathered(createProps(road, models)), ...createLots(road), ...createFork(road, terrain, models),
       ...(isCircuit ? createCircuit(ridden, terrain) : [weathered(createPlazas(road, models)), createPowerLine(road)]), tea, shoots, water, weathered(createRiver(road, terrain)),
       weathered(createTown(road, terrain, trees)), createSights(road, terrain, trees),
     );
