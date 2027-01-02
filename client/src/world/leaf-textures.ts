@@ -389,7 +389,7 @@ function leafData(data: Uint8ClampedArray<ArrayBuffer>, size: number): Level[] {
   return mipLevels({ data, width: size, height: size });
 }
 
-function alphaTexture(data: Uint8ClampedArray<ArrayBuffer>, size: number): THREE.DataTexture {
+export function alphaTexture(data: Uint8ClampedArray<ArrayBuffer>, size: number): THREE.DataTexture {
   const texture = new THREE.DataTexture(data, size, size);
   texture.mipmaps = leafData(data, size);
   texture.generateMipmaps = false;

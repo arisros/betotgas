@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { ALPHA_CUT, leafTexture, photoTexture, STEM_SHARE, type LeafKind } from "./leaf-textures";
+import { drawSideView, type Picture } from "./impostors";
+import { ALPHA_CUT, alphaTexture, leafTexture, photoTexture, STEM_SHARE, type LeafKind } from "./leaf-textures";
 import clumpsUrl from "./grass-clumps.webp?url";
 
 export type PlantKind = "grass" | "fern" | "taro" | "bush" | "tree" | "treeFern" | "banana" | "palm" | "bamboo" | "pine";
@@ -10,6 +11,8 @@ export interface Plant {
   material: THREE.Material;
   /** The same outline with fewer triangles. Plants without one are cheap enough at any distance. */
   far?: { geometry: THREE.BufferGeometry; from: number };
+  /** Two crossed cards with a picture of the plant, for a tree too far off to show its leaves. */
+  impostor?: { geometry: THREE.BufferGeometry; material: THREE.Material; from: number };
   /** Metres from the camera at which a low plant has shrunk to nothing. */
   goneAt?: number;
   /** Draws a tall plant into the shadow map. */
@@ -282,9 +285,54 @@ const SOFT_CUT_GLSL = `
   diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 0.0001) + 0.5, 0.0, 1.0);
   if (diffuseColor.a == 0.0) discard;`;
 
-function swayAndShine(material: THREE.Material, goneDistance: { value: number }): void {
+/** 1 while plants change version and leave through a screen-door fade, 0 for the lighter picture. */
+const plantFade = { value: 1 };
+
+export function setPlantFade(isFull: boolean): void {
+  plantFade.value = isFull ? 1 : 0;
+}
+
+/** Metres from the camera over which one version of a plant gives way to the other, or over which it leaves. */
+export type Band = readonly [start: number, end: number];
+const NO_BAND: Band = [NEVER, 2 * NEVER];
+
+/** Where a version takes over from a finer one, where it gives way to a coarser one, and where the plant leaves. */
+export interface Fading {
+  enter?: Band;
+  leave?: Band;
+  gone?: Band;
+}
+
+/** A version with no finer one is there from the start. */
+const uniformsOf = ({ enter = [-2, -1], leave = NO_BAND, gone = NO_BAND }: Fading = {}) => ({
+  fadeEnter: { value: new THREE.Vector2(...enter) }, fadeLeave: { value: new THREE.Vector2(...leave) }, fadeGone: { value: new THREE.Vector2(...gone) },
+});
+
+/** The same noise for both versions, so each pixel goes to exactly one of them. */
+const DITHER_GLSL = `
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (grain < vKept.x || grain >= vKept.y) discard;`;
+
+const leafShared = new WeakMap<THREE.Material, { goneDistance: { value: number }; faded: Map<string, THREE.Material> }>();
+
+/** A copy of a leaf material that fades at these distances. It runs the same shader, so nothing new is compiled. */
+export function fadingMaterial(material: THREE.Material, fading: Fading): THREE.Material {
+  const shared = leafShared.get(material);
+  const { enter, leave, gone } = fading;
+  if (!shared || (!enter && !leave && !gone)) return material;
+  const key = `${enter} ${leave} ${gone}`;
+  let faded = shared.faded.get(key);
+  if (!faded) {
+    faded = material.clone();
+    swayAndShine(faded, shared.goneDistance, uniformsOf(fading));
+    shared.faded.set(key, faded);
+  }
+  return faded;
+}
+
+function swayAndShine(material: THREE.Material, goneDistance: { value: number }, fade = uniformsOf()): void {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { windTime, goneDistance, sunThrough });
+    Object.assign(shader.uniforms, { windTime, goneDistance, sunThrough, plantFade, ...fade });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
         attribute float flex;
@@ -292,7 +340,12 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
         attribute float lasts;
         varying float vThin;
         uniform float windTime;
-        uniform float goneDistance;`)
+        uniform float goneDistance;
+        uniform float plantFade;
+        uniform vec2 fadeEnter;
+        uniform vec2 fadeLeave;
+        uniform vec2 fadeGone;
+        varying vec2 vKept;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vThin = thin;
         vec3 foot = instanceMatrix[3].xyz;
@@ -300,19 +353,31 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
         float gust = 0.65 + 0.35 * sin(windTime * 0.4 + dot(foot.xz, vec2(0.05, 0.08)));
         transformed += flex * gust * vec3(sin(beat), 0.4 * sin(beat * 1.9 + position.x + position.z), cos(beat * 0.8));
         transformed.xz += 0.018 * thin * gust * clamp(position.y, 0.0, 1.0) * sin(windTime * 4.0 + beat + position.zx * 6.0);
-        float away = distance(cameraPosition, (modelMatrix * vec4(foot, 1.0)).xyz) / goneDistance;
+        float range = distance(cameraPosition, (modelMatrix * vec4(foot, 1.0)).xyz);
+        float away = range / goneDistance;
         // Grass around the rider says how far out each tuft lasts, and what stays further gets wider to cover the ground.
         // Nothing else has the attribute, so it reads 0 there.
         float ends = lasts > 0.0 ? lasts : 1.0;
         if (lasts > 0.0) transformed.xz *= 1.0 + 0.8 * smoothstep(0.2, 0.7, away);
-        transformed *= 1.0 - smoothstep(0.7 * ends, ends, away);`);
+        // A plant that fades out keeps its size.
+        bool fades = plantFade > 0.5 && fadeGone.x < 1e5;
+        transformed *= 1.0 - (fades ? 0.0 : smoothstep(0.7 * ends, ends, away));
+        float entered = plantFade > 0.5 ? smoothstep(fadeEnter.x, fadeEnter.y, range) : step(0.5 * (fadeEnter.x + fadeEnter.y), range);
+        float handedOn = plantFade > 0.5 ? smoothstep(fadeLeave.x, fadeLeave.y, range) : step(0.5 * (fadeLeave.x + fadeLeave.y), range);
+        float left = fades ? smoothstep(fadeGone.x, fadeGone.y, range) : 0.0;
+        // A coarser version takes the pixels that the finer one gives up.
+        vKept = vec2(handedOn, entered * (1.0 - left));
+        // Nothing of it would show, so no pixel is worked on.
+        if (vKept.y <= vKept.x) transformed *= 0.0;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform float sunThrough;
-        varying float vThin;`)
+        varying float vThin;
+        varying vec2 vKept;`)
       .replace("#include <map_fragment>", `#include <map_fragment>
         if (vThin < 0.5) diffuseColor = vec4(diffuse * (0.3 + 1.6 * texture2D(map, vMapUv * vec2(1.0, 2.3)).g), opacity);`)
-      .replace("#include <alphatest_fragment>", SOFT_CUT_GLSL)
+      // After the cut, which needs the neighbouring pixels.
+      .replace("#include <alphatest_fragment>", SOFT_CUT_GLSL + DITHER_GLSL)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if (vThin < 0.5) totalEmissiveRadiance = emissive * 0.35;`)
       // Both faces of a leaf are lit from the side of the crown it grows on.
@@ -338,6 +403,7 @@ function leafMaterial(kind: LeafKind | THREE.Texture, goneAt: number, goneDistan
     emissive: 0xc4cc98, emissiveMap: map, emissiveIntensity: 0.1,
   });
   swayAndShine(material, goneDistance);
+  leafShared.set(material, { goneDistance, faded: new Map() });
   return material;
 }
 
@@ -385,6 +451,55 @@ export function createTeaShoots(length: number, top: number, goneAt: number): Pl
     return shade(whole(card.translate(along, top + 0.1, ((index * 3) % 5 - 2) * 0.19)), index, 1);
   });
   return { geometry: lightFromAbove(mergeGeometries(cards), 0), material: leafMaterial("teaShoots", goneAt), goneAt };
+}
+
+const IMPOSTORS = { tree: 100, pine: 110, palm: 100, bamboo: 100 } as const;
+const IMPOSTOR_KINDS = Object.keys(IMPOSTORS) as (keyof typeof IMPOSTORS)[];
+const TILE = 128;
+const TILES_ACROSS = 2;
+let atlas: THREE.DataTexture | undefined;
+
+/** The widest half of a plant and its height, which a card has to cover. */
+function outline(geometry: THREE.BufferGeometry): THREE.Box2 {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  const half = Math.max(max.x, max.z, -min.x, -min.z);
+  return new THREE.Box2(new THREE.Vector2(-half, 0), new THREE.Vector2(half, max.y));
+}
+
+/** One picture for all the distant trees, drawn once from their own triangles. */
+function impostorAtlas(plants: Record<PlantKind, Plant>): THREE.DataTexture {
+  if (atlas) return atlas;
+  const size = TILE * TILES_ACROSS;
+  const data = new Uint8ClampedArray(size * size * 4);
+  IMPOSTOR_KINDS.forEach((kind, index) => {
+    const { geometry, material } = plants[kind];
+    const leaves = (material as THREE.MeshLambertMaterial).map!.image as Picture;
+    const tile = drawSideView(geometry, leaves, outline(geometry), TILE, ALPHA_CUT);
+    const left = (index % TILES_ACROSS) * TILE;
+    const top = Math.floor(index / TILES_ACROSS) * TILE;
+    for (let row = 0; row < TILE; row++) data.set(tile.data.subarray(row * TILE * 4, (row + 1) * TILE * 4), ((top + row) * size + left) * 4);
+  });
+  atlas = alphaTexture(data, size);
+  return atlas;
+}
+
+function impostorCards(plant: THREE.BufferGeometry, index: number, softness: number): THREE.BufferGeometry {
+  const { min, max } = outline(plant);
+  const column = index % TILES_ACROSS;
+  const row = Math.floor(index / TILES_ACROSS);
+  const cards = [0, 1].map((turn) => {
+    const card = new THREE.PlaneGeometry(max.x - min.x, max.y).translate(0, max.y / 2, 0);
+    const uv = card.getAttribute("uv");
+    for (let corner = 0; corner < uv.count; corner++) {
+      // Half a pixel in, or the tile beside it shows at the edge.
+      const across = 0.5 / TILE + uv.getX(corner) * (1 - 1 / TILE);
+      const up = 0.5 / TILE + uv.getY(corner) * (1 - 1 / TILE);
+      uv.setXY(corner, (column + across) / TILES_ACROSS, (TILES_ACROSS - 1 - row + up) / TILES_ACROSS);
+    }
+    return whole(card.rotateY((turn * Math.PI) / 2));
+  });
+  return bendInWind(lightFromAbove(mergeGeometries(cards), max.y * 0.55), softness);
 }
 
 export function createPlants(): Record<PlantKind, Plant> {
@@ -444,5 +559,10 @@ export function createPlants(): Record<PlantKind, Plant> {
     ),
   };
   for (const kind of ["tree", "treeFern", "banana", "palm", "bamboo", "pine"] as const) plants[kind].shade = shadeMaterial();
+  const picture = leafMaterial(impostorAtlas(plants), NEVER);
+  const softness = { tree: 0.0014, pine: 0.0006, palm: 0.0016, bamboo: 0.0035 };
+  IMPOSTOR_KINDS.forEach((kind, index) => {
+    plants[kind].impostor = { geometry: impostorCards(plants[kind].geometry, index, softness[kind]), material: picture, from: IMPOSTORS[kind] };
+  });
   return plants;
 }
