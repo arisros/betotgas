@@ -38,7 +38,7 @@ const TUCK_ENDS = 25;
 const CRUISING_TUCK = 0.35;
 const TUCK_SECONDS = 0.9;
 const SIT_UP_SECONDS = 0.35;
-const SWAY_PER_ACCELERATION = 0.0155;
+const SWAY_PER_ACCELERATION = 0.0145;
 const HARDEST_ACCELERATION = 9;
 /** A bigger change of speed than this is a new place on the road and not a push. */
 const MOVED_ACCELERATION = 40;

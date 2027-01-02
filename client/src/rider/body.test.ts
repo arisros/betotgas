@@ -154,14 +154,15 @@ test("a hand bends at the wrist and the knuckles instead of coming apart", () =>
   }
 });
 
-test("every point of an arm or leg follows one or two bones completely", () => {
+test("every point of an arm or leg is carried completely by the bones of its own side", () => {
   const { limbs: layers } = bodyPlanOf(models, outfit);
   for (const { geometry } of layers) {
     const [position, bones, weights] = ["position", "skinIndex", "skinWeight"].map((name) => geometry.getAttribute(name));
     for (let vertex = 0; vertex < position!.count; vertex++) {
-      const shares = [0, 1].map((slot) => weights!.getComponent(vertex, slot));
-      expect(shares[0]! + shares[1]!).toBeCloseTo(1);
-      for (const slot of [0, 1]) if (shares[slot]! > 0) expect(BONES[bones!.getComponent(vertex, slot)]).toMatch(/_(left|right)$/);
+      const shares = [0, 1, 2].map((slot) => weights!.getComponent(vertex, slot));
+      expect(shares.reduce((sum, share) => sum + share)).toBeCloseTo(1);
+      const side = position!.getX(vertex) < 0 ? /_left$/ : /_right$/;
+      for (const slot of [0, 1, 2]) if (shares[slot]! > 0) expect(BONES[bones!.getComponent(vertex, slot)]).toMatch(side);
     }
   }
 });
