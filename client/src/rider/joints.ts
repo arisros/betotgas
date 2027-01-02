@@ -41,17 +41,22 @@ const AIM_ROLLS = { left: 1.9, right: -1.4 };
 const UPRIGHT_STRIDE = { left: -0.07, right: 0.11 };
 const AIM_BOW = 1.3;
 /** Radians from how the back is drawn, on a bike with high bars and on one with low bars. The rider bends at the hips. */
-const RELAXED_LEAN = { high: THREE.MathUtils.degToRad(-2), low: THREE.MathUtils.degToRad(4) };
-const TUCKED_LEAN = { high: THREE.MathUtils.degToRad(8), low: THREE.MathUtils.degToRad(24) };
+const RELAXED_LEAN = { high: THREE.MathUtils.degToRad(3), low: THREE.MathUtils.degToRad(7) };
+const TUCKED_LEAN = { high: THREE.MathUtils.degToRad(24), low: THREE.MathUtils.degToRad(38) };
 const HIGH_BARS = 1.13;
 const LOW_BARS = 0.975;
 /** Share of the way down to low bars from which the rider can lie beside the tank. */
 const LOW_BARS_FROM = 0.5;
-/** The jacket is drawn with a round back, which the chest straightens. */
-const CHEST_OUT = THREE.MathUtils.degToRad(10);
+/** The jacket is drawn with a round back, which the chest straightens a little. */
+const CHEST_OUT = THREE.MathUtils.degToRad(7);
+/** Metres of seat drop at which a cruiser would be so laid back that nobody lies down on it. */
+const NEVER_TUCKS_SEAT_DROP = 0.25;
+/** Out of the wind the back rounds over the tank and the head sinks between the shoulders, with the eyes up. */
+const TUCKED_CURL = THREE.MathUtils.degToRad(9);
+const TUCKED_HEAD_SHIFT = new THREE.Vector3(0, -0.035, -0.01);
 /** How straight the arms are. */
 const RELAXED_STRETCH = 0.82;
-const TUCKED_STRETCH = 0.8;
+const TUCKED_STRETCH = 0.76;
 const HANGING_STRETCH = 0.96;
 const HIPS_FORWARD = 0.1;
 const HIPS_BACK = 0.09;
@@ -68,11 +73,11 @@ const NOD = THREE.MathUtils.degToRad(8);
 const TORSO_TURN_SHARE = 0.6;
 const LONGEST_REACH = 0.97;
 const MOST_EXTRA_LEAN = 0.95;
-const REACH_STEPS = 6;
+const REACH_STEPS = 8;
 const ANKLE_HEIGHT = 0.12;
 const WRIST_FROM_GRIP = new THREE.Vector3(0.005, 0.023, 0.04);
 const SEATED_ELBOW = new THREE.Vector3(0.035, -0.12, 0.06);
-const TUCKED_ELBOW = new THREE.Vector3(0.075, -0.12, 0.03);
+const TUCKED_ELBOW = new THREE.Vector3(0.03, -0.14, 0.03);
 const STANDING_ELBOW = new THREE.Vector3(0.06, -0.12, 0.05);
 const ELBOW_IN = new THREE.Vector3(0.02, -0.03, 0.1);
 const KNEE = new THREE.Vector3(0.06, 0.06, -0.16);
@@ -215,14 +220,14 @@ export class Joints {
   solve(pose: RiderPose, mayWave = true): void {
     const { rest, position, turn } = this;
     const { standing, leftHand, rightHand, lean: bikeLean, look, hold = RESTING_HOLD, posture, standsUpright = false, seatDrop = 0, aim = 0, leansAhead = 0, gripRoll = 0, lowestFoot } = pose;
-    const tuck = posture?.tuck ?? 0;
+    const tuck = (posture?.tuck ?? 0) * (1 - Math.max(seatDrop, 0) / NEVER_TUCKS_SEAT_DROP);
     const { footDown, stride, strideLift, wave, waveSwing } = posture?.gesture ?? RESTING_GESTURE;
     const planted = eased(footDown) * (1 - standing);
     const raised = mayWave ? eased(wave) : 0;
     const lowBars = THREE.MathUtils.clamp((HIGH_BARS - (leftHand.y + rightHand.y) / 2) / (HIGH_BARS - LOW_BARS), 0, 1);
     const leanOver = ({ high, low }: typeof RELAXED_LEAN) => THREE.MathUtils.lerp(high, low, lowBars);
     const seatedLean = (posture ? THREE.MathUtils.lerp(leanOver(RELAXED_LEAN), leanOver(TUCKED_LEAN), tuck) + posture.sway : SEATED_LEAN) + leansAhead;
-    const curl = posture ? -CHEST_OUT * (1 - standing) : 0;
+    const curl = posture ? THREE.MathUtils.lerp(-CHEST_OUT, TUCKED_CURL, tuck) * (1 - standing) : 0;
     const barAngle = Math.atan2(leftHand.z - rightHand.z, rightHand.x - leftHand.x);
     const bend = THREE.MathUtils.clamp(bikeLean / FULL_LEAN, -1, 1);
     const toRight = bend * THREE.MathUtils.lerp(1, STANDING_HANGS_OUT, standing);
@@ -269,13 +274,24 @@ export class Joints {
     if (!lowestFoot && lowBars > LOOSE_FOOT_BARS) this.loosenFoot((posture?.legOut ?? 0) * (1 - standing) * (1 - planted), bikeLean);
     this.lowerHipsToReachFeet(planted, lowestFoot);
     let extraLean = 0;
+    let leastMissing = Infinity;
+    let bestLean = 0;
     for (let step = 0; step < REACH_STEPS; step++) {
       leanTo(lean + extraLean);
       let missing = 0;
       for (const side of SIDES) {
         missing = Math.max(missing, position[`upper_arm_${side}`].distanceTo(position[`hand_${side}`]) - longestArm);
       }
+      if (missing < leastMissing) [leastMissing, bestLean] = [missing, extraLean];
       if (missing === 0) break;
+      // Leaning on past the bars takes the shoulders away from them again, so the hips move up instead.
+      if (missing > leastMissing) {
+        extraLean = bestLean;
+        position.torso.z -= leastMissing * ARM_PULLS_BACK;
+        for (const side of SIDES) this.carry(`thigh_${side}`);
+        leastMissing = Infinity;
+        continue;
+      }
       if (hangsOff !== 0) {
         // The outer arm keeps its hand on the grip, so the hips go only as far aside as it reaches.
         const aside = Math.min(missing * ARM_PULLS_BACK, Math.abs(position.torso.x));
@@ -295,7 +311,7 @@ export class Joints {
     const bowedByLean = THREE.MathUtils.clamp((lean + extraLean + curl - SEATED_LEAN) / LEAN_OF_HEAD_SHIFT, 0, MOST_HEAD_SHIFT);
     const bowed = standsUpright ? THREE.MathUtils.lerp(posture ? bowedByLean : 0, THREE.MathUtils.lerp(UPRIGHT_BOW, AIM_BOW, aiming), standing) : posture ? bowedByLean : standing;
     position.head.addScaledVector(HEAD_SHIFT, bowed * (1 - besideTank * BESIDE_TANK.headDown));
-    if (posture) position.head.addScaledVector(HEAD_OVER_SHOULDERS, 1 - standing);
+    if (posture) position.head.addScaledVector(HEAD_OVER_SHOULDERS, 1 - standing).addScaledVector(TUCKED_HEAD_SHIFT, tuck * (1 - standing));
     turn.head.setFromEuler(
       this.angles.set(-NOD * bowed - (posture?.nod ?? 0), -look - raised * WAVE_LOOK, bikeLean * HEAD_STAYS_LEVEL + aiming * AIM_HEAD_ROLL),
     );

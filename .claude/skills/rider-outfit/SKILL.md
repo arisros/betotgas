@@ -31,13 +31,15 @@ The file name decides where it belongs. Add `models/src/<name>.sculta`, build it
 | Jacket | `jaket_<id>` | `torso`, `upper_arm_*`, `lower_arm_*` | 2,850 |
 | Helmet | `helm_<id>` | `head` | 5,400 |
 | Gloves | `sarung_<id>` | `hand_*` | 2,600 |
-| Hair | `rambut_<id>` | `head` | 250 |
-| Head, legs and boots | `pengendara` | `head`, `thigh_*`, `shin_*`, `foot_*` | 3,900 |
+| Hair | `rambut_<id>` | `head`, and `head/tail` for what hangs loose | 1,150 |
+| Head, legs and boots | `pengendara` | `head`, `thigh_*`, `shin_*`, `foot_*` | 5,400 |
 
-`*` is `left` and `right`. The rider's left is positive X in the source. Together that is 15,000. The gloves get a large share, because nothing else is as close to the camera in the cockpit.
+`*` is `left` and `right`. The rider's left is positive X in the source. Together that is 17,400. The gloves get a large share, because nothing else is as close to the camera in the cockpit.
 
 - A piece replaces the body's part in every group it has. A rain jacket with `thigh_*` and `shin_*` covers the trousers.
 - Hair is added to the helmet and does not replace it.
+- Long hair goes in the group `head/tail`, with its pivot at the tie. `client/src/rider/ponytail.ts` bends it: it hangs down the back at a standstill and flies back at speed. Draw it straight down as overlapping locks of different lengths.
+- The game bends the sleeves at the elbow, the trousers at the knee and the boots at the ankle, in `body.ts`. Draw the thigh and the shin on one line with rings near the joint, and let the trousers end inside the shaft of the boot.
 - `sarung_polos` is bare hands, for clothes that are worn without gloves.
 - Headgear that is not a helmet, such as `helm_peci`, is a helmet piece too.
 - Every helmet shares one head with ears from `pengendara`. `client/src/rider/face.ts` paints the eyes, brows, lips, stubble and hairline on it, and the two files use the same heights. Do not put a face in a helmet.
@@ -66,6 +68,7 @@ The file name decides where it belongs. Add `models/src/<name>.sculta`, build it
 | `paint` | Glossy parts in the rider's colour, such as a helmet stripe |
 | `jacket`, `denim` | Cloth in its own colour |
 | `reflective` | Light strips |
+| `boot`, `boot_trim`, `sole` | Leather, toe cap with cuff, and sole of the boots. Set them in the `colors` of an outfit to match its clothes. The strap is `fabric` |
 | `helmet`, `dark`, `silver`, `leather`, `skin`, `nail`, `hair` | As named |
 | `teeth` | Parts of a helmet that stay white in every colour |
 | `visor` | Tinted glass. `client/src/rider/visor-glass.ts` makes it see-through and adds the reflection, so whatever is behind it shows |
@@ -103,7 +106,7 @@ Folds, threads and side seams on `fabric`, `jacket` and `denim` come from `clien
 - The helmet almost touches the collar. A visible neck looks like a doll.
 - A helmet is longer than it is wide, and the chin sticks out past the brow. It is not a ball.
 - The jacket has a collar, a hem over the hips and a zip.
-- The back stays straight and leans from the hips, further on low bars and at speed. `RELAXED_LEAN` and `TUCKED_LEAN` in `joints.ts` set how far. A head ahead of the shoulders looks hunched.
+- The back is slightly bent and leans from the hips, further on low bars. At speed the rider lies down out of the wind: the back rounds, the head sinks between the shoulders and the elbows come in. `RELAXED_LEAN`, `TUCKED_LEAN` and `TUCKED_CURL` in `joints.ts` set how far. A head ahead of the shoulders looks hunched.
 - Cloth is matt. Glossy bike paint on a jacket looks like plastic.
 - Fingers wrap around the grip, bend at two knuckles and differ in length. Next to the middle finger, the ring finger is about 0.93, the index 0.90 and the little finger 0.75.
 
