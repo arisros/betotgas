@@ -10,9 +10,13 @@ const STYLE: DrivingStyle = {
   kind: "suv", fastest: FASTEST_SUV, passingLine: 0.75, steer: 3, acceleration: 6, pullOutAt: 20, cutInAfter: 4,
   easySpeed: 26, slowestChase: 22, closingFar: 16, closingNear: 10, pullingAway: 10,
 };
-/** The first one sets out after this, plus up to a wait that grows with the route. */
-const FIRST_WAIT = { least: 4, metresPerSecond: 200, longest: 40 };
-const SECOND_WAIT = { least: 4, spread: 3 };
+/** Once the riders reach its place on the route, one sets out after this. */
+const WAIT = { least: 1, spread: 4 };
+/** Metres before the finish after which none sets out, as it would not catch a fast rider any more. */
+const LAST_START_BEFORE_FINISH = 1500;
+/** How often a ride has only one, and how often a second one comes right behind the first. */
+const ALONE_SHARE = 0.35;
+const TOGETHER_SHARE = 0.4;
 /** After it lost the riders before passing them all. */
 const RETRY_WAIT = 4;
 /** The second one stays this far behind the first until the first is past. */
@@ -40,14 +44,23 @@ const PAINT_PAIRS = 2;
 /** Null while it waits to set out, 0 once it is done, else place, speed, d and whether it has passed. */
 export type SuvState = null | 0 | readonly [number, number, number, 0 | 1];
 
-/** A big reckless SUV that overtakes the riders once a ride. */
+/** Metres along the route at which each SUV sets out, or null when it stays away. At least one comes. */
+function startsOf(road: Road, random: () => number): [number, number | null] {
+  const last = Math.max(road.length - LAST_START_BEFORE_FINISH, 0);
+  const [one, other, share] = [random() * last, random() * last, random()];
+  if (share < ALONE_SHARE) return [one, null];
+  return share < ALONE_SHARE + TOGETHER_SHARE ? [one, one] : [Math.min(one, other), Math.max(one, other)];
+}
+
+/** A big reckless SUV that overtakes the riders at most once a ride. */
 export class Suv extends Overtaker {
   hasPassed = false;
   isDone = false;
 
-  constructor(road: Road, private readonly firstWait: () => number, private readonly ahead: Suv | null) {
+  private startsAt = 0;
+
+  constructor(road: Road, private readonly ahead: Suv | null) {
     super(road, STYLE);
-    this.waitSeconds = firstWait();
   }
 
   override step(
@@ -59,15 +72,17 @@ export class Suv extends Overtaker {
     if (this.vehicle.isOnRoad && riders.length > 0 && isPast) this.hasPassed = true;
   }
 
-  rearm(): void {
-    this.vehicle.isOnRoad = false;
-    this.hasPassed = this.isDone = false;
-    this.waitSeconds = this.firstWait();
+  /** Gets it ready for a ride. With a start of null it stays away. */
+  rearm(startsAt: number | null, waitSeconds: number): void {
+    this.vehicle.isOnRoad = this.hasPassed = false;
+    this.isDone = startsAt === null;
+    this.startsAt = startsAt ?? 0;
+    this.waitSeconds = waitSeconds;
   }
 
   protected override mayWait(riders: readonly RoadUser[]): boolean {
     const isFirstOut = !this.ahead || this.ahead.isDone || this.ahead.vehicle.isOnRoad;
-    return !this.isDone && isFirstOut && riders.some((rider) => rider.speed > 1);
+    return !this.isDone && isFirstOut && riders.some((rider) => rider.s >= this.startsAt) && riders.some((rider) => rider.speed > 1);
   }
 
   protected override wantedSpeed(riders: readonly RoadUser[]): number {
@@ -91,17 +106,17 @@ export class Suv extends Overtaker {
   }
 }
 
-/** The two SUVs of a ride. */
+/** The SUVs of a ride. One or two of them come, anywhere on the route. */
 export class SuvPair {
   readonly all: Suv[];
   private farthest = 0;
+  private readonly random: () => number;
 
-  constructor(road: Road, seed: string) {
-    const random = randomFrom(`${seed}/suv`);
-    const spread = Math.min(Math.max(road.length / FIRST_WAIT.metresPerSecond - FIRST_WAIT.least, 0), FIRST_WAIT.longest);
-    const first = new Suv(road, () => FIRST_WAIT.least + random() * spread, null);
-    const second = new Suv(road, () => SECOND_WAIT.least + random() * SECOND_WAIT.spread, first);
-    this.all = [first, second];
+  constructor(private readonly road: Road, seed: string) {
+    this.random = randomFrom(`${seed}/suv`);
+    const first = new Suv(road, null);
+    this.all = [first, new Suv(road, first)];
+    this.rearm();
     const choose = randomFrom(`${seed}/suv-bodies`);
     const firstBody = Math.floor(choose() * SUV_BODIES);
     const bodiesApart = 1 + Math.floor(choose() * (SUV_BODIES - 1));
@@ -151,6 +166,11 @@ export class SuvPair {
     this.farthest = Math.max(this.farthest, ...riders.map((rider) => rider.s));
     if (this.farthest < RIDDEN || riders.some((rider) => rider.s > BACK_AT_START)) return;
     this.farthest = 0;
-    for (const suv of this.all) suv.rearm();
+    this.rearm();
+  }
+
+  private rearm(): void {
+    const starts = startsOf(this.road, this.random);
+    this.all.forEach((suv, index) => suv.rearm(starts[index]!, WAIT.least + this.random() * WAIT.spread));
   }
 }

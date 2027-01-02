@@ -224,7 +224,7 @@ export class FleetView {
       });
     }
     this.art = new TruckArt(mostVehicles);
-    this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.glows, this.tofuSigns.mesh, this.bus.root, this.convoy.root);
+    this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.tailNames, this.suvArt.glows, this.tofuSigns.mesh, this.bus.root, this.convoy.root);
     for (const meshes of Object.values(this.kinds)) this.root.add(meshes.body, meshes.paint, meshes.brake);
   }
 
@@ -292,7 +292,7 @@ export class FleetView {
       this.convoy.showNext(this.matrix, vehicle.look, isBraking, isConvoyBlinking, distance < SHADOW_DISTANCE);
     } else {
       this.drawInstance(kind, vehicle);
-      if (kind === "suv") this.suvArt.add(this.matrix, isFlashing);
+      if (kind === "suv") this.suvArt.add(this.matrix, isFlashing, this.shapeOf(kind, vehicle.sticker) === this.kinds.suv);
       if (kind === "tofuPickup") this.tofuSigns.add(this.matrix);
       if (distance < SHADOW_DISTANCE) {
         const { body, paint } = this.shapeOf(kind, vehicle.sticker);
