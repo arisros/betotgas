@@ -1,7 +1,7 @@
 import { extendRoad } from "./beyond";
 import { withFork } from "./fork";
 import type { Tracks } from "./beyond";
-import { buildingFrontage, isLevelTowards, stopFrontages } from "./roadside";
+import { buildingFrontage, isLevelTowards, stopFrontages, LOT_EDGE, shopLots } from "./roadside";
 import type { Bank, Patch, RouteSpec, Stretch } from "./route";
 
 export const LANE_CENTER = -1.6;
@@ -12,6 +12,8 @@ export const FORECOURT_OFFSET = 5.5;
 /** Metres between the posts of the rail, which starts and ends at one. */
 export const RAIL_POST_SPACING = 4;
 /** Metres over which the edge of an opening leads out from the rail end. */
+/** Metres over which a lot widens from a forecourt. */
+const LOT_FLARE = 6;
 const OPENING_FLARE = 3;
 /** A shorter piece of rail between two openings is left out. */
 const SHORTEST_RAIL = 8;
@@ -158,7 +160,7 @@ function shareInside(stretches: readonly Stretch[], s: number, blend: number): n
   return share;
 }
 
-function padsOf({ start, end, side }: Plaza): Pad[] {
+function padsOf({ start, end, side }: Stretch & { side: -1 | 1 }): Pad[] {
   const count = Math.ceil((end - start) / PLAZA_PAD_SPACING);
   return Array.from({ length: count + 1 }, (_, index) => ({ s: start + ((end - start) * index) / count, side }));
 }
@@ -233,8 +235,18 @@ export function createRoad(route: RouteSpec): Road {
     grade: interpolate(tracks.grade, s),
   });
 
+  const lots = shopLots(route);
+  const isOnLot = (s: number, d: number) =>
+    Math.abs(d) <= LOT_EDGE && lots.some((lot) => lot.side === Math.sign(d) && s > lot.start && s < lot.end);
+  /** Metres from the centre line a lot lets a rider go, easing in from its ends. */
+  const lotEdge = (s: number, side: number) => lots.reduce((edge, lot) => {
+    if (lot.side !== side) return edge;
+    const share = Math.min(Math.max(Math.min(s - lot.start, lot.end - s) / LOT_FLARE, 0), 1);
+    return Math.max(edge, FORECOURT_OFFSET + (LOT_EDGE - FORECOURT_OFFSET) * share);
+  }, FORECOURT_OFFSET);
+
   const steadySurfaceAt = (s: number, d: number) => {
-    if (Math.abs(d) > TARMAC_HALF_WIDTH) return "verge";
+    if (Math.abs(d) > TARMAC_HALF_WIDTH && !isOnLot(s, d)) return "verge";
     return s > wetZone.start && s < wetZone.end ? "wet" : "dry";
   };
   const gravelAt = (s: number, d: number) =>
@@ -261,9 +273,10 @@ export function createRoad(route: RouteSpec): Road {
         .filter((plaza) => plaza.side === side)
         .map(({ start, end }) => ({ start: post(start, Math.round), end: post(end, Math.round) })),
       ...stopFrontages(route, side).map(widen),
+      ...lots.filter((lot) => lot.side === side).map(widen),
     ];
     for (const building of route.buildings ?? []) {
-      if (Math.sign(building.d) !== side) continue;
+      if (building.plot || Math.sign(building.d) !== side) continue;
       const { start, end } = widen(buildingFrontage(building));
       for (let s = start; s < end; s += RAIL_POST_SPACING) {
         const isLevel = [s, s + RAIL_POST_SPACING].every((at) => isLevelTowards(building, at, cliffShareAt(at, side)));
@@ -313,7 +326,7 @@ export function createRoad(route: RouteSpec): Road {
     start,
     end,
     plazas,
-    pads: [...route.stops, ...padsOf(plazas.start), ...padsOf(plazas.finish)],
+    pads: [...route.stops, ...[...Object.values(plazas), ...lots].flatMap(padsOf)],
     openings: openingsAt,
     rails: railsAt,
     isWalled: (s, side) => [...railsAt(side), ...openingsAt(side)].some(({ start, end }) => s >= start && s <= end),
@@ -326,7 +339,7 @@ export function createRoad(route: RouteSpec): Road {
     edgeAt(s, side) {
       // The edge leads back in before a rail starts, so nobody meets its end.
       const clear = railsAt(side).reduce((least, rail) => Math.min(least, Math.max(rail.start - s, s - rail.end, 0)), Infinity);
-      return BARRIER_OFFSET + (FORECOURT_OFFSET - BARRIER_OFFSET) * Math.min(clear / OPENING_FLARE, 1);
+      return BARRIER_OFFSET + (lotEdge(s, side) - BARRIER_OFFSET) * Math.min(clear / OPENING_FLARE, 1);
     },
     at,
     toWorld(s, d) {
