@@ -28,7 +28,7 @@ export default {
     { s: 10851, name: "Puncak Pass" }, { s: 11260, name: "Tugu Kecap" },
   ],
   photoSpots: [
-    { name: "Kebun Teh Gunung Mas", s: 5462, side: -1 },
+    { name: "Kebun Teh Gunung Mas", s: 5480, side: -1 },
     { name: "Letter S", s: 7849, side: -1 },
     { name: "Bukit Paralayang", s: 8149, side: 1 },
     { name: "Huruf Puncak", s: 8733, side: -1 },
