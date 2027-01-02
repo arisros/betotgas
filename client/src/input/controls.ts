@@ -156,7 +156,6 @@ export class Controls {
 
   /** Lets go of every finger, for a screen without these controls. */
   releaseTouches(): void {
-    this.gearPedal.release();
     for (const pointerId of [...this.heldPointers.keys()]) this.release(pointerId);
     if (this.steerTouch) this.release(this.steerTouch.pointerId);
   }
@@ -178,6 +177,7 @@ export class Controls {
 
   private releaseAll(): void {
     this.heldKeys.clear();
+    this.gearPedal.release();
     this.releaseTouches();
   }
 
