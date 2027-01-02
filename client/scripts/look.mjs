@@ -42,7 +42,6 @@ const started = Date.now();
 await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/?route=${route}`);
 await page.waitForFunction(() => document.body.dataset.screen === "menu", null, { timeout: 45_000 });
 console.log(`menu after ${Date.now() - started} ms`);
-await page.fill("#rider-name", "Look");
 await page.click("#ride-alone");
 await page.waitForFunction(() => document.body.dataset.screen !== "menu");
 if (isClean) await page.addStyleTag({ content: "#hud, #controls { display: none !important; }" });

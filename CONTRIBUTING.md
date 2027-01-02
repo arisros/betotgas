@@ -12,6 +12,6 @@ A pull request takes a core set of scenes, plus the scenes of the routes, bikes 
 
 To take the same pick locally, run `SINCE=origin/main npm run screenshots` in `client`. Without `SINCE` it takes every scene.
 
-If you use a coding agent, it should read `CLAUDE.md` first. The skills in `.claude/skills` cover models, ride feel, multiplayer and graphics.
+If you use a coding agent, it should read `CLAUDE.md` first. The skills in `.claude/skills` cover models, ride feel, multiplayer, graphics, screens and the logo.
 
 By contributing you agree that your work is released under the MIT licence. Only submit work that you made or have the right to share, and list outside assets in `CREDITS.md`.

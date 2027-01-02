@@ -18,7 +18,7 @@ async function start(): Promise<void> {
   const models = await loadModels((share) => {
     const percent = String(Math.round(share * 100));
     document.querySelector("#loading-share")!.textContent = percent;
-    document.querySelector<HTMLElement>("#loading-road")!.style.setProperty("--loaded", `${percent}%`);
+    document.querySelector<HTMLElement>("#loading")!.style.setProperty("--loaded", `${percent}%`);
   }, chosenRoute(), profile);
   await document.fonts.load("italic 800 40px 'Barlow Condensed'").catch(() => []);
   const game = new Game(stage, models, profile);

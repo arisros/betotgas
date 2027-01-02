@@ -3,8 +3,9 @@
   top: calc(var(--top) + 62px);
   left: var(--left);
   width: 124px;
-  border-radius: 14px;
-  background: rgb(23 28 31 / 0.6);
+  border-radius: 0 0 10px 10px;
+  background: rgb(28 20 22 / 0.7);
+  text-shadow: var(--readable);
   pointer-events: none;
 }
 /* It stays on the screen while the drone hides the other controls. */
@@ -31,10 +32,10 @@ body.is-flying #controls > #route-map { opacity: 1; }
   gap: 0 8px;
   font: 600 0.98rem/1.1 var(--display);
 }
-#route-map output { color: var(--marking); font-variant-numeric: tabular-nums; }
+#route-map output { font-variant-numeric: tabular-nums; }
 
 /* The rider in the middle, friends ahead to the right. */
-#route-map .convoy { position: relative; height: 3px; margin: 3px 4px 5px; border-radius: 2px; background: rgb(255 246 220 / 0.4); }
+#route-map .convoy { position: relative; height: 3px; margin: 3px 4px 5px; border-radius: 2px; background: rgb(255 233 207 / 0.4); }
 #route-map .convoy i {
   position: absolute;
   top: 50%;
@@ -45,24 +46,31 @@ body.is-flying #controls > #route-map { opacity: 1; }
   background: #62b6f0;
   translate: -50% -50%;
 }
-#route-map .convoy .own { left: 50%; width: 12px; height: 12px; border-color: #fff; background: #ff4a36; }
+#route-map .convoy .own { left: 50%; width: 12px; height: 12px; border-color: #fff; background: var(--tank); }
 
 #route-map svg { display: none; width: 100%; height: 100px; }
 #route-map.is-large svg { display: block; }
 #route-map.is-large .convoy { display: none; }
 #route-map path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-#route-map .edge { stroke: rgb(23 28 31 / 0.7); stroke-width: 6; }
+#route-map .edge { stroke: rgb(28 20 22 / 0.7); stroke-width: 6; }
 #route-map .road { stroke: var(--paper); stroke-width: 2.6; }
-#route-map .ridden { stroke: var(--marking); stroke-width: 2.6; stroke-dasharray: 1; stroke-dashoffset: 1; }
+#route-map .ridden { stroke: var(--tank); stroke-width: 2.6; stroke-dasharray: 1; stroke-dashoffset: 1; }
 #route-map .fork { stroke: var(--paper); stroke-width: 1.8; opacity: 0.8; }
 #route-map circle { stroke: var(--asphalt); stroke-width: 1.4; }
 #route-map .landmark { fill: var(--paper); }
 #route-map .friend { fill: #62b6f0; }
-#route-map .rider { fill: #ff4a36; stroke: #fff; }
+#route-map .rider { fill: var(--tank); stroke: #fff; }
 
 @media (max-height: 460px) {
   #controls > #route-map { top: calc(var(--top) + 48px); }
 }
 
-body.is-minimal #controls > #route-map:not(.is-large) { background: none; text-shadow: var(--readable); }
-body.is-minimal #route-map:not(.is-large) .ahead { font-size: 1.15rem; }
+/* From the saddle it is a road sign of its own, because the dashboard has the speed. */
+body.is-cockpit:not(.is-droning) #controls > #route-map {
+  top: calc(var(--top) + 3px);
+  border: 2px solid #fff;
+  border-radius: 10px;
+  outline: 3px solid var(--board);
+  background: var(--board);
+  color: #fff;
+}

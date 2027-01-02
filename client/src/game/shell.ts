@@ -19,6 +19,8 @@ function settingsSection(title: string): HTMLElement {
 /** Places a feature can add its own elements to. */
 export const slots = {
   menu: byId("menu"),
+  /** Small buttons at the top right of the menu and the lobby. */
+  corner: byId("corner"),
   hud: byId("hud"),
   tools: byId("tools"),
   controls: byId("controls"),
