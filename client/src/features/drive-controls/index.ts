@@ -2,6 +2,7 @@ import { hasClutch } from "../../sim/ride/engine";
 import "./style.css";
 import type { Feature } from "../../game/feature";
 import { build, find, icon, slots } from "../../game/shell";
+import { createHeatRing } from "./brake-heat";
 import { addGearButtons } from "./gear-buttons";
 import { addLayoutSetting } from "./layout-setting";
 import { retireSteeringHint } from "./steering-hint";
@@ -37,7 +38,9 @@ export default {
     game.events.on("screen", () => controls.releaseTouches());
     controls.bindButtons({ throttle, frontBrake, rearBrake, horn, lift, clutch, backUp });
     controls.bindThrottle(throttle);
-    game.onFrame(() => {
+    const showFrontHeat = createHeatRing(frontBrake);
+    const showRearHeat = createHeatRing(rearBrake);
+    game.onFrame((seconds) => {
       const { tuning } = game.bikeSpec;
       const isClutched = hasClutch(tuning);
       throttle.lastChild!.textContent = tuning.isPedalled ? "Kayuh" : "Gas";
@@ -48,6 +51,8 @@ export default {
       if (tuning.sprint) stand.style.setProperty("--breath", game.ride.breath.toFixed(2));
       lift.hidden = isClutched;
       clutch.hidden = !isClutched;
+      showFrontHeat(game.telemetry.frontBrakeHeat, seconds);
+      showRearHeat(game.telemetry.rearBrakeHeat, seconds);
       if (isClutched) clutch.style.setProperty("--revs", game.telemetry.engineSpeed.toFixed(2));
     });
 
