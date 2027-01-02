@@ -17,7 +17,7 @@ const model = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicM
 const models = new Proxy({}, {
   get: (_, key) => {
     if (key === "parkedBikes") return [model()];
-    if (key === "buildings" || key === "stalls") return { get: model };
+    if (key === "buildings" || key === "stalls" || key === "trees") return { get: model };
     return model();
   },
 }) as Models;
