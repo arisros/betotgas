@@ -68,10 +68,12 @@ const route: RouteSpec = {
   ],
   photoSpots: [
     { name: "Sawah Pandesari", s: 450, side: 1 },
-    { name: "Patung Sapi", s: 824, side: 1, sight: { s: 817, d: 28, height: 2 } },
+    { name: "Patung Sapi", s: 796, side: 1, sight: { s: 817, d: 28, height: 2 } },
     { name: "Payung", s: 1364, side: -1 },
     { name: "Sawah Songgoriti", s: 2250, side: -1, sight: { s: 2250, d: -60, height: -14 } },
     { name: "Lembah Songgoriti", s: 3300, side: -1 },
+    { name: "Lembah Batu", s: 3960, side: -1 },
+    { name: "Alun-Alun Batu", s: 8246, side: -1, sight: { s: 8328, d: -24, height: 8 } },
   ],
   buildings: [
     // The cow statue at the turning to Coban Rondo, where part 2 ends.
