@@ -7,6 +7,7 @@ import { framedWindow, gableRoof, house, pick, ROOFS, sideWindows, TANKS } from 
 import { personGeometry, SEAT_HEIGHT, type Placing } from "./people";
 import { facingRoad } from "./props";
 import { bankAt, ribbon, type Terrain } from "./terrain";
+import { treeAt, type TreeAt } from "./town-trees";
 import { isKeptClear, townOf, type Town } from "./town-stretch";
 
 /*
@@ -272,12 +273,6 @@ function pavementGroup(shapes: Shapes, next: () => number): void {
   if (own() < 0.2) person(shapes, { x: -0.6, z, turn: doing < 0.35 ? way : 0, pose: doing < 0.35 ? "walk" : "stand", isChild: true }, own);
 }
 
-/** A round crown on a thin trunk. */
-export function tree(shapes: Shapes, x: number, z: number, size: number): void {
-  shapes.box(0.25, 2.4 * size, 0.25, x, 1.2 * size, z, 0x5a4634);
-  shapes.add(new THREE.IcosahedronGeometry(1.7 * size, 0).scale(1, 0.8, 1).translate(x, 3 * size, z), 0x3f6a2c);
-}
-
 function lamp(shapes: Shapes): void {
   shapes.box(0.14, 5.6, 0.14, 0, 2.8, 0, STEEL);
   shapes.box(0.08, 0.08, 1.2, 0, 5.55, 0.6, STEEL);
@@ -448,7 +443,7 @@ function createPavements(road: Road, town: Town): THREE.Mesh {
 }
 
 /** A sign, the mosque, and everything on the square that a visitor knows it by. */
-function createSquare(road: Road, terrain: Terrain, shapes: Shapes, outline: THREE.Vector2[]): THREE.Object3D[] {
+function createSquare(road: Road, terrain: Terrain, shapes: Shapes, outline: THREE.Vector2[], trees: TreeAt[]): THREE.Object3D[] {
   const next = random(41);
   // For those who were not there before, so the trees, carts and umbrellas stay as they were.
   const more = random(67);
@@ -491,7 +486,12 @@ function createSquare(road: Road, terrain: Terrain, shapes: Shapes, outline: THR
   for (const { start, end } of townOf(road)!.square!) {
     for (let s = start + 6; s < end - 6; s += 14) {
       place(s, -13);
-      if (s < 8280) tree(shapes, 0, -2, 0.9 + next() * 0.4);
+      if (s < 8280) {
+        const size = 0.9 + next() * 0.4;
+        // A rain tree shades each end of the square.
+        const isShade = s === start + 6 && start !== townOf(road)!.square![1]?.start;
+        trees.push(treeAt(road, terrain, isShade ? "trembesi" : "pohon_rimbun", s, -15, size * (isShade ? 10 : 6), s));
+      }
       shapes.box(1.8, 0.1, 0.5, 4, 0.45, 0, 0x8a5a32);
       shapes.box(1.8, 0.45, 0.08, 4, 0.75, -0.24, 0x8a5a32);
       for (const leg of [3.3, 4.7]) shapes.box(0.1, 0.45, 0.4, leg, 0.22, 0, STEEL);
@@ -622,14 +622,15 @@ function createFerrisWheel(road: Road, terrain: Terrain): THREE.Object3D[] {
   return shapes.meshes();
 }
 
-export function createTown(road: Road, terrain: Terrain): THREE.Group {
+/** The town itself. Where its trees stand is added to `trees`, to be drawn with the others. */
+export function createTown(road: Road, terrain: Terrain, trees: TreeAt[] = []): THREE.Group {
   const root = new THREE.Group();
   const town = townOf(road);
   if (!town) return root;
   const shapes = new Shapes();
   const outline = squareOutline(road, town);
   createStreets(road, terrain, shapes, town, outline);
-  if (town.square) root.add(...createSquare(road, terrain, shapes, outline));
+  if (town.square) root.add(...createSquare(road, terrain, shapes, outline, trees));
   root.add(createPavements(road, town), ...shapes.meshes());
   return root;
 }
