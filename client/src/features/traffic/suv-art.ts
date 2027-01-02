@@ -14,8 +14,8 @@ const NAME_BOARDS = [
 const HEADLIGHTS = [[0.7, 0.92, 2.05], [-0.7, 0.92, 2.05]] as const;
 const GLOW_SIZE = 1.1;
 
-function nameBoards(): THREE.BufferGeometry {
-  return mergeGeometries(NAME_BOARDS.map(({ width, height, at, turn }) =>
+function nameBoards(boards: readonly (typeof NAME_BOARDS)[number][]): THREE.BufferGeometry {
+  return mergeGeometries(boards.map(({ width, height, at, turn }) =>
     new THREE.PlaneGeometry(width, height).rotateY(turn).translate(at[0], at[1], at[2])));
 }
 
@@ -37,30 +37,35 @@ function nameMaterial(): THREE.Material {
 /** What the SUVs carry besides their bodies: the name, and the headlight flare while they flash. */
 export class SuvArt {
   readonly names: THREE.InstancedMesh;
+  /** Only the name on the tail. */
+  readonly tailNames: THREE.InstancedMesh;
   readonly glows: THREE.InstancedMesh;
 
   constructor(count: number) {
-    this.names = new THREE.InstancedMesh(nameBoards(), nameMaterial(), count);
+    const material = nameMaterial();
+    this.names = new THREE.InstancedMesh(nameBoards(NAME_BOARDS), material, count);
+    this.tailNames = new THREE.InstancedMesh(nameBoards(NAME_BOARDS.slice(-1)), material, count);
     const flares = HEADLIGHTS.map((at) => new THREE.PlaneGeometry(GLOW_SIZE, GLOW_SIZE).translate(at[0], at[1], at[2]));
     this.glows = new THREE.InstancedMesh(mergeGeometries(flares), new THREE.MeshBasicMaterial({
       map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }), count);
     glowAsHeadlights(this.glows, HEADLIGHTS);
-    this.names.frustumCulled = this.glows.frustumCulled = false;
+    this.names.frustumCulled = this.tailNames.frustumCulled = this.glows.frustumCulled = false;
     this.clear();
   }
 
   clear(): void {
-    this.names.count = this.glows.count = 0;
+    this.names.count = this.tailNames.count = this.glows.count = 0;
   }
 
-  add(matrix: THREE.Matrix4, isFlashing: boolean): void {
-    this.names.setMatrixAt(this.names.count++, matrix);
+  add(matrix: THREE.Matrix4, isFlashing: boolean, hasSideNames: boolean): void {
+    const names = hasSideNames ? this.names : this.tailNames;
+    names.setMatrixAt(names.count++, matrix);
     if (isFlashing) this.glows.setMatrixAt(this.glows.count++, matrix);
   }
 
   finish(): void {
-    for (const mesh of [this.names, this.glows]) {
+    for (const mesh of [this.names, this.tailNames, this.glows]) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
     }
