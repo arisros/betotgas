@@ -111,7 +111,7 @@ export interface OutfitSpec {
   /** What shows below the helmet. */
   hair?: string;
   /** Replaces the colour of a rider material, by its name in the model. */
-  colors: Partial<Record<"jacket" | "helmet" | "visor" | "denim" | "dark", string>>;
+  colors: Partial<Record<"jacket" | "helmet" | "visor" | "denim" | "dark" | "skin", string>>;
 }
 
 export interface Catalog<Spec> {

@@ -17,7 +17,7 @@ export const HELMET_VIEWS: Readonly<Partial<Record<string, HelmetView>>> = {
   shark: FULL_FACE,
   half: { port: { top: 0.08, sides: 0.02, bottom: -0.6 }, peak: null, shield: { edge: 0.13 } },
   classic: { port: null, peak: { size: 0.19, bend: 0.05 }, shield: null },
-  adventure: { port: { top: 0.02, sides: 0.05, bottom: 0.09 }, peak: { size: 0.17, bend: 0.16 }, shield: null },
+  adventure: { port: { top: 0.02, sides: 0.05, bottom: 0.09 }, peak: { size: 0.17, bend: 0.16 }, shield: { edge: null } },
   damkar: HARD_HAT,
   proyek: HARD_HAT,
 };
