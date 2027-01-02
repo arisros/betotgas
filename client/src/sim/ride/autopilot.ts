@@ -73,11 +73,13 @@ export function autopilotInput(state: RideState, road: Road, tuning: BikeTuning,
   const d = isTurningIn ? LANE_CENTER + fork.side * (INTO_FORK + FORK_MARGIN) : LANE_CENTER;
   const steer = steerTowards(d, state, road, tuning);
 
+  // A descent takes some of the braking, so the bike slows down earlier for a bend on one.
+  const braking = Math.max(2.5 + Math.min(road.at(state.s).grade, 0) * GRAVITY, 1);
   let wantedSpeed = topSpeed;
   for (let ahead = 0; ahead < 60; ahead += 5) {
     const bend = Math.abs(road.at(road.advance(state.s, ahead, d)).curvature);
     const bendSpeed = Math.sqrt(COMFORTABLE_CORNERING / Math.max(bend, 1e-4));
-    wantedSpeed = Math.min(wantedSpeed, Math.sqrt(bendSpeed ** 2 + 2 * 2.5 * ahead));
+    wantedSpeed = Math.min(wantedSpeed, Math.sqrt(bendSpeed ** 2 + 2 * braking * ahead));
   }
   const brake = Math.min(Math.max((state.speed - wantedSpeed - 0.5) / 4, 0), 0.6);
   return {
