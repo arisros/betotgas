@@ -2,7 +2,7 @@ import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../road/r
 import { brakePower, DRY_ROAD, easedInBend, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
 import { bounceOffBarrier, fallDown, GRAVITY, slideDown, type Fall } from "./crash";
 import {
-  BITE_SECONDS, clutchKick, engineBrakingShare, fullDrive, gearedDrive, hasClutch, isOpenForBlip, isShiftingUp, kickGear, nextClutch, nextEffort,
+  BITE_SECONDS, clutchKick, engineBrakingShare, engineHelp, fullDrive, gearedDrive, hasClutch, isOpenForBlip, isShiftingUp, kickGear, nextClutch, nextEffort,
   nextEngineSpeed, nextFreeEngineSpeed, nextGear, nextShift, overRevDrag, pickedGear, revGapDrag,
 } from "./engine";
 import type { BikeTuning } from "./tuning";
@@ -369,7 +369,9 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const biteSecondsLeft = isClutchIn ? BITE_SECONDS : Math.max(state.biteSecondsLeft - STEP_SECONDS, 0);
   const isBiting = !isClutchIn && biteSecondsLeft > 0;
   const wantsKick = isClutchIn && throttle > WHEELIE_START_THROTTLE;
-  const effort = nextEffort(state.effort, throttle, STEP_SECONDS);
+  const brakeFade = 1 - Math.min(brakePower(state.frontHeat), brakePower(state.rearHeat));
+  const help = tuning.isPedalled || throttle > 0 ? 0 : engineHelp(lever, -state.acceleration, brakeFade, point.grade);
+  const effort = nextEffort(state.effort, throttle, STEP_SECONDS, help);
   const riddenGear = nextGear(state.gear, effort, speed, tuning);
   const keepsGear = isBiting || (state.wheelie > 0 && riddenGear < state.gear);
   const gearLever = input.gearLever ?? 0;
@@ -380,7 +382,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const isOpen = isClutchIn || (isManual && isOpenForBlip(shift));
   const engineSpeed = isOpen
     ?nextFreeEngineSpeed(state.engineSpeed, throttle, STEP_SECONDS)
-    : nextEngineSpeed(state.engineSpeed, gear, throttle, speed, point.grade, tuning, STEP_SECONDS, isBiting);
+    : nextEngineSpeed(state.engineSpeed, gear, throttle, speed, point.grade, tuning, STEP_SECONDS, isBiting, help);
   const isShifting = !isBiting && isShiftingUp(engineSpeed, gear, speed, tuning);
   const isFreewheeling = isOpen || isShifting;
   const sprinting = tuning.sprint ? throttle * state.standing : 0;

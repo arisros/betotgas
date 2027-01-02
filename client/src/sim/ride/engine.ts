@@ -10,6 +10,16 @@ const CLUTCH_IN_SECONDS = 0.07;
 const CLUTCH_OUT_SECONDS = 0.16;
 const PUSH_ON_SECONDS = 1;
 const EASE_OFF_SECONDS = 3;
+const CALL_FOR_HELP_SECONDS = 0.3;
+/** Share of the brake lever from which the engine may help fully. */
+const HELPS_FROM_LEVER = 0.25;
+/** Metres per second squared at which a stop is hard. */
+const HARD_STOP = { from: 4, fully: 6 };
+/** Share of their force that hot brakes have lost. */
+const WEAK_BRAKES = { from: 0.05, fully: 0.25 };
+const STEEP_DESCENT = { from: 0.04, fully: 0.1 };
+/** Extra engine speed of a scooter whose engine helps the brakes. */
+const HELPING_ENGINE_SPEED = 0.55;
 /** Metres per second below which the engine would stall without the clutch. */
 const STALL_SPEED = 1;
 const FREE_REV_PER_SECOND = 2.4;
@@ -57,9 +67,16 @@ export function isShiftingUp(engineSpeed: number, gear: number, speed: number, t
   return !tuning.hasSteplessGearbox && gear > 0 && engineSpeed > gearedEngineSpeed(gear, speed, tuning) + SHIFT_IS_DONE_WITHIN;
 }
 
-/** How hard the rider means to ride. It lags behind the throttle, so blipping it does not change gear. */
-export function nextEffort(effort: number, throttle: number, seconds: number): number {
-  return clamp(throttle, effort - seconds / EASE_OFF_SECONDS, effort + seconds / PUSH_ON_SECONDS);
+/** From 0 to 1, how much the rider wants the engine to help the brakes: in a hard stop, with hot brakes or down a steep hill. */
+export function engineHelp(lever: number, slowing: number, brakeFade: number, grade: number): number {
+  const ramp = (value: number, { from, fully }: { from: number; fully: number }) => clamp((value - from) / (fully - from), 0, 1);
+  return Math.min(lever / HELPS_FROM_LEVER, 1) * Math.max(ramp(slowing, HARD_STOP), ramp(brakeFade, WEAK_BRAKES), ramp(-grade, STEEP_DESCENT));
+}
+
+/** How hard the rider means to ride. It lags behind the throttle, so blipping it does not change gear. Calling for `help` is quicker. */
+export function nextEffort(effort: number, throttle: number, seconds: number, help = 0): number {
+  const eased = clamp(throttle, effort - seconds / EASE_OFF_SECONDS, effort + seconds / PUSH_ON_SECONDS);
+  return Math.max(eased, Math.min(help, effort + seconds / CALL_FOR_HELP_SECONDS));
 }
 
 /** Index of the gear after one step. The rider shifts early when cruising and late when riding hard. */
@@ -101,13 +118,13 @@ export function nextClutch(
   return clamp(wanted, clutch - seconds / CLUTCH_OUT_SECONDS, clutch + seconds / CLUTCH_IN_SECONDS);
 }
 
-function steplessEngineSpeed(throttle: number, speed: number, grade: number, { gearSpeeds }: BikeTuning): number {
+function steplessEngineSpeed(throttle: number, speed: number, grade: number, { gearSpeeds }: BikeTuning, help: number): number {
   const slowest = speed / gearSpeeds.at(-1)!;
   const fastest = speed / gearSpeeds[0]!;
   const wanted =
     throttle > 0
       ? CRUISE_ENGINE_SPEED + throttle * (FULL_THROTTLE_ENGINE_SPEED - CRUISE_ENGINE_SPEED)
-      : CRUISE_ENGINE_SPEED + Math.max(-grade, 0) * DESCENT_ENGINE_SPEED;
+      : CRUISE_ENGINE_SPEED + Math.max(Math.max(-grade, 0) * DESCENT_ENGINE_SPEED, help * HELPING_ENGINE_SPEED);
   return clamp(wanted, slowest, Math.max(fastest, throttle * CLUTCH_SLIP_ENGINE_SPEED));
 }
 
@@ -117,14 +134,14 @@ function steplessEngineSpeed(throttle: number, speed: number, grade: number, { g
  */
 export function nextEngineSpeed(
   engineSpeed: number, gear: number, throttle: number, speed: number, grade: number, tuning: BikeTuning, seconds: number,
-  isBiting = false,
+  isBiting = false, help = 0,
 ): number {
   if (tuning.isElectric) return clamp(speed / tuning.gearSpeeds[0]!, 0, 1);
   const slipping = throttle * CLUTCH_SLIP_ENGINE_SPEED;
   let target = slipping;
   if (!clutchIsOpen(speed, tuning)) {
     target = tuning.hasSteplessGearbox
-      ? steplessEngineSpeed(throttle, speed, grade, tuning)
+      ? steplessEngineSpeed(throttle, speed, grade, tuning, help)
       : Math.max(gearedEngineSpeed(gear, speed, tuning), gear === 0 ? slipping : 0);
   }
   const fall = isBiting ? BITE_DROP_PER_SECOND : tuning.hasSteplessGearbox ? STEP_DOWN_PER_SECOND : SHIFT_DROP_PER_SECOND;
