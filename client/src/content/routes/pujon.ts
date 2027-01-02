@@ -2,6 +2,7 @@ import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/pujon";
 import { home } from "../homes";
 import { shop } from "../shops";
+import { screeOf } from "./hazards/landslides";
 
 export default {
   id: "pujon",
@@ -54,6 +55,7 @@ export default {
     { start: 3320, end: 3800, side: -1 },
   ],
   speedBumps: [],
+  gravel: screeOf("pujon"),
   wetZone: { start: 1150, end: 1450 },
   stops: [
     { s: 130, side: -1, stall: "lapak_sate" }, { s: 560, side: -1, stall: "lapak_susu" },

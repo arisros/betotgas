@@ -1,4 +1,4 @@
-import type { Stretch } from "../../../sim/road/route";
+import type { Patch, Stretch } from "../../../sim/road/route";
 
 /** Where a route has a cliff close over the road and a sign warns of it. A side of 1 is right. */
 export type Landslide = Stretch & { side: -1 | 1 };
@@ -24,3 +24,8 @@ const LANDSLIDES: Record<string, readonly Landslide[]> = {
 };
 
 export const landslidesOf = (route: string): readonly Landslide[] => LANDSLIDES[route] ?? [];
+
+/** Small patches of fallen gravel at the edge of the tarmac under a cliff, which a rider can steer around. */
+export const screeOf = (route: string): Patch[] =>
+  landslidesOf(route).flatMap(({ start, end, side }) =>
+    [0.25, 0.55, 0.85].map((share) => ({ s: Math.round(start + (end - start) * share), d: side * 2.6, length: 5, width: 1.1 })));
