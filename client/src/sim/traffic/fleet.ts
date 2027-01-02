@@ -77,6 +77,8 @@ export interface Vehicle {
   isBraking: boolean;
   /** False while it waits to come back in. */
   isOnRoad: boolean;
+  /** Metres per second sideways, positive to the right of the road. */
+  sideSpeed: number;
   /** Metres it is still drawn away from its place after a correction. */
   drift: number;
 }
@@ -149,7 +151,7 @@ export function createFleet(road: Road, seed: string): Vehicle[] {
         look: random(),
         sticker: isTruck(kind) ? sticker++ : 0,
         place: beforeRoute + (direction > 0 ? Math.max(place, CLEAR_START) : place),
-        speed: slowestCruise, isBraking: false, isOnRoad: true, drift: 0,
+        speed: slowestCruise, isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0,
       };
     }));
   });

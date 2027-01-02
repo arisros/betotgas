@@ -60,6 +60,8 @@ const DRAW_DISTANCE = 215;
 /** The sun's shadow reaches no farther than this from the camera. */
 const SHADOW_DISTANCE = 24;
 const AXLE_SHARE = 0.3;
+/** A slower vehicle is turned no further than at this speed. Metres per second. */
+const SLANT_SPEED = 3;
 
 const SOFT_SHADOW_EDGE = 0.35;
 const SOFT_SHADOW_DARKNESS = 0.5;
@@ -267,11 +269,13 @@ export class FleetView {
   }
 
   private draw(vehicle: Vehicle, s: number, camera: THREE.Vector3, isBusFlashing: boolean, isConvoyBlinking: boolean, isFlashing: boolean): void {
-    const { kind, direction, d, speed, isBraking } = vehicle;
+    const { kind, direction, d, speed, isBraking, sideSpeed } = vehicle;
     const { length, width } = KINDS[kind];
     const reach = length * AXLE_SHARE * direction;
-    const front = this.road.toWorld(s + reach, d);
-    const rear = this.road.toWorld(s - reach, d);
+    // The nose points where it is going while it moves aside.
+    const slant = (sideSpeed / Math.max(speed, SLANT_SPEED)) * length * AXLE_SHARE;
+    const front = this.road.toWorld(s + reach, d + slant);
+    const rear = this.road.toWorld(s - reach, d - slant);
     this.position.set((front.x + rear.x) / 2, (front.y + rear.y) / 2, (front.z + rear.z) / 2);
     const distance = this.position.distanceTo(camera);
     if (distance > DRAW_DISTANCE) return;

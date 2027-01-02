@@ -20,7 +20,7 @@ function lonely(kind: VehicleKind, direction: 1 | -1, change: Partial<Vehicle> =
   const cruise = KINDS[kind].fastestCruise;
   const vehicle: Vehicle = {
     kind, direction, d: -direction * KINDS[kind].laneOffset, cruise, look: 0, sticker: 0, place: 100 + (direction > 0 ? -road.start : road.end - road.length), speed: cruise,
-    isBraking: false, isOnRoad: true, drift: 0, ...change,
+    isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0, ...change,
   };
   traffic.vehicles.splice(0, Infinity, vehicle);
   return { traffic, vehicle };
