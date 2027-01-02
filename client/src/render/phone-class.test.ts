@@ -12,7 +12,7 @@ test.each([
 
 test.each([
   "ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)", "Adreno (TM) 750", "Adreno (TM) 830", "Mali-G715-Immortalis MC11",
-  "Immortalis-G720 MC12", "Mali-G715", "ANGLE (Samsung Xclipse 940) on Vulkan",
+  "Immortalis-G720 MC12", "Mali-G715", "ANGLE (Samsung Xclipse 940) on Vulkan", "PowerVR D-Series DXT-48-1536",
 ])("an Android phone with %s adapts its graphics", (chip) => expect(isModestPhone(ANDROID, chip)).toBe(false));
 
 test("iPhones and computers adapt their graphics", () => {
