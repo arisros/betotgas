@@ -32,6 +32,12 @@ test("the surface follows the road", () => {
   expect(read({ d: 4 }).surface).toBe("verge");
 });
 
+test("each brake tells its own heat, also while the bike lies down", () => {
+  expect(read()).toMatchObject({ frontBrakeHeat: 0, rearBrakeHeat: 0 });
+  const hot = { frontHeat: 0.8, rearHeat: 0.3 };
+  for (const crashSecondsLeft of [0, 1]) expect(read({ ...hot, crashSecondsLeft })).toMatchObject({ frontBrakeHeat: 0.8, rearBrakeHeat: 0.3 });
+});
+
 test("a locked wheel is told apart from one that only slides", () => {
   expect(read({ rearSlide: 0.6 })).toMatchObject({ frontLock: 0, rearLock: 0 });
   const locked = { frontLock: 1, rearLock: 0.5 };

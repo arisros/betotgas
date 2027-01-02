@@ -19,6 +19,9 @@ export interface Telemetry {
   gearPedal: number;
   frontBrake: number;
   rearBrake: number;
+  /** How hot each brake is. It loses force above `FADE_START`, and 1 is as hot as it gets. */
+  frontBrakeHeat: number;
+  rearBrakeHeat: number;
   /** 0 is full grip and 1 is a lost tyre. */
   frontSlip: number;
   rearSlip: number;
@@ -58,6 +61,8 @@ export function telemetryOf(state: RideState, input: RideInput, road: Road, tuni
     gearPedal: gearPedal(state.shift),
     frontBrake: share(input.frontBrake),
     rearBrake: share(input.rearBrake),
+    frontBrakeHeat: state.frontHeat,
+    rearBrakeHeat: state.rearHeat,
     frontSlip: state.frontSlide,
     rearSlip: state.rearSlide,
     frontLock: isRiding ? state.frontLock : 0,
