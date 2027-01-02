@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 const SIZE = 64;
-const IN_FRONT_OF_LENS = 0.04;
+const IN_FRONT_OF_LENS = 0.02;
 /** How much wider the soft bloom is than the bright halo. */
 const BLOOM_SPREAD = 2.8;
 

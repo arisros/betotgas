@@ -29,7 +29,8 @@ class Lamp {
 
   add(mesh: THREE.Mesh): void {
     mesh.material = this.lens;
-    this.halo.addTo(mesh);
+    // Daytime running lights glow too faintly for a halo.
+    if (!mesh.name.startsWith("day_lights")) this.halo.addTo(mesh);
   }
 
   shine(strength: number, haloSize: number, camera: THREE.Vector3): void {
@@ -97,7 +98,7 @@ export class Lights {
 
     const haveSpots = this.spotLamps?.visible === true;
     const areSpotsLit = haveSpots && (this.areSpotsOn || this.isPassing);
-    this.head.shine(this.isPassing ? 5 : 2, this.isPassing ? 0.75 : 0.3, camera);
+    this.head.shine(this.isPassing ? 5 : 0.9, this.isPassing ? 0.5 : 0.05, camera);
     this.spots.shine(areSpotsLit ? 4 : 0, areSpotsLit ? 0.55 : 0, camera);
     this.throwBeam(this.isPassing ? (areSpotsLit ? "highAndSpots" : "high") : areSpotsLit ? "spots" : "low");
   }
