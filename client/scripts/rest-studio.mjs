@@ -38,6 +38,8 @@ await page.evaluate(async ({ seat, outfits }) => {
   const { OUTFITS } = await load("/src/content/catalog.ts");
   const { dressedAs } = await load("/src/content/rider-look.ts");
   const { RiderView } = await load("/src/rider/rider-view.ts");
+  const { stanceOf } = await load("/src/rider/stances.ts");
+  const { createCrown } = await load("/src/rider/crown.ts");
 
   const stage = new Stage(document.querySelector("canvas"));
   stage.setGraphics("realistic");
@@ -58,8 +60,8 @@ await page.evaluate(async ({ seat, outfits }) => {
     acts.forEach((rest, index) => {
       const x = (index - (acts.length - 1) / 2) * 1.15;
       const rider = new RiderView(models, dressedAs({ outfit: outfits[index % outfits.length], body: index % 2 ? "female" : "male", helmet: "half" }), (part) => part.clone());
-      rider.wearHelmet(index % 4 === 3);
-      rider.rest(rest);
+      if (index % 4 !== 3) rider.takeOffHelmet(createCrown);
+      rider.stand(stanceOf(rest));
       rider.root.position.x = x;
       rider.root.rotation.y = Math.PI + turn;
       shown.add(rider.root);

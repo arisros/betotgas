@@ -7,14 +7,13 @@ import type { BodyPoint, Ragdoll, Vector } from "../sim/ride/ragdoll";
 import { bodyPlanOf, type BodyPlan, type Layer } from "./body";
 import { swingBehindEye } from "./cockpit-arms";
 import { makeCloth, makeSarong } from "./cloth";
-import { createCrown } from "./crown";
 import { makeFace, makeHair } from "./face";
 import { BONES, Joints, SIDES, type JointName } from "./joints";
 import { LimpBody } from "./limp-body";
 import type { Posture } from "./poise";
 import { proportionsOf, shapeTorsoPoint } from "./proportions";
 import { makeSkin } from "./skin";
-import { stanceOf, type Rest } from "./stances";
+import type { Stance } from "./stances";
 import { makeVisorGlass } from "./visor-glass";
 
 const BODY_BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.2);
@@ -190,16 +189,22 @@ export class RiderView {
   }
 
   /** Shows the rider off the bike. The root is the ground below their hips, and they face -Z. */
-  rest(rest: Rest): void {
-    this.joints.stand(stanceOf(rest));
+  stand(stance: Stance): void {
+    this.joints.stand(stance);
     this.showJoints();
   }
 
-  wearHelmet(isWorn: boolean): void {
+  /** Shows the hair that a helmet hides. `createCrown` comes from `crown.ts`, which is left out of the first download. */
+  takeOffHelmet(createCrown: (scale: number) => THREE.Mesh): void {
     if (this.helmet.length === 0) return;
-    for (const part of this.helmet) part.visible = isWorn;
-    if (!isWorn && !this.crown) this.head.add((this.crown = createCrown(this.headSize)));
-    if (this.crown) this.crown.visible = !isWorn;
+    for (const part of this.helmet) part.visible = false;
+    if (!this.crown) this.head.add((this.crown = createCrown(this.headSize)));
+    this.crown.visible = true;
+  }
+
+  putOnHelmet(): void {
+    for (const part of this.helmet) part.visible = true;
+    if (this.crown) this.crown.visible = false;
   }
 
   /** Where the right hand holds something, such as a cup. */
