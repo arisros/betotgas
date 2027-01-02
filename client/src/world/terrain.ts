@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
+import { SHOP_FRONT, shopLots } from "../sim/road/roadside";
 import { PUDDLE_TILE, drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
 import { hillMaterial } from "./hill-surface";
 import { landMaterial } from "./land-surface";
@@ -138,8 +139,19 @@ export function bankAt(road: Road, s: number, d: number): number {
   if (!road.route.buildings && !river) return bank;
   const { x, y, z } = road.toWorld(s, d);
   const garden = road.route.buildings ? THREE.MathUtils.lerp(bank, gardenHeight(Math.abs(d)), gardenShareAt(road, s, d)) : bank;
-  const level = road.route.buildings ? buildingLand(road).level(x, z, y + garden) : y + garden;
+  const level = road.route.buildings
+    ? THREE.MathUtils.lerp(buildingLand(road).level(x, z, y + garden), y + garden, lotShare(road, s, d))
+    : y + garden;
   return (river ? river.shape(x, z, level) : level) - y;
+}
+
+/** From 0 to 1 on a shop's lot, which keeps to the road on a slope while the land under the shop lies level. */
+function lotShare(road: Road, s: number, d: number): number {
+  let share = 0;
+  for (const { start, end, side } of shopLots(road.route)) {
+    if (side * d > 0) share = Math.max(share, 1 - smoothstep(Math.max(start - s, s - end), 4, 10));
+  }
+  return share * (1 - smoothstep(Math.abs(d), SHOP_FRONT, SHOP_FRONT + 3));
 }
 
 const gardenHeight = (distance: number) => 0.1 * Math.max(distance - 5.8, 0) - 0.1;

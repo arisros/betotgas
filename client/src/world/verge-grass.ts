@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FORK_START } from "../sim/road/fork";
 import { BARRIER_OFFSET, TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
+import { isOnShopLot, shopLots } from "../sim/road/roadside";
 import { createGrassClump, createSeedingGrass, createVergeTuft, moveWind } from "./foliage";
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
 import { riverLand } from "./river-land";
@@ -114,6 +115,7 @@ function tuftsOf(road: Road, cell: number, clearance: Clearance, seed: number, g
     if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1)) continue;
     // A stop has its forecourt here.
     if (road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PAD_HALF_LENGTH)) continue;
+    if (isOnShopLot(shopLots(road.route), s, side, distance, 0.5)) continue;
     if (bridges.some((bridge) => s > bridge.start - 4 && s < bridge.end + 4)) continue;
     if (dam && s > dam.start && s < dam.end) continue;
     const { x, y, z } = road.toWorld(s, d);
