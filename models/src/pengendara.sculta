@@ -1,10 +1,46 @@
-def leg(points, scales) = sweep(ellipse2d(1.0,1.0,segs=10), points, scales=scales, cap="round") | smooth(48)
 def denim(part) = part | mat("denim", color=(0.13,0.18,0.27), roughness=0.9)
 def dark(part) = part | mat("dark", color=(0.07,0.07,0.08), roughness=0.7)
-def thigh(s) = leg([(s*(0.09+0.095*t/7),0.30-0.39*t/7,0.90-0.10*t/7) for t in range(8)],[0.098,0.097,0.092,0.086,0.079,0.074,0.075,0.068]) | denim()
-def shin(s) = leg([(s*(0.185-0.020*t/6),-0.09,0.80-0.29*t/6) for t in range(7)],[0.067,0.069,0.064,0.062,0.056,0.052,0.050]) | denim()
-def boot(s) = extrude2d([(0.004,0.392),(-0.262,0.392),(-0.285,0.408),(-0.280,0.432),(-0.235,0.452),(-0.180,0.474),(-0.152,0.510),(-0.148,0.570),(-0.030,0.570),(-0.024,0.500),(0.004,0.450)],-0.047,0.047,plane="yz") | bevel(all,0.016,segs=1) | move(s*0.168,0,0) | smooth(48) | dark()
-def sole(s) = extrude2d([(0.010,0.380),(-0.050,0.380),(-0.062,0.388),(-0.120,0.388),(-0.130,0.380),(-0.262,0.380),(-0.292,0.402),(-0.290,0.412),(0.010,0.412)],-0.051,0.051,plane="yz") | move(s*0.168,0,0) | mat("sole", color=(0.16,0.13,0.11), roughness=0.95)
+def leg(points, scales) = sweep(ellipse2d(1.0,1.0,segs=10), points, scales=scales, cap="round") | smooth(60)
+# One line from the hip over a round knee to the ankle. Thigh and shin share the rings of the knee, and each ends a little inside the other.
+def mix(a, b, t) = a+(b-a)*t
+def on_thigh(t) = (mix(0.09,0.185,t), mix(0.30,-0.09,t), mix(0.90,0.80,t))
+# The calf hangs behind the bone.
+def on_shin(t, back) = (mix(0.185,0.165,t), -0.09+back, mix(0.80,0.50,t))
+def knee(t) = [(1-t)**2*on_thigh(0.85)[i]+2*t*(1-t)*on_thigh(1.0)[i]+t**2*on_shin(0.21,0.004)[i] for i in range(3)]
+def side_of(s, p) = (s*p[0], p[1], p[2])
+def thigh(s) = leg([side_of(s,p) for p in [on_thigh(0),on_thigh(0.14),on_thigh(0.32),on_thigh(0.52),on_thigh(0.70)]+[knee(t) for t in [0,0.5,1.0]]],[0.099,0.101,0.097,0.088,0.079,0.0735,0.0765,0.0650])
+def shin(s) = leg([side_of(s,p) for p in [knee(t) for t in [0,0.5,1.0]]+[on_shin(0.34,0.012),on_shin(0.48,0.013),on_shin(0.62,0.006)]],[0.0660,0.0765,0.0705,0.0700,0.0650,0.0480])
+# The seat of the trousers. It sinks into the saddle and fills the jacket when the rider stands up.
+def seat(s) = sweep(ellipse2d(1.0,1.0,segs=8), [(s*0.085,0.262,0.866),(s*0.089,0.205,0.855),(s*0.098,0.140,0.858)], scales=[0.070,0.087,0.074], cap="round") | smooth(60)
+# A touring boot, drawn on its own surface: how far ahead of the heel, half width, bottom, top.
+BOOT_ROWS = [(-0.010,0.022,0.410,0.462),(0.000,0.036,0.400,0.478),(0.022,0.043,0.396,0.492),(0.065,0.044,0.396,0.512),(0.105,0.0435,0.396,0.510),(0.185,0.047,0.396,0.470),(0.225,0.047,0.396,0.453),(0.255,0.041,0.397,0.441),(0.275,0.028,0.400,0.430),(0.286,0.012,0.406,0.420)]
+def round_off(a, p) = (abs(a)**p)*(1 if a>=0 else -1)
+def boot_at(t) = [[lo[i]+(hi[i]-lo[i])*(t-lo[0])/(hi[0]-lo[0]) for i in range(4)] for (lo,hi) in [(BOOT_ROWS[i],BOOT_ROWS[i+1]) for i in range(len(BOOT_ROWS)-1)] if (lo[0]<=t and t<hi[0])][0]
+def boot_row(w, low, high, g) = [((w+g)*round_off(cos(2*pi*i/12),0.8), (low+high)/2+((high-low)/2+g)*round_off(sin(2*pi*i/12),0.8)) for i in range(12)]
+def laid(part, s) = part | rot(90,0,0) | move(s*0.168,0,0)
+def skin_point(s, t, a, g) = [(s*0.168+(r[1]+g)*round_off(cos(rad(a)),0.8), -t, (r[2]+r[3])/2+((r[3]-r[2])/2+g)*round_off(sin(rad(a)),0.8)) for r in [boot_at(t)]][0]
+def upper(s) = laid(loft([(t,boot_row(w,low,high,0)) for (t,w,low,high) in BOOT_ROWS]),s) | smooth(60)
+def toe_cap(s) = laid(loft([(t,boot_row(r[1],r[2],r[3],g)) for (t,g) in [(0.216,0.0002),(0.222,0.0034),(0.260,0.0034),(0.2855,0.0022)] for r in [boot_at(t)]]),s) | smooth(60)
+# The shaft leans back at the top, so its edge is higher on the shin than on the calf.
+SHAFT = [(-0.052,0.446,0.049),(-0.066,0.492,0.0525),(-0.080,0.540,0.0570),(-0.083,0.600,0.0685),(-0.068,0.650,0.0795)]
+def shaft(s) = sweep(ellipse2d(1.0,1.0,segs=12), [(s*0.166,y,z) for (y,z,r) in SHAFT], scales=[r for (y,z,r) in SHAFT], cap="flat") | smooth(60)
+def cuff(s) = sweep(ellipse2d(1.0,1.0,segs=12), [(s*0.166,-0.0705,0.6455),(s*0.166,-0.0640,0.6625)], scales=[0.0822,0.0826], cap="flat") | smooth(50)
+# Plates stand a few millimetres off the shaft, from one angle around it to another. -90 is the shin.
+def on_shaft(s, k, a, g) = [(s*0.166+(r+g)*cos(rad(a)), y+(r+g)*sin(rad(a)), z-0.36*r*sin(rad(a))*(k-1.6)/2.4) for (y,z,r) in [SHAFT[k] if k<4 else SHAFT[4]]][0]
+def shin_plate(s) = sheet([[on_shaft(s,k,-90+wide*i/4,g) for i in [-4,-2,0,2,4]] for (k,wide,g) in [(1,30,0.003),(2,52,0.0055),(3,50,0.0055),(4,34,0.002)]], t=0.005) | smooth(50)
+def tongue(s) = sheet([[skin_point(s,t,90+wide*i/3,g) for i in [-3,-1,1,3]] for (t,wide,g) in [(0.100,58,0.004),(0.150,46,0.004),(0.198,18,0.002)]], t=0.005) | smooth(50)
+def strap(s) = sheet([[skin_point(s,t-0.030*abs(a-90)/90,a,0.0085) for a in [-4,22,48,74,106,132,158,184]] for t in [0.116,0.152]], t=0.004) | smooth(50)
+def buckle(s) = box(0.007,0.034,0.020,at=(s*(0.168+0.0545),-0.106,0.452))
+# A thick sole that climbs at the heel and at the toes.
+SOLE = [(-0.021,0.024,0.424),(-0.014,0.041,0.432),(0.030,0.049,0.428),(0.075,0.046,0.409),(0.155,0.049,0.414),(0.205,0.0535,0.424),(0.250,0.048,0.424),(0.280,0.033,0.421),(0.297,0.012,0.415)]
+def sole_row(w, low, high) = [(w*0.93,low),(w,low+0.35*(high-low)),(w*0.985,high),(-w*0.985,high),(-w,low+0.35*(high-low)),(-w*0.93,low)]
+def sole(s) = laid(loft([(t,sole_row(w,0.390+max(0,(t-0.235)*0.14),high)) for (t,w,high) in SOLE]),s) | smooth(40)
+def tread(s, t, d) = box(0.086 if t>0.07 else 0.080,d,0.012,at=(s*0.168,-t,0.386))
+# Each part joins the foot by itself. In one list they would be cut along each other.
+def on_foot(part, s) = part | group("foot_left" if s>0 else "foot_right", pivot=(s*0.165,-0.09,0.50))
+def leather(part) = part | mat("boot", color=(0.075,0.073,0.075), roughness=0.62)
+def trim(part) = part | mat("boot_trim", color=(0.24,0.235,0.235), roughness=0.55)
+def rubber(part) = part | mat("sole", color=(0.16,0.13,0.11), roughness=0.95)
 
 # The head under every helmet. client/src/rider/face.ts paints the eyes, lips and hair on it, so a moved feature moves there too.
 def bell(x, z, at_x, at_z, width, height) = 2.71828**(-((abs(x)-at_x)/width)**2-((z-at_z)/height)**2)
@@ -22,11 +58,33 @@ skull = loft([(z,head_row(rx,y,front,back,z)) for (z,rx,y,front,back) in HEAD_RO
 def ear_at(s, a, t, out) = (s*(0.0735+out+0.42*(0.016+(0.0165+0.0035*sin(rad(a)))*t*cos(rad(a)))), 0.004+(0.0165+0.0035*sin(rad(a)))*t*cos(rad(a))-0.10*0.030*t*sin(rad(a)), -0.029+0.0305*t*sin(rad(a)))
 ears = [sheet([[ear_at(s,a,t,out*(0.5 if (a>220 and a<320) else 1)) for a in [30*i for i in range(12)]] for (t,out) in [(0.08,0.0005),(0.44,0.0022),(0.64,0.0052),(0.88,0.0072),(1.0,0.0040)]], t=0.0024, closed=true) for s in [1,-1]] | smooth(180) | mat("face", color=(0.47,0.285,0.19), roughness=0.62) | in_head()
 
-thigh_left_part =thigh(1) | group("thigh_left", pivot=(0.09,0.30,0.90))
-thigh_right_part = thigh(-1) | group("thigh_right", pivot=(-0.09,0.30,0.90))
-shin_left_part = shin(1) | group("shin_left", pivot=(0.185,-0.09,0.80))
-shin_right_part = shin(-1) | group("shin_right", pivot=(-0.185,-0.09,0.80))
-foot_left_part = boot(1) | group("foot_left", pivot=(0.165,-0.09,0.50))
-foot_right_part = boot(-1) | group("foot_right", pivot=(-0.165,-0.09,0.50))
-sole_left_part = sole(1) | group("foot_left", pivot=(0.165,-0.09,0.50))
-sole_right_part = sole(-1) | group("foot_right", pivot=(-0.165,-0.09,0.50))
+thigh_left_part = [thigh(1),seat(1)] | denim() | group("thigh_left", pivot=(0.09,0.30,0.90))
+shin_left_part = shin(1) | denim() | group("shin_left", pivot=(0.185,-0.09,0.80))
+thigh_right_part = [thigh(-1),seat(-1)] | denim() | group("thigh_right", pivot=(-0.09,0.30,0.90))
+shin_right_part = shin(-1) | denim() | group("shin_right", pivot=(-0.185,-0.09,0.80))
+upper_left_part = upper(1) | leather() | on_foot(1)
+shaft_left_part = shaft(1) | leather() | on_foot(1)
+toe_left_part = toe_cap(1) | trim() | on_foot(1)
+tongue_left_part = tongue(1) | trim() | on_foot(1)
+cuff_left_part = cuff(1) | trim() | on_foot(1)
+strap_left_part = strap(1) | mat("fabric", color=(0.78,0.12,0.10), roughness=0.88) | on_foot(1)
+plate_left_part = shin_plate(1) | dark() | on_foot(1)
+buckle_left_part = buckle(1) | dark() | on_foot(1)
+sole_left_part = sole(1) | rubber() | on_foot(1)
+tread0_left_part = tread(1,0.02,0.058) | rubber() | on_foot(1)
+tread1_left_part = tread(1,0.16,0.022) | rubber() | on_foot(1)
+tread2_left_part = tread(1,0.196,0.022) | rubber() | on_foot(1)
+tread3_left_part = tread(1,0.23,0.02) | rubber() | on_foot(1)
+upper_right_part = upper(-1) | leather() | on_foot(-1)
+shaft_right_part = shaft(-1) | leather() | on_foot(-1)
+toe_right_part = toe_cap(-1) | trim() | on_foot(-1)
+tongue_right_part = tongue(-1) | trim() | on_foot(-1)
+cuff_right_part = cuff(-1) | trim() | on_foot(-1)
+strap_right_part = strap(-1) | mat("fabric", color=(0.78,0.12,0.10), roughness=0.88) | on_foot(-1)
+plate_right_part = shin_plate(-1) | dark() | on_foot(-1)
+buckle_right_part = buckle(-1) | dark() | on_foot(-1)
+sole_right_part = sole(-1) | rubber() | on_foot(-1)
+tread0_right_part = tread(-1,0.02,0.058) | rubber() | on_foot(-1)
+tread1_right_part = tread(-1,0.16,0.022) | rubber() | on_foot(-1)
+tread2_right_part = tread(-1,0.196,0.022) | rubber() | on_foot(-1)
+tread3_right_part = tread(-1,0.23,0.02) | rubber() | on_foot(-1)

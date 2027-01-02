@@ -14,6 +14,9 @@ export interface Posture {
   nod: number;
   /** From 0 to 1 while the rider brakes hard at speed, ready to hang a leg out into the bend. */
   legOut?: number;
+  /** From 0 to 1, how hard the air pulls at long hair, and the radians of its flutter. */
+  wind?: number;
+  gust?: number;
   /** What the rider does at a standstill. Left out, the hands and feet stay on the bike. */
   gesture?: Gesture;
 }
@@ -32,10 +35,10 @@ export interface RideFeel {
 
 const TUCK_STARTS = 11;
 const TUCK_ENDS = 25;
-const CRUISING_TUCK = 0.35;
+const CRUISING_TUCK = 0.6;
 const TUCK_SECONDS = 0.9;
 const SIT_UP_SECONDS = 0.35;
-const SWAY_PER_ACCELERATION = 0.013;
+const SWAY_PER_ACCELERATION = 0.0145;
 const HARDEST_ACCELERATION = 9;
 /** A bigger change of speed than this is a new place on the road and not a push. */
 const MOVED_ACCELERATION = 40;
@@ -58,6 +61,10 @@ const HANGS_FULLY_AT = 0.45;
 const HANG_SECONDS = 0.1;
 /** Metres per second and share of the brakes from which a leg comes off its footrest, and the seconds that takes. */
 const LEG_OUT = { speed: 13, brake: 0.5, seconds: 0.18 };
+/** Metres per second at which long hair flies straight back, and how long it takes to follow. */
+const FULL_WIND = 28;
+const WIND_SECONDS = 0.35;
+const GUST_RATE = 7;
 const LONGEST_STEP = 1 / 60;
 const BREATH = 0.012;
 const BREATHS = 1.7;
@@ -78,7 +85,7 @@ function pull(swing: Swing, target: number, { stiffness, damping }: { stiffness:
 /** Makes the body follow the ride with some delay, like a loose body does. */
 export class Poise {
   private readonly gestures = new Gestures();
-  readonly posture: Posture = { tuck: 0, sway: 0, lift: 0, hang: 0, nod: 0, legOut: 0, gesture: this.gestures.shown };
+  readonly posture: Posture = { tuck: 0, sway: 0, lift: 0, hang: 0, nod: 0, legOut: 0, wind: 0, gust: 0, gesture: this.gestures.shown };
   private readonly sway: Swing = { value: 0, rate: 0 };
   private readonly lift: Swing = { value: 0, rate: 0 };
   private push = 0;
@@ -117,6 +124,9 @@ export class Poise {
       pull(this.lift, 0, LIFT_SPRING, seconds / steps);
     }
     this.breath += seconds * BREATHS;
+    const air = inside(speed / FULL_WIND);
+    this.posture.wind! += (air * air * (3 - 2 * air) - this.posture.wind!) * (1 - Math.exp(-seconds / WIND_SECONDS));
+    this.posture.gust! += seconds * GUST_RATE * (1 + air);
     this.posture.sway = this.sway.value + Math.sin(this.breath) * BREATH * (1 - inside(speed / BREATH_HIDDEN_AT));
     this.posture.lift = Math.max(this.lift.value, 0);
   }
