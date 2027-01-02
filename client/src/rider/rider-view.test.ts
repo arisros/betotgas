@@ -102,3 +102,22 @@ test("the arms are back in place at once for a picture from outside", () => {
   rider.showFromCockpit(false);
   expect(arms.map((arm) => arm.position.toArray())).toEqual(drawn);
 });
+
+test("a helmet comes off for hair, and goes on again", () => {
+  const rider = new RiderView(models, outfit, (source) => source);
+  const shown = () => {
+    const names: string[] = [];
+    rider.root.traverseVisible((node) => {
+      if (node instanceof THREE.Mesh && !(node instanceof THREE.SkinnedMesh)) names.push(node.name || (node.material as THREE.Material).name);
+    });
+    return names;
+  };
+  const hair = (scale: number) => Object.assign(new THREE.Mesh(), { name: `hair ${scale}` });
+  expect(shown()).toEqual(["helmet"]);
+  rider.takeOffHelmet(hair);
+  expect(shown()).toEqual([expect.stringContaining("hair")]);
+  rider.takeOffHelmet(hair);
+  expect(shown()).toHaveLength(1);
+  rider.putOnHelmet();
+  expect(shown()).toEqual(["helmet"]);
+});

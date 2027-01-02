@@ -13,6 +13,7 @@
     "bike-studio": "node scripts/bike-studio.mjs",
     "outfit-studio": "node scripts/outfit-studio.mjs",
     "hand-studio": "node scripts/hand-studio.mjs",
+    "rest-studio": "node scripts/rest-studio.mjs",
     "menu-pictures": "node scripts/menu-pictures.mjs",
     "import-route": "node scripts/import-route.mjs",
     "import-circuit": "node scripts/import-circuit.mjs",
