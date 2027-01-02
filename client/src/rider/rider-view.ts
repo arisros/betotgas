@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import type { OutfitSpec } from "../content/catalog";
 import type { Models } from "../content/models";
-import type { WornOutfit } from "../content/rider-look";
+import { BARE_SKIN, type WornOutfit } from "../content/rider-look";
 import { finishCloth, finishLeather } from "../content/surfaces";
 import type { BodyPoint, Ragdoll, Vector } from "../sim/ride/ragdoll";
 import { bodyPlanOf, type BodyPlan, type Layer } from "./body";
 import { swingBehindEye } from "./cockpit-arms";
 import { makeCloth, makeSarong } from "./cloth";
-import { BONES, Joints, SIDES } from "./joints";
+import { makeFace, makeHair } from "./face";
+import { BONES, Joints, SIDES, type JointName } from "./joints";
 import { LimpBody } from "./limp-body";
 import type { Posture } from "./poise";
 import { proportionsOf, shapeTorsoPoint } from "./proportions";
@@ -72,6 +73,18 @@ export interface ControlHold {
   rightToe: number;
 }
 
+/** From one joint to the next, and the metres from that line to the skin. */
+const LIMB_SHAPES: readonly (readonly [from: JointName, to: JointName, radius: number])[] = [
+  ["torso", "chest", 0.15], ["chest", "head", 0.14],
+  ...SIDES.flatMap((side) => [
+    [`thigh_${side}`, `shin_${side}`, 0.08], [`shin_${side}`, `foot_${side}`, 0.055],
+    [`upper_arm_${side}`, `lower_arm_${side}`, 0.055], [`lower_arm_${side}`, `hand_${side}`, 0.045],
+  ] as const),
+];
+const HEAD_RADIUS = 0.13;
+const HEAD_MIDDLE = new THREE.Vector3(0, 0.12, 0);
+export const LIMB_CAPSULES = LIMB_SHAPES.length + 1;
+
 function jacketPrint(): THREE.Mesh {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
@@ -80,7 +93,7 @@ function jacketPrint(): THREE.Mesh {
   context.fillStyle = "#fff6dc";
   context.textAlign = "center";
   context.font = "italic 800 78px 'Barlow Condensed', sans-serif";
-  context.fillText("BETOT", 128, 60);
+  context.fillText("BETOT", 128, 60, 232);
   context.fillText("GAS", 128, 122);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -102,6 +115,7 @@ export class RiderView {
   private readonly joints: Joints;
   private readonly head = new THREE.Group();
   private readonly headLift = new THREE.Vector3();
+  private readonly headMiddle = new THREE.Vector3();
   private readonly bones = BONES.map(() => new THREE.Bone());
   private readonly skeleton: THREE.Skeleton;
   private readonly clothes: THREE.Material[] = [];
@@ -224,14 +238,15 @@ export class RiderView {
   }
 
   private materialsFor(
-    { wornBy }: BodyPlan, { colors }: OutfitSpec, personalize: (source: THREE.Object3D) => THREE.Object3D,
+    { wornBy }: BodyPlan, { body, colors }: OutfitSpec, personalize: (source: THREE.Object3D) => THREE.Object3D,
   ): Map<string, THREE.Material> {
     const materials = new Map<string, THREE.Material>();
     for (const [name, { piece, mesh }] of wornBy) {
       const worn = personalize(piece.getObjectByName(mesh)!) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
       if (CLOTH.has(name)) makeCloth(worn.material);
       if (name === "sarong") makeSarong(worn.material);
-      const color = colors[name as keyof typeof colors];
+      const isSkin = name === "skin" || name === "face";
+      const color = isSkin ? colors.skin ?? BARE_SKIN : colors[name as keyof typeof colors];
       const material = color ? worn.material.clone() : worn.material;
       if (color) {
         material.color.set(color);
@@ -241,10 +256,27 @@ export class RiderView {
       if (CLOTH.has(name) || name === "sarong") finishCloth(material);
       if (name === "leather") finishLeather(material);
       if (name === "skin") makeSkin(material);
+      if (name === "face") makeFace(material, body);
+      if (name === "hair") makeHair(material);
       if (name === "visor") makeVisorGlass(material);
       materials.set(name, material);
     }
     return materials;
+  }
+
+  /** The body as round rods in the bike's own frame: an end and the radius, then the other end and a spare number. */
+  writeLimbs(target: Float32Array): void {
+    const { position } = this.joints;
+    LIMB_SHAPES.forEach(([from, to, radius], index) => {
+      position[from].toArray(target, index * 8);
+      target[index * 8 + 3] = radius;
+      position[to].toArray(target, index * 8 + 4);
+    });
+    const at = LIMB_SHAPES.length * 8;
+    const middle = this.headMiddle.copy(HEAD_MIDDLE).applyQuaternion(this.head.quaternion).add(this.head.position);
+    middle.toArray(target, at);
+    target[at + 3] = HEAD_RADIUS;
+    middle.toArray(target, at + 4);
   }
 
   /** Where a point on the bike is, seen from the eyes before they move back or lean with the head. */

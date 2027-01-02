@@ -47,9 +47,11 @@ function noise(u: number, v: number, columns: number, rows: number, seed: number
 
 const ridge = (value: number) => (1 - Math.abs(2 * value - 1)) ** 2;
 
+/** A soft swell with a few long folds that climb around a limb and fade out. */
 function foldsAt(u: number, v: number): number {
-  const drift = 0.12 * noise(u, v, 3, 3, 11);
-  return 0.65 * ridge(noise(u, v + drift, 2, 5, 23)) + 0.35 * ridge(noise(u + drift, v, 4, 9, 47));
+  const drift = 0.2 * noise(u, v, 2, 2, 11);
+  const fold = ridge(noise(u, v + u + drift, 1, 4, 23)) * THREE.MathUtils.smoothstep(noise(u, v, 3, 3, 61), 0.35, 0.8);
+  return 0.45 * noise(u, v + drift, 2, 3, 47) + 0.55 * fold;
 }
 
 function textureOf(data: Uint8Array<ArrayBuffer>): THREE.DataTexture {
@@ -74,7 +76,7 @@ function weave(): { map: THREE.DataTexture; normalMap: THREE.DataTexture } {
       const isSeam = fromSeam < SEAM_WIDTH;
       const thread = ((x >> 1) + (y >> 1)) % 2;
       height[y * SIZE + x] = folds * 11 + thread * 0.22 - (isSeam ? 1.6 : 0);
-      const light = 255 * (0.74 + 0.26 * Math.min(folds * 1.6, 1)) * (isSeam ? 0.72 : 1) * (thread ? 1 : 0.95);
+      const light = 255 * (0.88 + 0.12 * Math.min(folds * 1.6, 1)) * (isSeam ? 0.72 : 1) * (thread ? 1 : 0.95);
       shade.set([light, light, light, 255], (y * SIZE + x) * 4);
     }
   }
