@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { landslidesOf } from "../content/routes/hazards/landslides";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
@@ -250,6 +251,49 @@ export function mergeModels(road: Road, items: Item[]): THREE.Mesh {
 }
 
 export const facingRoad = (side: number) => (side < 0 ? Math.PI / 2 : -Math.PI / 2);
+
+const LONGSOR_SIGN = { width: 1.5, height: 1.1, offset: 5.7, middle: 1.7 };
+/** Metres before a close cliff that its warning stands. */
+export const LONGSOR_SIGN_LEAD = 35;
+
+/** "Awas Longsor" before every close cliff. The boards share one material, so they cost two draw calls. */
+function createLandslideSigns(road: Road): THREE.Mesh[] {
+  const landslides = landslidesOf(road.route.id);
+  if (landslides.length === 0) return [];
+  const { width, height, offset, middle } = LONGSOR_SIGN;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 188;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#e9b514";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = context.fillStyle = "#17150f";
+  context.lineWidth = 9;
+  context.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+  context.textAlign = "center";
+  context.font = "800 62px 'Barlow Condensed', sans-serif";
+  context.fillText("AWAS", canvas.width / 2, 78, 220);
+  context.fillText("LONGSOR", canvas.width / 2, 146, 220);
+  const faces: THREE.BufferGeometry[] = [];
+  const posts: THREE.BufferGeometry[] = [];
+  for (const { start } of landslides) {
+    const at = Math.max(start - LONGSOR_SIGN_LEAD, 0);
+    const { x, y, z } = road.toWorld(at, -offset);
+    const placement = new THREE.Matrix4().makeRotationY(0.12 - road.at(at).heading).setPosition(x, y, z);
+    faces.push(new THREE.PlaneGeometry(width, height).translate(0, middle, 0.05).applyMatrix4(placement));
+    posts.push(new THREE.BoxGeometry(width + 0.06, height + 0.06, 0.06).translate(0, middle, 0).applyMatrix4(placement));
+    posts.push(new THREE.BoxGeometry(0.09, middle, 0.09).translate(0, middle / 2, -0.06).applyMatrix4(placement));
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return [
+    new THREE.Mesh(
+      mergeGeometries(faces), new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.25 }),
+    ),
+    new THREE.Mesh(mergeGeometries(posts), new THREE.MeshLambertMaterial({ color: 0x6d757a })),
+  ];
+}
 
 const NAME_SIGN = { width: 2.3, height: 0.62, offset: 6.3, middle: 2.3, pixels: 128 };
 /** Metres before a landmark, so a rider reads the name first. */
@@ -656,6 +700,7 @@ export function createProps(road: Road, models: Models): THREE.Group {
   props.add(
     createLandmarks(road, models), ...createChevrons(road), ...createGuidePosts(road), ...createPlaces(road, models), ...createPaddies(road),
     ...createBuildings(road, models), ...createNameSigns(road),
+    ...createLandslideSigns(road),
   );
   return props;
 }
