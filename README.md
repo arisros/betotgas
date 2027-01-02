@@ -1,5 +1,8 @@
 <h1 align="center">
-  <img src="client/public/logo.svg" alt="Betot Gas" width="420">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="client/public/logo.svg">
+    <img src="docs/images/logo-on-light.svg" alt="Betot Gas" width="420">
+  </picture>
 </h1>
 
 <p align="center">
