@@ -106,7 +106,7 @@ Folds, threads and side seams on `fabric`, `jacket` and `denim` come from `clien
 - The helmet almost touches the collar. A visible neck looks like a doll.
 - A helmet is longer than it is wide, and the chin sticks out past the brow. It is not a ball.
 - The jacket has a collar, a hem over the hips and a zip.
-- The back is slightly bent and leans from the hips, further on low bars and at speed. `RELAXED_LEAN` and `TUCKED_LEAN` in `joints.ts` set how far. A head ahead of the shoulders looks hunched.
+- The back is slightly bent and leans from the hips, further on low bars. At speed the rider lies down out of the wind: the back rounds, the head sinks between the shoulders and the elbows come in. `RELAXED_LEAN`, `TUCKED_LEAN` and `TUCKED_CURL` in `joints.ts` set how far. A head ahead of the shoulders looks hunched.
 - Cloth is matt. Glossy bike paint on a jacket looks like plastic.
 - Fingers wrap around the grip, bend at two knuckles and differ in length. Next to the middle finger, the ring finger is about 0.93, the index 0.90 and the little finger 0.75.
 
