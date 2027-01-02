@@ -1,5 +1,6 @@
 import type { Road } from "../road/road";
 import { KINDS, randomFrom, type Vehicle } from "./fleet";
+import { glide } from "./sideways";
 import { lineToStopAt } from "./signals";
 import type { RoadUser } from "./traffic";
 
@@ -21,7 +22,7 @@ const PARKING_LINE = -0.5;
 const GROUP_GAP = 6.2;
 const CRUISE_SPEED = 9.2;
 const OVERTAKE_BOOST = 2.4;
-const STEER_SPEED = 1.65;
+const STEER_SPEED = 1.4;
 const ACCELERATION = 2.4;
 const HARDEST_BRAKING = 8;
 const PLANNED_BRAKING = 3.5;
@@ -108,7 +109,7 @@ export class Convoy {
     this.vehicles = Array.from({ length: count }, (_, index) => ({
       kind: "scooter", direction: 1, d: this.homeD(index), cruise: CRUISE_SPEED,
       look: (index + 0.5) / MAX_CONVOY_BIKES, sticker: 0, place: 0, speed: 0,
-      isBraking: false, isOnRoad: false, drift: 0,
+      isBraking: false, isOnRoad: false, sideSpeed: 0, drift: 0,
     }));
   }
 
@@ -173,7 +174,12 @@ export class Convoy {
       vehicle.drift = vehicle.isOnRoad && Math.abs(drift) < jumpDistance ? drift : 0;
       Object.assign(vehicle, { place, speed, d, isOnRoad: true });
     });
-    this.phase = isSignalingLeft ? "overtaking" : "cruising";
+    const isOut = this.phase === "signaling" || this.phase === "overtaking";
+    // It blinks for a while before it swings out here too, as the sender may only be blinking.
+    if (isSignalingLeft !== isOut) {
+      this.phase = isSignalingLeft ? "signaling" : "returning";
+      this.phaseSeconds = 0;
+    }
   }
 
   private homeD(index: number): number {
@@ -291,13 +297,12 @@ export class Convoy {
   /** Never steers sideways into a rider or another vehicle that is alongside. */
   private steer(seconds: number, vehicle: Vehicle, others: readonly Obstacle[], line: number): void {
     const s = this.sOf(vehicle);
-    const change = line - vehicle.d;
-    if (change === 0) return;
-    const nextD = vehicle.d + Math.sign(change) * Math.min(Math.abs(change), STEER_SPEED * seconds);
+    if (line === vehicle.d && vehicle.sideSpeed === 0) return;
+    const { d, sideSpeed } = glide(vehicle, line, seconds, STEER_SPEED);
     const isBlocked = others.some((other) =>
       Math.abs(other.s - s) < halfLength + other.halfLength + 1.2 &&
-      Math.abs(other.d - nextD) < reachOf(other) && Math.abs(other.d - nextD) < Math.abs(other.d - vehicle.d));
-    if (!isBlocked) vehicle.d = nextD;
+      Math.abs(other.d - d) < reachOf(other) && Math.abs(other.d - d) < Math.abs(other.d - vehicle.d));
+    Object.assign(vehicle, isBlocked ? { sideSpeed: 0 } : { d, sideSpeed });
   }
 
   private enter(riders: readonly RoadUser[], otherVehicles: readonly Vehicle[]): void {
@@ -317,7 +322,7 @@ export class Convoy {
       const s = frontS - index * GROUP_GAP;
       Object.assign(vehicle, {
         place: s - this.road.start, speed: CRUISE_SPEED, d: this.homeD(index),
-        drift: 0, isOnRoad: true, isBraking: false,
+        sideSpeed: 0, drift: 0, isOnRoad: true, isBraking: false,
       });
     });
     this.phase = "cruising";

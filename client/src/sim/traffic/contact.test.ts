@@ -14,7 +14,7 @@ const BIKE_HALF_LENGTH = 0.95;
 
 const vehicleOf = (kind: VehicleKind, direction: 1 | -1, speed: number): Vehicle => ({
   kind, direction, d: -direction * KINDS[kind].laneOffset, cruise: speed, look: 0, sticker: 0, place: 0, speed,
-  isBraking: false, isOnRoad: true, drift: 0,
+  isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0,
 });
 
 const rideOf = (change: Partial<RideState>): RideState => ({ ...startingState(100), ...change });

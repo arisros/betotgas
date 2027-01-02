@@ -182,3 +182,18 @@ test("the two SUVs of a ride have different bodies and paints, the same on every
   }
   expect(seen.size).toBe(SUV_BODIES);
 });
+
+test("an SUV does not swing out just ahead of one that comes up faster", () => {
+  const user = rider({ s: 500, d: LANE_CENTER, speed: 5 });
+  const traffic = behind(user, 30, 15);
+  const suv = traffic.suvs.all[0]!;
+  const { d, place } = suv.vehicle;
+  const alongside = (speed: number): Vehicle => ({ ...suv.vehicle, kind: "bus", d: 0.65, speed, place: suv.vehicle.place - 14 });
+  for (let step = 0; step < 60; step++) suv.step(FRAME, [user], [alongside(30)], false, 0);
+  // It stops where the bus would clip it, short of the passing line.
+  expect(suv.vehicle.d).toBeLessThan(-1.5);
+  suv.vehicle.d = d;
+  suv.vehicle.place = place;
+  for (let step = 0; step < 60; step++) suv.step(FRAME, [user], [alongside(10)], false, 0);
+  expect(suv.vehicle.d).toBeGreaterThan(0);
+});

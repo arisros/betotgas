@@ -24,7 +24,7 @@ function approaching(kind: VehicleKind, direction: 1 | -1, back: number, startAt
   const s = line - direction * (back + KINDS[kind].length / 2);
   const vehicle: Vehicle = {
     kind, direction, d: -direction * KINDS[kind].laneOffset, cruise: speed, look: 0, sticker: 0,
-    place: direction > 0 ? s - road.start : road.end - s, speed, isBraking: false, isOnRoad: true, drift: 0,
+    place: direction > 0 ? s - road.start : road.end - s, speed, isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0,
   };
   traffic.vehicles.splice(0, Infinity, vehicle);
   /** How far the front is past the line. */
@@ -62,7 +62,7 @@ test("vehicles queue behind each other at red", () => {
   const traffic = new Traffic(road, "queue", () => time.now);
   const vehicles = [30, 50, 70].map((back): Vehicle => ({
     kind: "angkot", direction: 1, d: -KINDS.angkot.laneOffset, cruise: 9, look: 0, sticker: 0,
-    place: signal!.s - back - road.start, speed: 9, isBraking: false, isOnRoad: true, drift: 0,
+    place: signal!.s - back - road.start, speed: 9, isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0,
   }));
   traffic.vehicles.splice(0, Infinity, ...vehicles);
   for (let frame = 0; frame < 14 / FRAME; frame++) traffic.update(FRAME, [], false);

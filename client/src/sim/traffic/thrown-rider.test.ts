@@ -28,7 +28,7 @@ function rideInto({ kind, route, direction, aside }: Meeting, areSolid: boolean)
   const road = ROADS.get(route)!;
   const { length, width, laneOffset } = KINDS[kind];
   const vehicle: Vehicle = {
-    kind, direction, d: -direction * laneOffset, cruise: 8, look: 0, sticker: 0, place: 0, speed: 8, isBraking: false, isOnRoad: true, drift: 0,
+    kind, direction, d: -direction * laneOffset, cruise: 8, look: 0, sticker: 0, place: 0, speed: 8, isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0,
   };
   let place = 340;
   let ride = { ...startingState(direction < 0 ? 310 : 325), d: vehicle.d + aside, speed: 16 };
@@ -84,7 +84,7 @@ test("without solid vehicles the same crash ends inside the truck", () => {
 
 test("a vehicle that waits off the road stops nobody", () => {
   const vehicle: Vehicle = {
-    kind: "truck", direction: -1, d: 1.75, cruise: 8, look: 0, sticker: 0, place: 0, speed: 8, isBraking: false, isOnRoad: true, drift: 0,
+    kind: "truck", direction: -1, d: 1.75, cruise: 8, look: 0, sticker: 0, place: 0, speed: 8, isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0,
   };
   expect(solidsOf([{ ...vehicle, isOnRoad: false }, vehicle], [5, 90])).toEqual([{ s: 90, d: 1.75, length: 6, width: 1.96, speed: -8 }]);
 });
