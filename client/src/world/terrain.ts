@@ -4,6 +4,8 @@ import {
   BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
 import { drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
+import { hillMaterial } from "./hill-surface";
+import { landMaterial } from "./land-surface";
 import type { Stretch } from "../sim/road/route";
 import { buildingLand } from "./building-land";
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
@@ -34,8 +36,6 @@ const TOWN_REACH = [110, 240] as const;
 const TOWN_DEPTH = 0.7;
 /** Keeps the coarse hills under the lawn that is drawn beside the road. */
 const LAWN_DEPTH = 0.25;
-/** Metres of hillside in one tile of the tea texture. */
-const TEA_TILE = 26;
 
 const PAD_HALF_LENGTH = 7;
 const PAD_BLEND_LENGTH = 9;
@@ -351,8 +351,8 @@ export function createTerrain(road: Road): Terrain {
 
   const positions: number[] = [];
   const colors: number[] = [];
-  const uvs: number[] = [];
   const teaShares: number[] = [];
+  const wildShares: number[] = [];
   const indices: number[] = [];
   const color = new THREE.Color();
   const isFar: boolean[] = [];
@@ -364,8 +364,8 @@ export function createTerrain(road: Road): Terrain {
       isFar.push(toRoad > DRAWN_REACH);
       const { height, distance, tea, lawn, built } = toRoad > DRAWN_REACH + 2 * GRID_SPACING ? NOT_DRAWN : surfaceAt(x, z);
       positions.push(x, height, z);
-      uvs.push(x / TEA_TILE, z / TEA_TILE);
       teaShares.push(tea);
+      wildShares.push(smoothstep(distance, 22, 80) * (1 - 0.95 * tea) * (1 - lawn) * (1 - built));
       const patch = 0.5 + 0.5 * Math.sin(x / 38) * Math.sin(z / 44);
       color.copy(GRASS).lerp(TEA, patch * 0.8).lerp(FOREST, smoothstep(distance, 45, 120)).lerp(TEA_ROWS, tea).lerp(LAWN, lawn).lerp(YARD, built * 0.6);
       colors.push(color.r, color.g, color.b);
@@ -398,13 +398,10 @@ export function createTerrain(road: Road): Terrain {
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const hasTea = teaShares.some((share) => share > 0);
-  if (hasTea) {
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setAttribute("teaShare", new THREE.Float32BufferAttribute(teaShares, 1));
-  }
+  geometry.setAttribute("teaShare", new THREE.Float32BufferAttribute(teaShares, 1));
+  geometry.setAttribute("wild", new THREE.Float32BufferAttribute(wildShares, 1));
   return {
-    mesh: reflected(new THREE.Mesh(geometry, hasTea ? teaHillMaterial() : new THREE.MeshLambertMaterial({ vertexColors: true }))),
+    mesh: reflected(new THREE.Mesh(geometry, hillMaterial())),
     heightAt: (x, z) => surfaceAt(x, z).height,
     groundAt,
     distanceToRoad,
@@ -705,7 +702,9 @@ function railTexture(): THREE.CanvasTexture {
       const blotch = noise(u * 4, v * 128, 128) * 0.6 + noise(u * 16, v * 512, 512) * 0.4;
       const nearSource = 0.2 * (1 - smoothstep(toJoint, 0, 0.5)) + 0.16 * (1 - smoothstep(u, 0, 0.3));
       const rust = smoothstep(blotch + nearSource, 0.8, 0.98) * 0.7;
-      const zinc = 178 + 50 * noise(u * 8, v * 256, 256) - 45 * (1 - smoothstep(u, 0, 0.35));
+      const ageOfPanel = 16 * noise(3, Math.floor(v * RAIL_PANELS_IN_TEXTURE), RAIL_PANELS_IN_TEXTURE);
+      const scratches = 14 * noise(u * 30, v * 24, 24) + 7 * noise(u * 32, v * 1024, 1024);
+      const zinc = 180 + ageOfPanel + scratches - 38 * (1 - smoothstep(u, 0, 0.35));
       return [
         THREE.MathUtils.lerp(zinc, 122, rust),
         THREE.MathUtils.lerp(zinc, 74, rust),
@@ -759,56 +758,11 @@ function damageGeometry(road: Road): THREE.BufferGeometry {
 }
 
 /** Hedges seen from far away: bright tops, dark gaps between the rows and a footpath now and then. */
-function teaRowsTexture(): THREE.CanvasTexture {
-  const rows = 12;
-  return paintTexture(512, 512, [1, 1], (context) => {
-    fillPixels(context, (u, v) => {
-      const bend = 0.7 * noise(u * 3, v * 3, 3);
-      const row = Math.abs((((v * rows + bend) % 1) + 1) % 1 - 0.5) * 2;
-      const bush = 0.7 + 0.45 * noise(u * 36, v * 36, 36);
-      const path = smoothstep(Math.abs(u - 0.5), 0.004, 0.014);
-      const light = 255 * Math.min((0.74 + 0.26 * smoothstep(1 - row, 0, 0.7)) * bush * (0.75 + 0.25 * path), 1);
-      return [light, light, light];
-    });
-  });
-}
-
-function teaHillMaterial(): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ map: teaRowsTexture(), vertexColors: true });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float teaShare;\nvarying float vTeaShare;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTeaShare = teaShare;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vTeaShare;")
-      .replace("#include <map_fragment>", "diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vTeaShare);");
-  };
-  return material;
-}
-
-/** Grass on gentle ground and bare rock on steep ground, in one draw call. */
-function vergeMaterial(): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ map: groundTexture(), vertexColors: true });
-  const cliffMap = { value: cliffTexture() };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.cliffMap = cliffMap;
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float rockShare;\nvarying float vRockShare;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRockShare = rockShare;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D cliffMap;\nvarying float vRockShare;")
-      .replace(
-        "#include <map_fragment>",
-        "diffuseColor.rgb *= mix(texture2D(map, vMapUv).rgb, texture2D(cliffMap, vMapUv).rgb, vRockShare);",
-      );
-  };
-  return material;
-}
-
 const BANK_OFFSETS = [TARMAC_HALF_WIDTH, 4.6, 5.8, 6.6, 7.5, 8.7, 10, 12, 14, 16.5, 19, 22, 25];
 
 function bankGeometry(road: Road, side: -1 | 1, clearance?: Clearance): THREE.BufferGeometry {
   const rockShares: number[] = [];
+  const roadGaps: number[] = [];
   const fromLeft = side > 0 ? BANK_OFFSETS : BANK_OFFSETS.map((offset) => -offset).reverse();
   const heightAt = (s: number, d: number) => {
     const bank = bankAt(road, s, d);
@@ -823,12 +777,14 @@ function bankGeometry(road: Road, side: -1 | 1, clearance?: Clearance): THREE.Bu
       const rock = smoothstep(steepness + (noise(s / 7, d / 3) - 0.5) * 0.9, 0.5, 0.85);
       const lawn = smoothstep(lawnShareAt(road, s, d), 0.1, 0.5) * smoothstep(Math.abs(d), 5, 7);
       rockShares.push(rock * (1 - road.teaShareAt(s)) * (1 - lawn));
+      roadGaps.push(Math.abs(d) - TARMAC_HALF_WIDTH);
       const light = 0.75 + 0.5 * noise(s / 11, d / 5 + 20);
       const dry = noise(s / 23, d / 9 + 60) * (1 - lawn);
       return [light * (0.9 + 0.25 * dry + 0.3 * lawn), light * (1 + 0.75 * lawn), light * (1 - 0.2 * dry)];
     },
   });
   geometry.setAttribute("rockShare", new THREE.Float32BufferAttribute(rockShares, 1));
+  geometry.setAttribute("roadGap", new THREE.Float32BufferAttribute(roadGaps, 1));
   return geometry;
 }
 
@@ -872,7 +828,7 @@ export function createRoadSurface(road: Road, { clearance, hasCentreLine = true 
   add(ribbon(road, lanes, wetZone.start, wetZone.end, 2, surface), wet);
   add(ribbon(road, lanes, wetZone.end, road.end, 2, surface), dry);
 
-  const verge = vergeMaterial();
+  const verge = landMaterial({ ground: groundTexture(), cliff: cliffTexture() });
   for (const side of [1, -1] as const) reflected(add(bankGeometry(road, side, clearance), verge));
 
   // Drawn before other see-through things, so rain and spray stay in front of the road.
