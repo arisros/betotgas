@@ -12,7 +12,7 @@ const LANDSLIDES: Record<string, readonly Landslide[]> = {
     { start: 3800, end: 4000, side: 1 },
   ],
   pujon: [
-    { start: 970, end: 1080, side: -1 },
+    { start: 1200, end: 1320, side: -1 },
     { start: 2540, end: 2680, side: 1 },
     { start: 3480, end: 3660, side: 1 },
     { start: 4180, end: 4370, side: -1 },
