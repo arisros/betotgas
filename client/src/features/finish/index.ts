@@ -23,7 +23,7 @@ export default {
     const panel = build(`
       <section id="finish" class="panel" aria-live="polite">
         <h2>Sampai!</h2>
-        <p id="finish-route"></p>
+        <p id="finish-route" class="board"></p>
         <dl>
           <div><dt>Waktu</dt><dd id="finish-time"></dd></div>
           <div><dt>Jarak</dt><dd id="finish-distance"></dd></div>

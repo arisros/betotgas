@@ -139,7 +139,7 @@ export default {
       say("");
       show();
     });
-    slots.menu.append(open);
+    slots.corner.append(open);
     slots.screens.append(dialog);
   },
 } satisfies Feature;
