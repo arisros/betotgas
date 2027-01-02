@@ -3,13 +3,14 @@ import { showNotice } from "../../game/shell";
 
 const SHORTEST_PRAISED_SECONDS = 1;
 const WHEEL_UP_RADIANS = 0.1;
+const CRASH_NOTICES = ["Jatuh! Bentar, bangun dulu.", "Malah turu"];
 
 export default {
   mount(game) {
     let wheelieSeconds = 0;
     game.events.on("crash", () => {
       wheelieSeconds = 0;
-      showNotice("Jatuh! Bentar, bangun dulu.");
+      showNotice(CRASH_NOTICES[Math.floor(Math.random() * CRASH_NOTICES.length)]!);
     });
     game.events.on("leave", () => (wheelieSeconds = 0));
     game.onFrame((seconds) => {

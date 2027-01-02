@@ -11,7 +11,7 @@ export interface EngineSound {
   /** Degrees the crank turns from the first firing of a twin to the second. 360 without it, which is even. */
   secondFiringDegrees?: number;
   /** Without it a single cylinder four stroke has its own recording, and every other engine is synthesized. */
-  recording?: "commuter-single" | "scooter-two-stroke" | "sport-single" | "sport-two-stroke" | "trail-single" | "v-twin";
+  recording?: "commuter-single" | "inline-four" | "scooter-two-stroke" | "sport-single" | "sport-two-stroke" | "trail-single" | "v-twin";
   /** What the silencer does to the sharp tones. -6 without it, which is a quiet bike, and above 0 is an open pipe. */
   trebleDecibels?: number;
   idleRpm: number;

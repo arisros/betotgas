@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { BIKES } from "../content/catalog";
 import {
-  COMMUTER_SINGLE, SCOOTER_TWO_STROKE, SINGLE_CYLINDER, SPORT_SINGLE, SPORT_TWO_STROKE, TRAIL_SINGLE, V_TWIN, cutLoop,
+  COMMUTER_SINGLE, INLINE_FOUR, SCOOTER_TWO_STROKE, SINGLE_CYLINDER, SPORT_SINGLE, SPORT_TWO_STROKE, TRAIL_SINGLE, V_TWIN, cutLoop,
 } from "./engine-recording";
 import { PopTrigger, popSamples } from "./exhaust-pops";
 
@@ -13,6 +13,7 @@ const RECORDINGS = [
   { name: "sport single", strokes: 4, spans: [...SPORT_SINGLE.pulling, ...SPORT_SINGLE.coasting] },
   { name: "commuter single", strokes: 4, spans: [...COMMUTER_SINGLE.pulling, ...COMMUTER_SINGLE.coasting] },
   { name: "trail single", strokes: 4, spans: [...TRAIL_SINGLE.pulling, ...TRAIL_SINGLE.coasting] },
+  { name: "inline four", strokes: 4, spans: [...INLINE_FOUR.pulling, ...INLINE_FOUR.coasting] },
   { name: "V-twin", strokes: 4, spans: [...V_TWIN.pulling, ...V_TWIN.coasting] },
 ];
 

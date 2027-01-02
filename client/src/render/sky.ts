@@ -51,7 +51,9 @@ export const SUN_GLOW_GLSL = `
   uniform vec4 sunGlowing;
   uniform vec3 sunWay;
   vec3 sunGlow(vec3 direction) {
-    return sunGlowing.rgb * pow(max(dot(direction, sunWay), 0.0), sunGlowing.w);
+    float facing = max(dot(direction, sunWay), 0.0);
+    // A wide faint warmth round the tight glow, so the whole sun side of the air is lit.
+    return sunGlowing.rgb * (pow(facing, sunGlowing.w) + 0.22 * facing * facing);
   }`;
 
 /** Where the sun stands in the photographed sky, as a share of a full turn. The clouds are lit from there. */
@@ -123,7 +125,7 @@ function createDome(air: Air, haze: THREE.Color): THREE.Mesh<THREE.BufferGeometr
         float height = smoothstep(mix(0.03, 0.06, weather), mix(0.48, 0.6, weather), view.y);
         float glow = mix(${CLEAR_GLOW.toFixed(2)}, 1.0, weather);
         vec3 color = mix(haze, sky, height) + glow * sunGlow(view);
-        color += sunDisc * 0.13 * pow(facing, 90.0);
+        color += sunDisc * (0.13 * pow(facing, 90.0) + 0.035 * pow(facing, 14.0));
         color = mix(color, max(sunDisc, color), smoothstep(0.9985, 0.9991, facing));
         if (hasClouds) {
           float turn = (atan(view.x, view.z) - atan(sunWay.x, sunWay.z)) / 6.2831853 + ${PHOTO_SUN_TURN.toFixed(2)} + cloudTurn;
@@ -177,7 +179,7 @@ const ROWS = [
  */
 function createSilhouette(
   air: Air, radius: number, base: number, top: THREE.Color, clearTop: THREE.Color, peaks: readonly (readonly [number, number])[],
-  weather: { value: number }, strength: number,
+  weather: { value: number }, strength: number, bankTop: number,
 ) {
   const positions: number[] = [];
   const shares: number[] = [];
@@ -206,7 +208,7 @@ function createSilhouette(
   const material = new THREE.ShaderMaterial({
     fog: false, side: THREE.DoubleSide, depthWrite: false,
     uniforms: {
-      ...sunUniforms, weather, seen: { value: 1 }, ...reliefUniforms(strength, radius * 0.37),
+      ...sunUniforms, weather, seen: { value: 1 }, bankTop: { value: bankTop }, ...reliefUniforms(strength, radius * 0.37),
       haze: { value: air.haze }, distanceColor: { value: air.clear.distance }, top: { value: top }, clearTop: { value: clearTop },
     },
     vertexShader: `
@@ -224,12 +226,16 @@ function createSilhouette(
       }`,
     fragmentShader: `
       uniform vec3 haze, distanceColor, sunWay;
-      uniform float seen, weather;
+      uniform float seen, weather, bankTop;
       varying vec3 color, glow;
       varying vec2 vPlace;
       ${RELIEF_GLSL}
       void main() {
-        gl_FragColor = vec4(asMountain(color, mix(distanceColor, haze, weather), vPlace, weather) + glow, seen);
+        vec3 air = mix(distanceColor, haze, weather);
+        // Haze lies in the valley before each row, and stands out against the foot of the one behind.
+        float bank = (1.0 - smoothstep(bankTop * 0.35, bankTop, vPlace.y)) * (1.0 - weather);
+        vec3 lifted = mix(air, vec3(1.0), 0.16) + glow * 0.35;
+        gl_FragColor = vec4(mix(asMountain(color, air, vPlace, weather), lifted, 0.65 * bank) + glow, seen);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -244,8 +250,11 @@ function createRidge(air: Air, index: number, weather: { value: number }) {
     const share = segment / RIDGE_SEGMENTS;
     return [share * Math.PI * 2, height * air.ridgeHeight * line(share)] as const;
   });
+  // The haze has to reach over the row in front, or nobody sees it.
+  const inFront = RIDGES[index + 1]?.height ?? height / 2;
   const ridge = createSilhouette(
     air, radius, base, air.ridges[index]!, air.clear.ridges[index]!, peaks, weather, strength,
+    (0.8 * inFront * air.ridgeHeight) / TALLEST,
   );
   ridge.renderOrder = -8 + index;
   return ridge;
@@ -262,7 +271,7 @@ function createMountain(air: Air, { bearing, rise }: NonNullable<RouteSpec["moun
     const share = slope ** 1.6 * (1 - 0.06 * Math.max(across, 0)) + (gullies - shoulder) * slope;
     return [Math.PI - bearing - across * MOUNTAIN_REACH, 2 + height * share] as const;
   });
-  const mountain = createSilhouette(air, MOUNTAIN_RADIUS, -40, air.mountain, air.clear.mountain, peaks, weather, 0.7);
+  const mountain = createSilhouette(air, MOUNTAIN_RADIUS, -40, air.mountain, air.clear.mountain, peaks, weather, 0.7, 0.8);
   mountain.renderOrder = -9;
   return mountain;
 }
@@ -277,7 +286,7 @@ function createSkyline(air: Air, rises: NonNullable<RouteSpec["skyline"]>, weath
     return [Math.PI - (segment / SKYLINE_SEGMENTS) * Math.PI * 2, 2 + Math.tan(rise) * MOUNTAIN_RADIUS + trees] as const;
   });
   const color = air.ridges[2].clone().lerp(new THREE.Color(FOREST_FAR), 0.6);
-  const hills = createSilhouette(air, MOUNTAIN_RADIUS, -40, color, air.clear.forest, peaks, weather, 1);
+  const hills = createSilhouette(air, MOUNTAIN_RADIUS, -40, color, air.clear.forest, peaks, weather, 1, 0.3);
   hills.renderOrder = -5;
   return hills;
 }
