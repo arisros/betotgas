@@ -157,7 +157,8 @@ export function bankAt(road: Road, s: number, d: number): number {
   const level = road.route.buildings
     ? THREE.MathUtils.lerp(buildingLand(road).level(x, z, y + garden), y + garden, lotShare(road, s, d))
     : y + garden;
-  return (river ? river.shape(x, z, level) : level) - y;
+  // The open valley of the river stops at the fence of a view.
+  return (river ? THREE.MathUtils.lerp(river.shape(x, z, level), level, restShare(road, s, d)) : level) - y;
 }
 
 /** From 0 to 1 where a close cliff stands, so the land rises and sinks without a step. */

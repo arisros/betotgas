@@ -1,50 +1,149 @@
 import * as THREE from "three";
 import type { Game } from "../../game/game";
 import type { RestPlace, RestSpot } from "../../sim/road/rest-spots";
+import { VIEW_HALF_LENGTH } from "../../sim/road/roadside";
 
-/** Metres above the ground that a group is looked at, low enough to keep their feet above the buttons. */
-const LOOK = 0.95;
-const ALONE = { distance: 3.9, fov: 46 };
-/** Metres beside the outermost rider, and the farthest a camera stands without being on the tarmac. */
-const MARGIN = 0.9;
-const FARTHEST = 6.6;
-const WIDEST = 82;
-const LOWEST = 0.5;
+/** Metres above the ground of the faces of a group. */
+const FACES = 1.2;
+const PICTURE = { distance: 4.6, margin: 1, farthest: 9, fov: 50, widest: 78, height: 2.3 };
+const LOWEST = 0.6;
+/** Metres down for each metre ahead that a gliding camera looks. */
+const GLIDE_PITCH = 0.16;
+/** Metres along the road from a large building within which it would stand before a camera that looks back. */
+const BUILDING_NEAR = 24;
 
-const look = new THREE.Vector3();
+const eye = new THREE.Vector3();
+const target = new THREE.Vector3();
+const group = new THREE.Vector3();
+const sight = new THREE.Vector3();
+const ahead = new THREE.Vector3();
+const toSight = new THREE.Vector3();
+const across = new THREE.Vector3();
 
-function place({ stage, groundHeight }: Pick<Game, "stage"> & { groundHeight: (x: number, z: number) => number }, turn: number, distance: number, height: number, fov: number): void {
+/** From 0 for a sight below the group to 1 for one that towers over it. */
+let loom = 0;
+/** 1 or -1, the side to the right or left of the group that has no stall on it. */
+let open = 1;
+
+const ease = (share: number) => THREE.MathUtils.smootherstep(share, 0, 1);
+
+function shoot({ stage, ...game }: Pick<Game, "stage" | "groundHeight">, fov: number, clear = LOWEST): void {
   const { camera } = stage;
-  camera.position.set(look.x - Math.sin(turn) * distance, look.y + height, look.z + Math.cos(turn) * distance);
-  camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z) + LOWEST);
-  camera.fov = fov;
+  eye.y = Math.max(eye.y, game.groundHeight(eye.x, eye.z) + clear);
+  camera.position.copy(eye);
+  // An upright screen sees little to the sides, so it looks wider.
+  camera.fov = camera.aspect < 1 ? Math.min(fov * 1.3, PICTURE.widest) : fov;
   camera.updateProjectionMatrix();
-  camera.lookAt(look);
+  camera.lookAt(target);
 }
 
-const seen = (game: Game) => ({ stage: game.stage, groundHeight: (x: number, z: number) => game.groundHeight(x, z) });
+const lens = (game: Game) => ({ stage: game.stage, groundHeight: (x: number, z: number) => game.groundHeight(x, z) });
 
-/** A slow turn around a rider who stretches or walks, from the side of the road. */
-export function filmWalker(game: Game, spot: RestSpot, rider: THREE.Vector3, seconds: number): void {
-  const heading = game.road.at(spot.s).heading;
-  const turn = heading + spot.outlook + spot.side * (0.95 - Math.min(seconds * 0.07, 1.2));
-  const isUpright = game.stage.camera.aspect < 1;
-  look.copy(rider).y += 0.95;
-  place(seen(game), turn, 3, 0.3, isUpright ? 66 : 52);
-}
-
-/** Everyone who sits or poses, with what they came to see behind them. */
-export function filmGroup(game: Game, spot: RestSpot, places: readonly RestPlace[], seconds: number): void {
-  const { road, stage } = game;
+/** Sets where the group is, what it looks at, and the level directions towards that and to the right of it. */
+function aim({ road }: Game, spot: RestSpot, places: readonly RestPlace[]): number {
   const along = places.map(({ s }) => s);
   const [from, to] = [Math.min(...along), Math.max(...along)];
-  const middle = { s: (from + to) / 2, d: places.reduce((sum, { d }) => sum + d, 0) / places.length };
-  const { x, y, z } = road.toWorld(middle.s, middle.d);
-  look.set(x, y + LOOK, z);
-  const halfWidth = (to - from) / 2 + MARGIN;
-  const halfAlone = Math.tan(THREE.MathUtils.degToRad(ALONE.fov / 2)) * stage.camera.aspect;
-  const distance = Math.min(Math.max(halfWidth / halfAlone + (places.length > 1 ? 1 : 0), ALONE.distance), FARTHEST);
-  const fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfWidth / (distance - 0.5) / stage.camera.aspect));
-  const turn = road.at(spot.s).heading + spot.outlook + 0.07 * Math.sin(seconds * 0.16);
-  place(seen(game), turn, distance, 0.65, THREE.MathUtils.clamp(fov, ALONE.fov, WIDEST));
+  const middle = road.toWorld((from + to) / 2, places.reduce((sum, { d }) => sum + d, 0) / places.length);
+  group.set(middle.x, middle.y, middle.z);
+  const seen = road.toWorld(spot.sight.s, spot.sight.d);
+  sight.set(seen.x, road.at(spot.s).y + spot.sight.height, seen.z);
+  const stall = road.route.stops.find(({ s, side }) => side === spot.side && Math.abs(s - spot.s) < VIEW_HALF_LENGTH);
+  open = stall && (stall.s - spot.s) * spot.side < 0 ? -1 : 1;
+  loom = THREE.MathUtils.clamp(spot.sight.height / 8, 0, 1);
+  ahead.copy(sight).sub(group).setY(0).normalize();
+  across.set(-ahead.z, 0, ahead.x);
+  return to - from;
+}
+
+const from = (start: THREE.Vector3, forward: number, right: number, up: number, out = eye) =>
+  out.copy(start).addScaledVector(ahead, forward).addScaledVector(across, right).setY(start.y + up);
+
+/** One slow move of the camera. The share goes from 0 to 1 while it lasts. */
+interface Shot {
+  seconds: number;
+  /** Needs open land past the fence. */
+  isFromOutside?: boolean;
+  film(game: Game, share: number, halfWidth: number): void;
+}
+
+const SHOTS: readonly Shot[] = [
+  // Rises behind the riders until the whole view opens up over their heads.
+  {
+    seconds: 11,
+    film(game, share, halfWidth) {
+      const rise = ease(share);
+      from(group, -4.6 - halfWidth * 0.8 - rise * 3.2, 1.6 - 2.2 * share, 1.6 + rise * (2.9 - 2.3 * loom));
+      from(group, 16, 0, 0, target).lerp(sight, 0.35 + 0.4 * loom).y = Math.max(target.y, eye.y - 6.5);
+      shoot(lens(game), 52);
+    },
+  },
+  // Glides along just past the fence, over the rice or the slope, and turns to what they came to see.
+  {
+    seconds: 11,
+    film(game, share) {
+      const glide = ease(share);
+      from(group, 1 + 1.5 * share, open * (15 - 19 * glide), 2.9);
+      from(eye, 20, open * (6 * glide - 14), 0, target);
+      toSight.copy(sight).sub(eye).setY(0).normalize();
+      target.addScaledVector(toSight, 24 * glide).y = eye.y - GLIDE_PITCH * Math.hypot(target.x - eye.x, target.z - eye.z);
+      shoot(lens(game), 56, 2.2);
+    },
+  },
+  // Looks back at the group from above the land before them.
+  {
+    seconds: 9,
+    isFromOutside: true,
+    film(game, share, halfWidth) {
+      from(group, 8 + halfWidth * 1.3 - 1.6 * share, 3.4 - 5 * share, 1.9 + 0.5 * share);
+      from(group, 0, 0, FACES, target);
+      shoot(lens(game), 46, 1.4);
+    },
+  },
+  // Close beside them, with their faces against the view.
+  {
+    seconds: 9,
+    film(game, share, halfWidth) {
+      from(group, -1.5 + 0.9 * share, halfWidth + 2.7, 1.45);
+      from(group, 3.2 + 2 * share, -halfWidth * 0.5, 1, target);
+      shoot(lens(game), 50);
+    },
+  },
+];
+
+/** Films those who take in the view, from a new side every few seconds. */
+export function filmView(game: Game, spot: RestSpot, places: readonly RestPlace[], seconds: number): void {
+  const halfWidth = aim(game, spot, places) / 2;
+  const isBuilt = game.road.route.buildings?.some(({ s, d, plot }) => !plot && d * spot.side > 0 && Math.abs(s - spot.s) < BUILDING_NEAR);
+  const shots = SHOTS.filter(({ isFromOutside }) => !isFromOutside || !isBuilt);
+  let left = seconds % shots.reduce((sum, shot) => sum + shot.seconds, 0);
+  for (const shot of shots) {
+    if (left < shot.seconds) return shot.film(game, left / shot.seconds, halfWidth);
+    left -= shot.seconds;
+  }
+}
+
+/** A rider who stretches or walks to the fence, always with the view before the camera. */
+export function filmWalker(game: Game, spot: RestSpot, rider: THREE.Vector3, isWalking: boolean, seconds: number): void {
+  aim(game, spot, spot.places.slice(0, 1));
+  const swing = spot.side * (0.75 - Math.min(seconds * 0.05, 1.1));
+  const [forward, right] = [Math.cos(swing), Math.sin(swing)];
+  const distance = isWalking ? 4.2 : 3.4;
+  from(rider, -forward * distance, right * distance, isWalking ? 2.1 : 1.5);
+  from(rider, 1.5, 0, 1, target);
+  shoot(lens(game), 54);
+}
+
+/** Everyone posing in the lower half of the picture, and what they came to see above them. */
+export function filmGroup(game: Game, spot: RestSpot, places: readonly RestPlace[], seconds: number): void {
+  const halfWidth = aim(game, spot, places) / 2 + PICTURE.margin;
+  const { aspect } = game.stage.camera;
+  const halfView = Math.tan(THREE.MathUtils.degToRad(PICTURE.fov / 2)) * aspect;
+  const distance = THREE.MathUtils.clamp(halfWidth / halfView + 1, PICTURE.distance, PICTURE.farthest);
+  const fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfWidth / (distance - 0.8) / aspect));
+  from(group, -distance, 0.25 * Math.sin(seconds * 0.3), PICTURE.height - loom);
+  from(group, 0, 0, FACES + 0.15 + 0.9 * loom, target);
+  const { camera } = game.stage;
+  shoot(lens(game), PICTURE.fov);
+  camera.fov = THREE.MathUtils.clamp(fov, PICTURE.fov, PICTURE.widest);
+  camera.updateProjectionMatrix();
 }

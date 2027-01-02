@@ -63,6 +63,7 @@ export default {
     { s: 180, side: -1 }, { s: 193, side: -1 },
     { s: 560, side: 1 }, { s: 571, side: 1 }, { s: 582, side: 1 },
     { s: 1939, side: 1 }, { s: 1952, side: 1, stall: "lapak_madu" },
+    { s: 2044, side: -1 },
     { s: 3060, side: 1 }, { s: 3073, side: 1 }, { s: 3086, side: 1 },
     { s: 3780, side: -1, stall: "lapak_madu" }, { s: 3793, side: -1 }, { s: 3806, side: -1, stall: "lapak_madu" },
   ],

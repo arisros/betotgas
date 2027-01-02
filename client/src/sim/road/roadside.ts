@@ -1,4 +1,4 @@
-import type { Building, RouteSpec, Stop, Stretch } from "./route";
+import type { Building, PhotoSpot, RouteSpec, Sight, Stop, Stretch } from "./route";
 
 /** Stops closer than this along the road clear one long piece of land. */
 const RUN_SPACING = 12;
@@ -58,7 +58,7 @@ const LOT_MARGIN = 2;
 
 /** Level land off the road where a bike can park. Every distance is in metres from the centre line. */
 export interface Lot extends Stretch {
-  kind: "shop" | "warung" | "view";
+  kind: "shop" | "view";
   side: -1 | 1;
   /** How far a bike can go. */
   edge: number;
@@ -81,45 +81,34 @@ export function shopLots({ buildings = [] }: Pick<RouteSpec, "buildings">): Lot[
   }));
 }
 
-/** The stalls with a bench in front, where a rider can sit. */
-export const WARUNG = "warung";
-const WITH_BENCH: ReadonlySet<string> = new Set([WARUNG, "lapak_sate"]);
-export const hasBench = ({ stall = WARUNG }: Stop): boolean => WITH_BENCH.has(stall);
-
-/** Stalls this close share one lot. */
-const SHARED_LOT = 20;
-const WARUNG_LOT = { half: 19, edge: 9.4, back: 15, depth: 16 };
-const VIEW_LOT = { half: 21, edge: 10.6, back: 11.6, depth: 12.5 };
-/** Metres from the centre line to the middle of a stall that stands back behind its lot. */
+/** Stalls that serve a coffee. */
+const WITH_COFFEE: ReadonlySet<string> = new Set(["warung", "lapak_sate"]);
+/** Metres of lot before and after the middle of a view. */
+export const VIEW_HALF_LENGTH = 21;
+const VIEW_LOT = { edge: 10.6, back: 13.6, depth: 14.6 };
+/** Metres from the centre line to the middle of a stall that stands back on a lot. */
 const SET_BACK_STALL = 12.4;
 
-/** Where a rest lot would fit if the land allows it: before a row of stalls with a bench, and at every view. */
-export function wantedRestLots(route: Pick<RouteSpec, "stops" | "photoSpots">): Lot[] {
-  const views = (route.photoSpots ?? []).map(({ s, side }): Lot => {
-    const { half, ...reach } = VIEW_LOT;
-    return { kind: "view", side, start: s - half, end: s + half, ...reach };
-  });
-  const rows = ([-1, 1] as const).flatMap((side) => {
-    const found: Stop[][] = [];
-    for (const stop of lonelyStops(route).filter((stop) => stop.side === side).sort((a, b) => a.s - b.s)) {
-      const row = found.at(-1);
-      if (row && stop.s - row.at(-1)!.s <= SHARED_LOT) row.push(stop);
-      else found.push([stop]);
-    }
-    return found.filter((row) => row.some(hasBench)).map((row): Lot => {
-      const { half, ...reach } = WARUNG_LOT;
-      return { kind: "warung", side, start: row[0]!.s - half, end: row.at(-1)!.s + half, ...reach };
-    });
-  });
-  return [...rows, ...views];
-}
+/** Metres off the road and above it of what a view looks at, unless it says more. */
+const USUAL_SIGHT = { d: 60, height: -8 };
+export const sightOf = ({ s, side, sight }: PhotoSpot): Sight => sight ?? { s, d: side * USUAL_SIGHT.d, height: USUAL_SIGHT.height };
+
+/** The lot at every view, where a group gets off the bikes. */
+export const viewLots = ({ photoSpots = [] }: Pick<RouteSpec, "photoSpots">): Lot[] =>
+  photoSpots.map(({ s, side }) => ({ kind: "view", side, start: s - VIEW_HALF_LENGTH, end: s + VIEW_HALF_LENGTH, ...VIEW_LOT }));
+
+/** The stall on a lot, if there is one. */
+export const stallOn = ({ stops }: Stops, { start, end, side }: Lot): Stop | undefined =>
+  stops.find((stop) => stop.side === side && stop.s > start && stop.s < end);
+
+export const servesCoffee = ({ stall = "warung" }: Stop): boolean => WITH_COFFEE.has(stall);
 
 export const lotAt = (lots: readonly Lot[], s: number, side: number): Lot | undefined =>
   lots.find((lot) => lot.side === side && s > lot.start && s < lot.end);
 
 /** Metres from the centre line to the middle of the stall of a stop. */
 export const stallOffsetAt = (lots: readonly Lot[], { s, side }: Stop): number =>
-  lotAt(lots, s, side)?.kind === "warung" ? SET_BACK_STALL : STALL_OFFSET;
+  lotAt(lots, s, side)?.kind === "view" ? SET_BACK_STALL : STALL_OFFSET;
 
 /** True where something `reach` metres wide would stand on the paving of a lot. */
 export function isOnLot(lots: readonly Lot[], s: number, side: number, distance: number, reach: number): boolean {

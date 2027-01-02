@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "../../content/catalog";
 import { STRETCH_SECONDS } from "../../rider/stances";
-import { REST_PLACES, restSpots } from "../../sim/road/rest-spots";
+import { BENCH, REST_PLACES, ROW_SPACING, restSpots } from "../../sim/road/rest-spots";
 import { createRoad } from "../../sim/road/road";
 import { momentOf, settledAt, wayTo } from "./visit";
 
@@ -20,6 +20,8 @@ describe.each(touring.map((route) => [route.id, route] as const))("a visit on %s
           const [s, d] = [from.s + (to.s - from.s) * share, from.d + (to.d - from.d) * share];
           expect(Math.abs(d), spot.name).toBeGreaterThan(road.halfWidthAt(s) + 0.3);
           for (const bike of spot.parking) expect(Math.abs(s - bike.s) > 0.45 || Math.abs(d - bike.d) > 1, `${spot.name} ${place}`).toBe(true);
+          const bench = spot.places[0]!;
+          if (!spot.places[place]!.seat) expect(Math.abs(s - spot.s) > (Math.abs(spot.places[1]!.s - spot.s) / ROW_SPACING) * (BENCH.length / 2) || Math.abs(d - bench.d) > 0.3, spot.name).toBe(true);
         }
       }
     }
@@ -32,7 +34,9 @@ describe.each(touring.map((route) => [route.id, route] as const))("a visit on %s
       expect(at(STRETCH_SECONDS + 0.5).rest.act).toBe("walk");
       const end = at(settledAt(spot, place) + 0.01);
       expect(end).toMatchObject({ s: spot.places[place]!.s, d: spot.places[place]!.d, isSettled: true });
-      expect(end.rest.act).toBe(spot.kind === "view" ? "picture" : spot.places[place]!.seat ? "drink" : "stand");
+      expect(end.rest.act).toBe(!spot.places[place]!.seat ? "stand" : spot.hasCoffee ? "drink" : "sit");
+      const posing = momentOf(spot, { spot: 0, place, pose: 1, seconds: 1000 });
+      expect(posing).toMatchObject({ s: spot.places[place]!.picture.s, d: spot.places[place]!.picture.d, rest: { act: "picture" } });
     }
   });
 });

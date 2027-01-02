@@ -25,13 +25,13 @@ export class Walker {
   private readonly cup = createCup();
   private readonly dyes: THREE.Material[] = [];
 
-  constructor(private readonly game: Game, look: RiderProfile) {
+  constructor(private readonly game: Game, look: RiderProfile, isBareheaded: boolean) {
     const { models, profile, stage } = game;
     const { outfit, body, helmet, build } = profile;
     // Clothes that did not arrive are replaced by the rider's own, as on the road.
     const worn = models.looks.has(look) ? look : { ...look, outfit, body, helmet, build };
     this.view = new RiderView(models, dressedAs(worn), (source) => this.dyed(source, look.color));
-    this.view.takeOffHelmet(createCrown);
+    if (isBareheaded) this.view.takeOffHelmet(createCrown);
     stage.scene.add(this.view.root);
   }
 

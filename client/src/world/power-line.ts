@@ -10,11 +10,10 @@ const FIRST_POLE = 45;
 const POLE_OFFSET = 7.2;
 const WIRE_HEIGHT = 6.6;
 
-/** Behind a warung, and at a view beside the lot, where no pole stands in the picture. */
+/** At a view beside the lot, where no pole stands in the picture. */
 function polePlace({ lots }: Road, s: number): { s: number; d: number } {
   const lot = lotAt(lots, s, 1);
   if (!lot || lot.kind === "shop") return { s, d: POLE_OFFSET };
-  if (lot.kind === "warung") return { s, d: lot.back + 1 };
   return { s: s - lot.start < lot.end - s ? lot.start - 1 : lot.end + 1, d: POLE_OFFSET };
 }
 

@@ -67,8 +67,10 @@ const route: RouteSpec = {
     { s: 8310, name: "Bianglala" },
   ],
   photoSpots: [
-    { name: "Patung Sapi", s: 824, side: 1 },
+    { name: "Sawah Pandesari", s: 450, side: 1 },
+    { name: "Patung Sapi", s: 824, side: 1, sight: { s: 817, d: 28, height: 2 } },
     { name: "Payung", s: 1364, side: -1 },
+    { name: "Sawah Songgoriti", s: 2250, side: -1, sight: { s: 2250, d: -60, height: -14 } },
     { name: "Lembah Songgoriti", s: 3300, side: -1 },
   ],
   buildings: [
@@ -90,6 +92,7 @@ const route: RouteSpec = {
     { s: 1296, side: -1 },
     { s: 1309, side: -1, stall: "lapak_susu" },
     { s: 1322, side: -1 },
+    { s: 1378, side: -1 },
     { s: 1420, side: -1, stall: "lapak_sate" },
     { s: 1433, side: -1 },
     { s: 1446, side: -1, stall: "lapak_jagung" },

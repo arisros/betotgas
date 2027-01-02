@@ -92,14 +92,22 @@ export interface Circuit {
 /** How the sky looks. "bright" has the sun high, and "overcast" is a closed grey sky that fits rain. */
 export type SkyKind = "sunrise" | "morning" | "bright" | "cloudy" | "overcast" | "dusk" | "sunset";
 
-/** A place beside the road worth a picture. The group stands on the verge with the view behind it. */
+/** What riders came to see, such as a river. Every camera at the spot is aimed at it. */
+export interface Sight {
+  s: number;
+  d: number;
+  /** Metres above the road at the spot, so below 0 for a valley. */
+  height: number;
+}
+
+/** A place beside the road worth getting off the bike for, with a lot to pull off on. A warung on the lot serves coffee. */
 export interface PhotoSpot {
   name: string;
   s: number;
   /** The side with the view. 1 is right. */
   side: -1 | 1;
-  /** Radians the camera turns from straight off the road towards the end of the route, to frame what stands there. */
-  turn?: number;
+  /** Straight off the road and below it without one. No tall plant grows before it. */
+  sight?: Sight;
 }
 
 /** Everything that makes one road different from another. */

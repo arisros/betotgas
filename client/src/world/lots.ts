@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
-import type { Lot } from "../sim/road/roadside";
+import { BENCH } from "../sim/road/rest-spots";
+import { stallOn, type Lot } from "../sim/road/roadside";
 import { bankAt, ribbon } from "./terrain";
 
 /** Metres past the edge for bikes that the paving never sinks under the height a bike rides at. */
@@ -12,28 +13,28 @@ const LINE = { from: 5.4, to: 7.4, width: 0.1 };
 /** Metres at each end of a place to rest over which its paving leaves the road. */
 const FLARE = 5;
 const FENCE = { height: 0.85, spacing: 2, thickness: 0.09, rails: [0.42, 0.78] };
-const SIGN = { middle: 2.1, size: 0.62, offset: 4.9 };
+/** Metres of fence left out to each side of the middle of a stall. */
+const STALL_GAP = 3;
 
 /** The paving and the parking places of every lot, drawn from code so they add nothing to the download. */
 export function createLots(road: Road): THREE.Object3D[] {
   if (road.lots.length === 0) return [];
-  const paving = new THREE.MeshLambertMaterial({ color: 0x55565a });
+  const asphalt = new THREE.MeshLambertMaterial({ color: 0x55565a });
+  const gravel = new THREE.MeshLambertMaterial({ color: 0x8b7f6b });
   const paint = new THREE.MeshLambertMaterial({ color: 0xd9d6c8, polygonOffset: true, polygonOffsetFactor: -2 });
-  const pavings: THREE.BufferGeometry[] = [];
   const lines: THREE.BufferGeometry[] = [];
   for (const lot of road.lots) {
-    pavings.push(lot.kind === "shop" ? shopPaving(road, lot) : restPaving(road, lot));
     if (lot.kind === "shop") lines.push(...bayLines(road, lot));
   }
   const views = road.lots.filter(({ kind }) => kind === "view");
   const parts: THREE.Mesh[] = [
-    ...pavings.map((geometry) => new THREE.Mesh(geometry, paving)),
+    ...road.lots.map((lot) => (lot.kind === "shop"
+      ? new THREE.Mesh(shopPaving(road, lot), asphalt) : new THREE.Mesh(restPaving(road, lot), gravel))),
     ...lines.map((geometry) => new THREE.Mesh(geometry, paint)),
   ];
   if (views.length > 0) {
     const wood = new THREE.MeshLambertMaterial({ color: 0x7a5a3a });
-    for (const view of views) parts.push(new THREE.Mesh(fence(road, view), wood));
-    parts.push(...parkingSigns(road, views));
+    for (const view of views) parts.push(new THREE.Mesh(mergeGeometries([...fence(road, view), ...bench(road, view)]), wood));
   }
   for (const mesh of parts) mesh.receiveShadow = true;
   return parts;
@@ -76,20 +77,24 @@ function restPaving(road: Road, lot: Lot): THREE.BufferGeometry {
 }
 
 /** A low wooden fence behind those who pose, so the drop has an edge and the view stays open. */
-function fence(road: Road, lot: Lot): THREE.BufferGeometry {
+function fence(road: Road, lot: Lot): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [];
+  const stall = stallOn(road.route, lot)?.s ?? Infinity;
   const count = Math.round((lot.end - lot.start - FLARE) / FENCE.spacing);
   const tops = Array.from({ length: count + 1 }, (_, index) => {
     const s = lot.start + FLARE / 2 + ((lot.end - lot.start - FLARE) * index) / count;
     const d = lot.side * (backAt(road, lot, s) - 0.15);
     const { x, y, z } = road.toWorld(s, d);
-    return new THREE.Vector3(x, y + lift(road, lot, s, d), z);
+    return { s, top: new THREE.Vector3(x, y + lift(road, lot, s, d), z) };
   });
-  for (const { x, y, z } of tops) {
+  const isBeforeStall = (s: number) => Math.abs(s - stall) < STALL_GAP;
+  for (const { s, top: { x, y, z } } of tops) {
+    if (isBeforeStall(s)) continue;
     parts.push(new THREE.BoxGeometry(FENCE.thickness, FENCE.height + 0.3, FENCE.thickness).translate(x, y + FENCE.height / 2 - 0.15, z));
   }
-  tops.slice(1).forEach((to, index) => {
-    const from = tops[index]!;
+  tops.slice(1).forEach(({ s, top: to }, index) => {
+    const { s: before, top: from } = tops[index]!;
+    if (isBeforeStall(s) || isBeforeStall(before)) return;
     const middle = from.clone().add(to).multiplyScalar(0.5);
     for (const height of FENCE.rails) {
       const rail = new THREE.BoxGeometry(0.05, 0.1, from.distanceTo(to));
@@ -97,37 +102,19 @@ function fence(road: Road, lot: Lot): THREE.BufferGeometry {
       parts.push(rail.applyMatrix4(turn));
     }
   });
-  return mergeGeometries(parts);
+  return parts;
 }
 
-/** The blue parking sign where a rider pulls off to a view. */
-function parkingSigns(road: Road, lots: readonly Lot[]): THREE.Mesh[] {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext("2d")!;
-  context.fillStyle = "#f4f6f8";
-  context.fillRect(0, 0, 128, 128);
-  context.fillStyle = "#1457a8";
-  context.fillRect(7, 7, 114, 114);
-  context.fillStyle = "#f4f6f8";
-  context.font = "800 104px 'Barlow Condensed', sans-serif";
-  context.textAlign = "center";
-  context.fillText("P", 64, 100);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const faces: THREE.BufferGeometry[] = [];
-  const posts: THREE.BufferGeometry[] = [];
-  for (const { start, side } of lots) {
-    const { x, y, z } = road.toWorld(start, side * SIGN.offset);
-    const placement = new THREE.Matrix4().makeRotationY(-road.at(start).heading).setPosition(x, y, z);
-    faces.push(new THREE.PlaneGeometry(SIGN.size, SIGN.size).translate(0, SIGN.middle, 0.04).applyMatrix4(placement));
-    posts.push(
-      new THREE.BoxGeometry(SIGN.size, SIGN.size, 0.04).translate(0, SIGN.middle, 0).applyMatrix4(placement),
-      new THREE.BoxGeometry(0.07, 2.4, 0.07).translate(0, 0.9, -0.05).applyMatrix4(placement),
-    );
-  }
+/** The long bench that looks out over the fence. */
+function bench(road: Road, lot: Lot): THREE.BufferGeometry[] {
+  const s = (lot.start + lot.end) / 2;
+  const d = lot.side * (road.edgeAt(s, lot.side) + BENCH.behindEdge);
+  const { x, y, z } = road.toWorld(s, d);
+  const floor = y + lift(road, lot, s, d);
+  const block = (width: number, height: number, length: number, top: number, along: number) =>
+    new THREE.BoxGeometry(width, height, length).translate(0, top - height / 2, along).rotateY(-road.at(s).heading).translate(x, floor, z);
   return [
-    new THREE.Mesh(mergeGeometries(faces), new THREE.MeshLambertMaterial({ map })),
-    new THREE.Mesh(mergeGeometries(posts), new THREE.MeshLambertMaterial({ color: 0x6d757a })),
+    block(BENCH.depth, 0.06, BENCH.length, BENCH.seat, 0),
+    ...[-1, 0, 1].map((place) => block(BENCH.depth - 0.08, BENCH.seat, 0.08, BENCH.seat - 0.05, place * (BENCH.length / 2 - 0.3))),
   ];
 }

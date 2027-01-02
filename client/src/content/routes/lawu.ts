@@ -24,7 +24,7 @@ export default {
   photoSpots: [
     { name: "Gondosuli", s: 300, side: -1 },
     { name: "Hutan Pinus Lawu", s: 1090, side: 1 },
-    { name: "Cemoro Sewu", s: 3724, side: -1 },
+    { name: "Cemoro Sewu", s: 3724, side: -1, sight: { s: 3724, d: -24, height: 5 } },
   ],
   buildings: [
     { model: "gerbang_cemoro_sewu", s: 3724, d: -23.5, turn: -0.6, height: 0.6, radius: 7.5 },
@@ -56,7 +56,7 @@ export default {
   stops: [
     { s: 190, side: -1 }, { s: 203, side: -1, stall: "lapak_sate" },
     { s: 535, side: -1 }, { s: 548, side: -1, stall: "lapak_stroberi" },
-    { s: 1560, side: 1, stall: "lapak_stroberi" },
+    { s: 1104, side: 1 }, { s: 1560, side: 1, stall: "lapak_stroberi" },
     { s: 2975, side: -1, stall: "lapak_sate" }, { s: 2988, side: -1 }, { s: 3001, side: -1, stall: "lapak_sate" },
     { s: 3014, side: -1, stall: "lapak_stroberi" }, { s: 3027, side: -1, stall: "lapak_sate" },
     { s: 3205, side: 1, stall: "lapak_stroberi" },

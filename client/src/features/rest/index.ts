@@ -15,6 +15,8 @@ const STOPPED = 0.6;
 const PULLED_OFF = 0.6;
 const FADE_SECONDS = 0.6;
 const COUNTDOWN_SECONDS = 3;
+/** Seconds the riders hold their pose after the picture, before they turn back to the view. */
+const HOLD_SECONDS = 4;
 /** Alone there is no player id. */
 const ALONE = -1;
 
@@ -28,7 +30,8 @@ export default {
         <button type="button" id="rest-start" class="confirm" hidden></button>
         <span id="rest-name" class="board"></span>
         <button type="button" id="rest-skip">Lewati</button>
-        <button type="button" id="rest-pose">Ganti pose</button>
+        <button type="button" id="rest-view">Lihat view</button>
+        <button type="button" id="rest-pose"></button>
         <button type="button" id="rest-photo">Foto</button>
         <button type="button" id="rest-leave" class="confirm">Lanjut jalan</button>
       </div>`);
@@ -45,6 +48,7 @@ export default {
     let near: RestSpot | undefined;
     let sentAt = 0;
     let countdown: number | null = null;
+    let holdLeft: number | null = null;
     const ownId = () => game.ownId ?? ALONE;
 
     const load = () => {
@@ -80,6 +84,7 @@ export default {
       if (!own) return;
       own = null;
       countdown = null;
+      holdLeft = null;
       count.textContent = "";
       fade.style.opacity = "0";
       document.body.classList.remove("is-resting");
@@ -91,9 +96,20 @@ export default {
       game.rideOn(s + 1, side * (road.halfWidthAt(s) + 1.6));
       stop();
     };
+    const pose = (next: number) => {
+      if (!own) return;
+      own.pose = next;
+      holdLeft = null;
+      tell();
+    };
+    /** Everybody turns round for the picture. */
+    const countDown = () => {
+      if (own) pose(Math.max(own.pose, 1));
+      countdown = COUNTDOWN_SECONDS;
+    };
     const askForPhoto = () => {
       if (!own || countdown !== null) return;
-      countdown = COUNTDOWN_SECONDS;
+      countDown();
       game.roomMessages.send(PHOTO, own.spot);
     };
     button("start").addEventListener("click", start);
@@ -102,11 +118,8 @@ export default {
       own.seconds = Math.max(own.seconds, tools.settledAt(spots[own.spot]!, own.place));
       tell();
     });
-    button("pose").addEventListener("click", () => {
-      if (!own) return;
-      own.pose++;
-      tell();
-    });
+    button("pose").addEventListener("click", () => own && pose(own.pose + 1));
+    button("view").addEventListener("click", () => pose(0));
     button("photo").addEventListener("click", askForPhoto);
     button("leave").addEventListener("click", leave);
 
@@ -116,7 +129,7 @@ export default {
       party.hear(from, guest, performance.now());
     });
     game.roomMessages.on(PHOTO, (spot) => {
-      if (own && own.spot === spot && countdown === null) countdown = COUNTDOWN_SECONDS;
+      if (own && own.spot === spot && countdown === null) countDown();
     });
     game.events.on("leave", () => {
       stop();
@@ -166,7 +179,7 @@ export default {
       near = findSpot();
       if (near) load();
       button("start").hidden = !near || !tools;
-      if (near) button("start").textContent = near.kind === "warung" ? "Turun & ngopi" : "Turun & foto";
+      if (near) button("start").textContent = near.hasCoffee ? "Turun & ngopi" : "Turun & foto";
       if (!own) return;
       if (game.roomCode && now - sentAt > REPEAT_MS) {
         if (mustMove(ownId(), own, guests)) {
@@ -178,14 +191,18 @@ export default {
       const isSettled = tools !== null && own.seconds >= tools.settledAt(spot, own.place);
       button("name").textContent = spot.name;
       button("skip").hidden = isSettled;
-      button("pose").hidden = !isSettled || spot.kind === "warung";
-      button("photo").hidden = !isSettled;
+      button("pose").hidden = !isSettled || countdown !== null;
+      button("pose").textContent = own.pose ? "Ganti pose" : "Pose";
+      button("view").hidden = !isSettled || !own.pose || countdown !== null;
+      button("photo").hidden = !isSettled || countdown !== null;
       fade.style.opacity = String(Math.max(1 - own.seconds / FADE_SECONDS, 0));
+      if (holdLeft !== null && (holdLeft -= seconds) <= 0) pose(0);
       if (countdown === null || game.screen !== "ride") return;
       countdown -= seconds;
       count.textContent = countdown > 0 ? String(Math.ceil(countdown)) : "";
       if (countdown > 0) return;
       countdown = null;
+      holdLeft = HOLD_SECONDS;
       void takePhoto(spot);
     });
   },

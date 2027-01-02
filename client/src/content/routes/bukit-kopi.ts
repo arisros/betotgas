@@ -55,7 +55,7 @@ export default {
     { s: 95, side: -1 },
     { s: 230, side: -1 }, { s: 241, side: -1 }, { s: 252, side: -1 }, { s: 263, side: -1 }, { s: 274, side: -1 },
     { s: 230, side: 1 }, { s: 241, side: 1 }, { s: 252, side: 1 }, { s: 263, side: 1 }, { s: 274, side: 1 },
-    { s: 320, side: 1 }, { s: 505, side: -1 },
+    { s: 320, side: 1 }, { s: 344, side: -1 }, { s: 505, side: -1 },
     { s: 577, side: -1 }, { s: 588, side: -1 }, { s: 599, side: -1 }, { s: 610, side: -1 }, { s: 621, side: -1 },
     { s: 577, side: 1 }, { s: 588, side: 1 }, { s: 599, side: 1 }, { s: 610, side: 1 }, { s: 621, side: 1 },
     { s: 890, side: 1 },

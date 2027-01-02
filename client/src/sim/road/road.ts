@@ -1,7 +1,7 @@
 import { extendRoad } from "./beyond";
 import { withFork } from "./fork";
 import type { Tracks } from "./beyond";
-import { buildingFrontage, isLevelTowards, lotAt, shopLots, stopFrontages, wantedRestLots, type Lot } from "./roadside";
+import { buildingFrontage, isLevelTowards, lotAt, shopLots, stopFrontages, viewLots, type Lot } from "./roadside";
 import type { Bank, Patch, RouteSpec, Stretch } from "./route";
 
 export const LANE_CENTER = -1.6;
@@ -14,7 +14,7 @@ export const RAIL_POST_SPACING = 4;
 /** Metres over which the edge of an opening leads out from the rail end. */
 /** Metres over which a lot widens from a forecourt. */
 /** Metres a lot widens for every metre along the road, gentle enough to steer along its edge. */
-const LOT_FLARE = { shop: 0.3834, warung: 0.37, view: 0.37 };
+const LOT_FLARE = { shop: 0.3834, view: 0.37 };
 const OPENING_FLARE = 3;
 /** A shorter piece of rail between two openings is left out. */
 const SHORTEST_RAIL = 8;
@@ -88,7 +88,7 @@ export interface Road {
   plazas: { start: Plaza; finish: Plaza };
   /** Flat land beside the road, for the stops and the plazas. */
   pads: readonly Pad[];
-  /** Where a bike can park off the road: before shops and warungs, and at the views. */
+  /** Where a bike can park off the road: before shops and at the views. */
   lots: readonly Lot[];
   /** Where the rail is left out, in front of plazas and buildings. A side of 1 is right. */
   openings(side: number): readonly Stretch[];
@@ -165,29 +165,6 @@ function shareInside(stretches: readonly Stretch[], s: number, blend: number): n
     share = Math.max(share, inside * inside * (3 - 2 * inside));
   }
   return share;
-}
-
-/** The sharpest bend, as one over its radius in metres, that leaves room for a lot on its inside. */
-const TIGHTEST_LOT = 1 / 48;
-/** Metres between a lot and a home, and from the middle of a lot to another part of the road. */
-const HOME_GAP = 1;
-const OTHER_PART_GAP = 24;
-
-const isByHome = ({ buildings = [] }: RouteSpec, { start, end, side, back }: Lot) => buildings.some((building) =>
-  Math.sign(building.d) === side && building.s + building.radius > start && building.s - building.radius < end &&
-  Math.abs(building.d) - building.radius < back - HOME_GAP);
-
-/** Whether the road comes past behind the lot, as in a hairpin. */
-function isByOtherPart(at: (s: number) => RoadPoint, lot: Lot, from: number, to: number): boolean {
-  const middle = (lot.start + lot.end) / 2;
-  const { x, z, heading } = at(middle);
-  const [lotX, lotZ] = [x + Math.cos(heading) * lot.side * lot.back, z + Math.sin(heading) * lot.side * lot.back];
-  for (let s = from; s < to; s += 3) {
-    if (s > lot.start - OTHER_PART_GAP && s < lot.end + OTHER_PART_GAP) continue;
-    const other = at(s);
-    if (Math.hypot(other.x - lotX, other.z - lotZ) < OTHER_PART_GAP) return true;
-  }
-  return false;
 }
 
 function padsOf({ start, end, side, depth }: Stretch & { side: -1 | 1; depth?: number }): Pad[] {
@@ -270,16 +247,7 @@ export function createRoad(route: RouteSpec): Road {
     grade: interpolate(tracks.grade, s),
   });
 
-  const shops = shopLots(route);
-  const hasRoomFor = (lot: Lot) => {
-    const isOverShop = shops.some((shop) => shop.side === lot.side && lot.start < shop.end && lot.end > shop.start);
-    return lot.kind === "view" || (!isOverShop && !isInsideBend(lot) && !isByHome(route, lot) && !isByOtherPart(at, lot, start, end));
-  };
-  const isInsideBend = (lot: Lot) => {
-    for (let s = lot.start; s <= lot.end; s++) if (lot.side * at(s).curvature > TIGHTEST_LOT) return true;
-    return false;
-  };
-  const lots = [...shops, ...wantedRestLots(route).filter(hasRoomFor)];
+  const lots = [...shopLots(route), ...viewLots(route)];
   const isOnPaving = (s: number, d: number) => Math.abs(d) <= (lotAt(lots, s, Math.sign(d))?.edge ?? 0);
   /** Metres from the centre line a lot lets a rider go, easing in from its ends. */
   const lotEdge = (s: number, side: number) => lots.reduce((edge, lot) => {

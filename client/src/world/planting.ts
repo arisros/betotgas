@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../sim/road/road";
-import { isOnLot } from "../sim/road/roadside";
+import { isOnLot, sightOf } from "../sim/road/roadside";
 import type { RouteSpec } from "../sim/road/route";
 import { markExtras } from "./density";
 import type { Clearance } from "./fork-view";
@@ -306,6 +306,19 @@ export function plantHills(road: Road, terrain: Terrain, clearance?: Clearance):
   return planted;
 }
 
+/** Metres on both sides of the line to a sight that stay open at its near end, and how much wider for each metre along it. */
+const OPEN_VIEW = { near: 9, wider: 0.3 };
+
+/** Whether a tall plant would stand between a group at a photo spot and what it came to see. */
+function hidesSight(road: Road, s: number, d: number, reach: number): boolean {
+  return (road.route.photoSpots ?? []).some((spot) => {
+    const sight = sightOf(spot);
+    const share = d / sight.d;
+    if (share <= 0 || share >= 1) return false;
+    return Math.abs(s - spot.s - (sight.s - spot.s) * share) < OPEN_VIEW.near + Math.abs(d) * OPEN_VIEW.wider + reach;
+  });
+}
+
 /** Plants in short stretches of road, so the ones out of view are skipped. */
 export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearance): THREE.Group {
   const planted = new THREE.Group();
@@ -356,6 +369,7 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         const isExtra = index >= count;
         if (isExtra && !isLow && road.pads.some((pad) => pad.side === side && s > pad.s - STOP_VIEW && s < pad.s + padReach)) return;
         if (!isLow && hidesTheView(road, s, side)) return;
+        if (!isLow && hidesSight(road, s, side * distance, leafReach)) return;
         if (!isLow && isValleyView(road, s, side) && random() > TALL_PLANTS_BEFORE_VALLEY) return;
         const isAtGate = Math.abs(s - 28) < 1.5 || Math.abs(s - road.length + FINISH_MARGIN) < 1.5;
         if (isOnPad || (isAtGate && distance < 7)) return;

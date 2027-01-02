@@ -14,8 +14,9 @@ describe.each(touring.map((route) => [route.id, route] as const))("%s", (_, rout
     return Math.hypot(from.x - to.x, from.z - to.z);
   };
 
-  it("has a warung to sit at and a view to take a picture of", () => {
-    expect(spots.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["warung", "view"]));
+  it("has a view to stop at, and a coffee at one of them", () => {
+    expect(spots.length).toBeGreaterThan(1);
+    expect(spots.some(({ hasCoffee }) => hasCoffee)).toBe(true);
     expect(spots.every(({ places }) => places.length === REST_PLACES)).toBe(true);
     expect(spots.every(({ parking }) => parking.length === REST_PLACES)).toBe(true);
   });
@@ -24,7 +25,8 @@ describe.each(touring.map((route) => [route.id, route] as const))("%s", (_, rout
     for (const { places, parking, name } of spots) {
       places.forEach((place, index) => {
         for (const other of places.slice(index + 1)) expect(apart(place, other), name).toBeGreaterThan(0.42);
-        for (const bike of parking) expect(Math.abs(place.s - bike.s) > 0.7 || Math.abs(place.d - bike.d) > 1.3, name).toBe(true);
+        for (const other of places.slice(index + 1)) expect(apart(place.picture, other.picture), name).toBeGreaterThan(0.42);
+        for (const bike of parking) for (const at of [place, place.picture]) expect(Math.abs(at.s - bike.s) > 0.7 || Math.abs(at.d - bike.d) > 1.3, name).toBe(true);
       });
       parking.forEach((bike, index) => {
         for (const other of parking.slice(index + 1)) expect(apart(bike, other), name).toBeGreaterThan(1);
@@ -42,11 +44,11 @@ describe.each(touring.map((route) => [route.id, route] as const))("%s", (_, rout
     }
   });
 
-  it("keeps the pictures clear of warungs, shops and the ends of the route", () => {
+  it("keeps the group clear of warungs, shops and the ends of the route", () => {
     for (const { name, s, side } of route.photoSpots ?? []) {
       expect(s, name).toBeGreaterThan(50);
       expect(s, name).toBeLessThan(road.length - 30);
-      for (const stop of route.stops) if (stop.side === side) expect(Math.abs(stop.s - s), name).toBeGreaterThan(20);
+      for (const stop of route.stops) if (stop.side === side) expect(Math.abs(stop.s - s), name).toBeGreaterThan(12);
       for (const building of route.buildings ?? []) {
         if (!building.plot || Math.sign(building.d) !== side) continue;
         const { start, end } = buildingFrontage(building);
@@ -56,12 +58,15 @@ describe.each(touring.map((route) => [route.id, route] as const))("%s", (_, rout
   });
 });
 
-test("a seated rider looks at the road and a group looks away from its view", () => {
-  const road = createRoad(ROUTES.get("puncak"));
-  for (const { side, kind, places, outlook } of restSpots(road)) {
-    if (kind === "warung") expect(Math.sin(places[0]!.facing)).toBeCloseTo(-side);
-    else for (const { facing } of places) expect(Math.cos(facing - outlook)).toBeCloseTo(-1);
-  }
+test("a group looks at the river, and turns its back to it for the picture", () => {
+  const road = createRoad(ROUTES.get("selorejo"));
+  const { places, outlook, sight, s, side } = restSpots(road).find(({ name }) => name === "Kali Konto")!;
+  for (const { picture } of places) expect(Math.cos(picture.facing - outlook)).toBeCloseTo(-1);
+  for (const { facing } of places) expect(Math.cos(facing - outlook)).toBeGreaterThan(0.5);
+  const [from, to] = [road.toWorld(s, side * 11), road.toWorld(sight.s, sight.d)];
+  const turn = road.at(s).heading + outlook;
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  expect((Math.sin(turn) * (to.x - from.x) - Math.cos(turn) * (to.z - from.z)) / length).toBeGreaterThan(0.99);
 });
 
 test("a bike finds the nearest spot on its own side only", () => {

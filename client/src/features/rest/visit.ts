@@ -1,5 +1,5 @@
 import { LOW_POSES, PICTURE_POSES, STRETCH_SECONDS, type Rest } from "../../rider/stances";
-import type { RestPlace, RestSpot } from "../../sim/road/rest-spots";
+import { BENCH, ROW_SPACING, type RestPlace, type RestSpot } from "../../sim/road/rest-spots";
 import type { Guest } from "./party";
 
 const WALK_SPEED = 1.15;
@@ -12,7 +12,7 @@ const OUT_OF_STEP = 1.37;
 
 const STANDING_POSES = PICTURE_POSES.filter((pose) => !LOW_POSES.includes(pose));
 
-export interface Moment extends Pick<RestPlace, "s" | "d" | "facing"> {
+export interface Moment extends RestPlace {
   rest: Rest;
   isSettled: boolean;
 }
@@ -21,31 +21,30 @@ type Point = Pick<RestPlace, "s" | "d">;
 
 const metresBetween = (a: Point, b: Point) => Math.hypot(b.s - a.s, b.d - a.d);
 
-/** From beside the bike between the two rows of bikes to the place, and never through a bike. */
+/** How far along the road a rider walks past the end of the bench. A bend squeezes or stretches what lies off the road. */
+const benchEnd = ({ s, places }: RestSpot) => (Math.abs(places[1]!.s - s) / ROW_SPACING) * (BENCH.length / 2 + 0.4);
+
+/** From beside the bike between the two rows of bikes to the place, and never through a bike or the bench. */
 export function wayTo(spot: RestSpot, index: number): Point[] {
   const [place, bike] = [spot.places[index]!, spot.parking[index]!];
   const from = { s: bike.s, d: bike.d - spot.side * BESIDE_BIKE };
   const through = Math.abs(spot.parking[0]!.s - spot.s) * WAY_THROUGH;
-  const gate = spot.s + Math.sign(bike.s - spot.s) * through;
-  const isBehindBikes = Math.abs(place.s - spot.s) > through;
-  const way = [from, { s: gate, d: from.d }];
-  if (!isBehindBikes) return [...way, place];
-  const side = spot.s + Math.sign(place.s - spot.s) * through;
-  return [...way, { s: side, d: from.d }, { s: side, d: place.d }, place];
+  const way = [from, { s: spot.s + Math.sign(bike.s - spot.s) * through, d: from.d }];
+  if (place.seat) return [...way, place.picture, place];
+  const s = spot.s + Math.sign(place.s - spot.s) * benchEnd(spot);
+  return [...way, { s, d: spot.places[0]!.picture.d }, { s, d: place.d }, place];
 }
 
 const lengthOf = (way: readonly Point[]) => way.slice(1).reduce((sum, point, index) => sum + metresBetween(way[index]!, point), 0);
 
 export const settledAt = (spot: RestSpot, index: number) => STRETCH_SECONDS + lengthOf(wayTo(spot, index)) / WALK_SPEED;
 
-function pictureAt(place: RestPlace, { place: index, pose, seconds }: Guest): Rest {
-  const poses = place.isLow ? LOW_POSES : STANDING_POSES;
-  return { act: "picture", seconds: seconds + index * OUT_OF_STEP, pose: poses[(index + pose) % poses.length]! };
-}
+/** The pose 0 takes in the view, and every other one is for the picture. */
+export const isPosing = ({ pose }: Guest) => pose > 0;
 
 /** What a rider does this long after they got off the bike, the same on every phone. */
-export function momentOf(spot: RestSpot, guest: Guest): Moment {
-  const { place: index, seconds } = guest;
+export function momentOf(spot: RestSpot, guest: Guest, isCrowded = false): Moment {
+  const { place: index, seconds, pose } = guest;
   const place = spot.places[index]!;
   const way = wayTo(spot, index);
   if (seconds < STRETCH_SECONDS) {
@@ -65,8 +64,13 @@ export function momentOf(spot: RestSpot, guest: Guest): Moment {
     }
     left -= length;
   }
-  const rest: Rest = place.seat ? { act: "drink", seconds: seconds + index * OUT_OF_STEP, seat: place.seat }
-    : spot.kind === "warung" ? { act: "stand", seconds: seconds + index * OUT_OF_STEP }
-      : pictureAt(place, guest);
-  return { s: place.s, d: place.d, facing: place.facing, rest, isSettled: true };
+  const own = seconds + index * OUT_OF_STEP;
+  if (isPosing(guest)) {
+    // The front row is low only when somebody stands behind it.
+    const poses = isCrowded && place.seat ? LOW_POSES : STANDING_POSES;
+    return { ...place.picture, rest: { act: "picture", seconds: own, pose: poses[(index + pose - 1) % poses.length]! }, isSettled: true };
+  }
+  const { s, d, facing, seat } = place;
+  const rest: Rest = seat ? { act: spot.hasCoffee ? "drink" : "sit", seconds: own, seat } : { act: "stand", seconds: own };
+  return { s, d, facing, rest, isSettled: true };
 }

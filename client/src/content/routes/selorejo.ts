@@ -40,8 +40,10 @@ export default {
   ],
   forest: [{ start: 0, end: 160 }, { start: 1150, end: 1300 }, { start: 2820, end: 3450 }, { start: 3760, end: 4050 }],
   photoSpots: [
+    { name: "Kali Konto", s: 366, side: -1, sight: { s: 402, d: -48, height: -7 } },
+    { name: "Sawah Pagi", s: 960, side: 1 },
     { name: "Sawah Ngantang", s: 2382, side: 1 },
-    { name: "Waduk Selorejo", s: 4434, side: 1 },
+    { name: "Waduk Selorejo", s: 4434, side: 1, sight: { s: 4400, d: 160, height: -14 } },
   ],
   buildings: [
     // Homes in the villages along the way.
@@ -74,12 +76,13 @@ export default {
   gravel: screeOf("selorejo", { start: 2820, end: 3120 }),
   wetZone: { start: 2820, end: 3120 },
   stops: [
-    { s: 90, side: -1 }, { s: 103, side: -1 },
+    { s: 90, side: -1 }, { s: 103, side: -1 }, { s: 352, side: -1 },
     { s: 1180, side: -1 }, { s: 1192, side: -1 }, { s: 1204, side: -1 }, { s: 1216, side: 1 }, { s: 1228, side: 1 },
     { s: 1240, side: 1 },
     { s: 2100, side: 1 }, { s: 2930, side: -1 },
     { s: 3520, side: -1 }, { s: 3560, side: -1, stall: "lapak_sate" },
     { s: 3700, side: -1 }, { s: 3713, side: -1 },
     { s: 4200, side: -1 }, { s: 4213, side: -1, stall: "lapak_sate" },
+    { s: 4448, side: 1 },
   ],
 } satisfies RouteSpec;

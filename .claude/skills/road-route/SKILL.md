@@ -48,9 +48,9 @@ To put another stall there, name its model with `stall: "lapak_sate"`. Any `lapa
 
 ## Places to rest
 
-`photoSpots: [{ name: "Letter S", s: 7849, side: -1 }]` makes a place to pull off at a view: a paved lot 42 m long, a fence and a parking sign. `turn` points the group picture at something that is not straight off the road. Keep it 20 m from a stop on the same side, and off the inside of a tight bend.
+`photoSpots: [{ name: "Kali Konto", s: 366, side: -1, sight: { s: 402, d: -48, height: -7 } }]` makes a place to rest at a view: a lot 42 m long with a bench and a fence, a brown sign about 100 m before it and a wooden board with its name. Choose places for what riders see there, such as a river, rice or a lake. `sight` is that thing, and every camera of the rest is aimed at it. No tall plant grows before it, and `paddies` go on behind the lot.
 
-A row of stalls with a `warung` or a `lapak_sate` moves back behind a lot by itself. It stays beside the road where the land has no room, such as inside a hairpin or before a home, and nobody rests there. `road.lots` lists what fits, and `sim/road/rest-spots.ts` gives ten riders their places and parking.
+A `warung` or `lapak_sate` in `stops`, 14 m from the middle of the view and on the same side, stands back on the lot and serves coffee. Riders take their helmets off only there. Keep every other stop 20 m away, and the lot off the inside of a tight bend. Look at it from all cameras before a pull request, as a tree or a gate can stand in the way.
 
 ## Gravel
 

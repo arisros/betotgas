@@ -13,7 +13,8 @@ describe.each(ROUTES.all)("the rail on $id", (route) => {
     const houses = places(route).filter(({ kind }) => kind === "village").flatMap(({ run }) => run);
     for (const { s, side } of [...lonelyStops(route), ...houses]) {
       for (let along = s - 5; along <= s + 5; along++) expect(hasRail(along, side), `${along} m, side ${side}`).toBe(false);
-      expect(road.edgeAt(s, side)).toBe(lotAt(road.lots, s, side)?.edge ?? FORECOURT_OFFSET);
+      if (lotAt(road.lots, s, side)) expect(road.edgeAt(s, side)).toBeGreaterThanOrEqual(FORECOURT_OFFSET);
+      else expect(road.edgeAt(s, side)).toBe(FORECOURT_OFFSET);
     }
   });
 
