@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../sim/road/road";
+import { isOnShopLot, shopLots } from "../sim/road/roadside";
 import type { RouteSpec } from "../sim/road/route";
 import type { Clearance } from "./fork-view";
 import { createPlants, moveWind, type Plant, type PlantKind } from "./foliage";
@@ -157,6 +158,7 @@ function isInWaterView(road: Road, s: number, d: number, isLow: boolean, random:
 export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearance): THREE.Group {
   const planted = new THREE.Group();
   const plants = createPlants();
+  const lots = shopLots(road.route);
   const random = seededRandom(7);
   const placement = new THREE.Object3D();
   const middle = new THREE.Vector3();
@@ -195,6 +197,7 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         if (distance < 27 && isAtJunction(road, s, side, 1 + leafReach / 2)) continue;
         const padReach = 5.5 + leafReach / 2;
         const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < padReach && distance < 14);
+        if (isOnShopLot(lots, s, side, distance, leafReach)) continue;
         if (!isLow && hidesTheView(road, s, side)) continue;
         if (!isLow && isValleyView(road, s, side) && random() > TALL_PLANTS_BEFORE_VALLEY) continue;
         const isAtGate = Math.abs(s - 28) < 1.5 || Math.abs(s - road.length + FINISH_MARGIN) < 1.5;
