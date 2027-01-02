@@ -2,6 +2,7 @@ import { hasClutch } from "../../sim/ride/engine";
 import "./style.css";
 import type { Feature } from "../../game/feature";
 import { build, find, icon, slots } from "../../game/shell";
+import { showHeat } from "./brake-heat";
 import { addGearButtons } from "./gear-buttons";
 import { addLayoutSetting } from "./layout-setting";
 import { retireSteeringHint } from "./steering-hint";
@@ -48,6 +49,8 @@ export default {
       if (tuning.sprint) stand.style.setProperty("--breath", game.ride.breath.toFixed(2));
       lift.hidden = isClutched;
       clutch.hidden = !isClutched;
+      showHeat(frontBrake, game.telemetry.frontBrakeHeat);
+      showHeat(rearBrake, game.telemetry.rearBrakeHeat);
       if (isClutched) clutch.style.setProperty("--revs", game.telemetry.engineSpeed.toFixed(2));
     });
 

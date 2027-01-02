@@ -69,6 +69,7 @@
 /* The left thumb pulls the clutch while the right one holds the throttle. */
 #controls > #clutch { --size: 72px; left: calc(var(--left) + 164px); }
 #clutch::before,
+:is(#front-brake, #rear-brake)::before,
 #stand.sprints::before {
   content: "";
   position: absolute;
@@ -78,6 +79,12 @@
   mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
   pointer-events: none;
 }
+/* The heat of the brake, red once it loses force. */
+:is(#front-brake, #rear-brake)::before {
+  background: conic-gradient(from 180deg, var(--heat-colour, var(--paper)) calc(var(--heat, 0) * 100%), rgb(28 20 22 / 0.45) 0);
+  opacity: var(--heat-opacity, 0);
+}
+.fades { --heat-colour: #e2473d; }
 /* The breath that is left for a sprint. */
 #stand.sprints::before { background: conic-gradient(var(--paper) calc(var(--breath, 1) * 100%), transparent 0); }
 
