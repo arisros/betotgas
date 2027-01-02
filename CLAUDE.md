@@ -32,7 +32,8 @@ Create `client/src/features/<name>/index.ts` with a default export that has `mou
 - Add elements to a place in `slots` from `game/shell.ts`, and keep the styles in the feature's own `style.css`.
 - Read `game.ride`, `game.input` and `game.friends`. Listen with `game.events.on` and `game.onFrame`.
 - Read who is in the room from `game.roster`, who talks from `game.speaking` and who is connected to the voice from `game.inVoice`, and listen for `roster`, `speaking` and `inVoice`.
-- Add a camera with `game.cameraViews`, a pause menu entry with `slots.pause`, a lobby entry with `slots.lobby`, a result after the finish with `slots.finish`, and a choice on the settings screen with `slots.settings` and `game/setting-rows.ts`.
+- Use the colours of `game/shell.css`: `--tank` only for the start button, the open throttle and progress, `--paper` for text and what is chosen, `--board` for routes and places, `--marking` only for warnings.
+- Add a camera with `game.cameraViews`, a small button on the menu with `slots.corner`, a pause menu entry with `slots.pause`, a lobby entry with `slots.lobby`, a result after the finish with `slots.finish`, and a choice on the settings screen with `slots.settings` and `game/setting-rows.ts`.
 - Set `isOffByDefault: true` while it is unfinished, and open the game with `?with=<name>` to try it.
 - Keep a choice on the phone with `defineSetting` from `game/settings.ts`.
 - Change the route with `chooseRoute` from `game/chosen-route.ts`, or `visitRoute` to follow a room. Both load the page again. `game/route-map.ts` draws the shape of a road. The leader of a room takes everyone along with `game.changeRoomRoute`.
@@ -96,4 +97,4 @@ A change to ride feel or frame rate needs a test on a real phone. A desktop or h
 
 ## Skills
 
-`sculta-model` for 3D models, `bike-model` for motorbikes, `rider-outfit` for clothes, helmets and the rider's body, `road-route` for real roads, landmarks and famous buildings, `road-atmosphere` for plants, tea, mist and light, `threejs-graphics` for Three.js shaders, lighting, materials, textures, effects and rendering cost, `ride-feel` for physics and handling, `netcode` for multiplayer.
+`sculta-model` for 3D models, `bike-model` for motorbikes, `rider-outfit` for clothes, helmets and the rider's body, `road-route` for real roads, landmarks and famous buildings, `road-atmosphere` for plants, tea, mist and light, `threejs-graphics` for Three.js shaders, lighting, materials, textures, effects and rendering cost, `ride-feel` for physics and handling, `netcode` for multiplayer, `ui-design` for every screen, button, colour and text, `brand-logo` for the logo, app icons and loading pictures.

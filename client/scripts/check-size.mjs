@@ -25,14 +25,16 @@ const choices = [
   filesNamedIn("routes", /(?:model|stall): "(\w+)"/g),
   ...["jaket_", "helm_", "sarung_", "rambut_"].map(eachPiece),
   ["single-cylinder-", "commuter-single-", "sport-single-", "trail-single-", "scooter-two-stroke-", "sport-two-stroke-", "v-twin-", "inline-four-"].flatMap(eachPiece),
+  ["bend.avif", "cockpit.avif", "convoy.avif"].flatMap(eachPiece),
 ];
+const menuMusic = eachPiece("campfire-guitar-").flat();
 const later = new Set(choices.flatMap((options) => {
   const [heaviest = [], ...others] = options.sort((a, b) => sizeOf(b) - sizeOf(a));
   return others.flat().filter((file) => !heaviest.includes(file));
-}));
+}).concat(menuMusic));
 const firstLoad = files.filter((file) => !later.has(file));
 
 console.table(firstLoad.slice(0, 10));
-console.log(`Other bikes, clothes and routes are ${sizeOf([...later])} kB, downloaded when somebody picks them`);
+console.log(`Other bikes, clothes, routes and the menu music are ${sizeOf([...later])} kB, downloaded when they are needed`);
 console.log(`First load is ${sizeOf(firstLoad)} kB of ${MAX_FIRST_LOAD_BYTES / 1000} kB, before compression`);
 if (sizeOf(firstLoad) * 1000 > MAX_FIRST_LOAD_BYTES) process.exit(1);
