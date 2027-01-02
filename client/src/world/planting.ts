@@ -103,6 +103,14 @@ function sightLine(road: Road, s: number, side: number): number {
 const hidesTheView = ({ plazas: { finish } }: Road, s: number, side: number) =>
   side === finish.side && s > finish.start - 8 && s < finish.end + 8;
 
+/** Extras must not widen what counts as on screen, or stretches out of view would be drawn. */
+function boundBySparse(mesh: THREE.InstancedMesh, sparseCount: number): void {
+  const { count } = mesh;
+  mesh.count = sparseCount;
+  mesh.computeBoundingSphere();
+  mesh.count = count;
+}
+
 /** All plants of one kind in one stretch, as the version that suits the distance to the camera. */
 export function createStretch(
   plant: Plant, middle: THREE.Vector3, matrices: readonly THREE.Matrix4[], tints: readonly THREE.Color[], sparseCount = matrices.length,
@@ -124,6 +132,7 @@ export function createStretch(
     near.customDepthMaterial = plant.shade;
     near.userData.shadesRoad = true;
   }
+  boundBySparse(near, sparseCount);
   stretch.addLevel(near);
   if (far) {
     const distant = new THREE.InstancedMesh(far.geometry, material, 0);
@@ -132,6 +141,7 @@ export function createStretch(
     distant.count = near.count;
     distant.onBeforeRender = moveWind;
     markExtras(distant, sparseCount);
+    boundBySparse(distant, sparseCount);
     stretch.addLevel(distant, far.from + reach, SWITCH_SLACK);
   }
   if (goneAt) stretch.addLevel(new THREE.Object3D(), goneAt + reach);
@@ -319,8 +329,12 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
     const share = Math.min(Math.max((STRETCH_TRIANGLES - sparse) / extra, 0), 1);
     for (const { plant, matrices, tints, sparseCount } of grown) {
       // Taken evenly, so that both sides of the road keep some.
-      const isKept = (_: unknown, index: number) =>
-        index < sparseCount || Math.floor((index - sparseCount + 1) * share) > Math.floor((index - sparseCount) * share);
+      // Only between the plants of the lighter picture, where the bounds above still cover them.
+      const ground = new THREE.Box3().setFromPoints(matrices.slice(0, sparseCount).map((matrix) => new THREE.Vector3().setFromMatrixPosition(matrix).setY(0)));
+      const spot = new THREE.Vector3();
+      const isKept = (_: unknown, index: number) => index < sparseCount
+        || (ground.containsPoint(spot.setFromMatrixPosition(matrices[index]!).setY(0))
+          && Math.floor((index - sparseCount + 1) * share) > Math.floor((index - sparseCount) * share));
       planted.add(createStretch(plant, middle, matrices.filter(isKept), tints.filter(isKept), sparseCount));
     }
   }

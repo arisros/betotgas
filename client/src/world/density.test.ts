@@ -42,7 +42,7 @@ test("the denser picture adds plants to the same meshes, and gives all of them b
   setDensity(planted, false);
   const sparse = placesOf(meshes);
   const total = (places: number[][]) => places.reduce((sum, { length }) => sum + length, 0);
-  expect(total(dense)).toBeGreaterThan(total(sparse) * 1.3);
+  expect(total(dense)).toBeGreaterThan(total(sparse) * 1.2);
   sparse.forEach((places, index) => expect(dense[index]!.slice(0, places.length)).toEqual(places));
   expect(Math.min(...meshes.map((mesh) => mesh.count))).toBeGreaterThan(0);
   setDensity(planted, true);
