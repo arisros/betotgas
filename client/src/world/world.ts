@@ -24,7 +24,7 @@ import { Spray } from "./spray";
 import { createRiver } from "./river";
 import { plantTea } from "./tea";
 import { setLeafLight } from "./foliage";
-import { GRASS_CLUMPS, SEEDING_GRASS, VergeGrass } from "./verge-grass";
+import { GRASS_CLUMPS, VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
 import { createShopLots } from "./shop-lots";
 import { createPlayground, createTown } from "./town";
@@ -65,7 +65,7 @@ export class World {
     this.grillSmoke = new GrillSmoke(road);
     this.crossTraffic = createCrossTraffic(road);
     this.playground = createPlayground(road, terrain);
-    this.vergeGrass = [new VergeGrass(road), new VergeGrass(road, GRASS_CLUMPS), new VergeGrass(road, SEEDING_GRASS)];
+    this.vergeGrass = [new VergeGrass(road), new VergeGrass(road, GRASS_CLUMPS)];
     const clearance = clearOfFork(road);
     const { tea, shoots } = plantTea(road, terrain);
     this.teaShoots = shoots;
