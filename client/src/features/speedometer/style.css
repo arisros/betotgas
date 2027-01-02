@@ -6,10 +6,10 @@
   align-items: baseline;
   gap: 6px;
   font: 600 1.05rem/1 var(--display);
-  text-shadow: 0 1px 8px rgb(0 0 0 / 0.5);
+  text-shadow: var(--readable);
 }
 #speed { font: italic 800 4.2rem/0.8 var(--display); font-variant-numeric: tabular-nums; }
-#progress { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: rgb(23 28 31 / 0.4); }
+#progress { position: absolute; top: 0; left: 0; right: 0; height: 5px; background: rgb(23 28 31 / 0.4); }
 #progress-bar { display: block; height: 100%; background: var(--marking); transform-origin: left; transform: scaleX(0); }
 
 @media (max-height: 460px) {
