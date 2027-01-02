@@ -45,7 +45,15 @@ function dragFor(seconds: number, state: RideState, tuning: BikeTuning, lever = 
   return state;
 }
 
-test.each(BIKES.all)("dragging the brakes of $id down a long hill makes them fade, and riding on cools them", ({ tuning }) => {
+test("brakes with more room for heat stay cooler", () => {
+  const { tuning } = BIKES.all[0]!;
+  const heatAfterStop = (brakeHeatRoom?: number) => stop({ ...tuning, brakeHeatRoom }, { frontBrake: 1 }, { speed: kmh(200) }).state.frontHeat;
+  expect(heatAfterStop(5)).toBeLessThan(heatAfterStop() / 3);
+});
+
+const ROAD_BRAKES = BIKES.all.filter(({ tuning }) => !tuning.brakeHeatRoom);
+
+test.each(ROAD_BRAKES)("dragging the brakes of $id down a long hill makes them fade, and riding on cools them", ({ tuning }) => {
   const dragging: RideState = { ...startingState(), speed: kmh(50) };
   const early = dragFor(10, dragging, tuning);
   expect(brakePower(early.frontHeat)).toBe(1);
@@ -92,35 +100,39 @@ test.each(BIKES.all)("a locked rear wheel of $id stops later than one that still
   expect(locked.metres).toBeGreaterThan(turning.metres);
 });
 
-/** Pulls one brake of a leaned bike like a button does, and lets go some time after the wheel has locked. */
-function lockInBend(tuning: BikeTuning, wheel: "front" | "rear", secondsLocked: number, lean = 0.45) {
+/** Pulls one brake of a leaned bike like a button does, and lets go some time after the tyre has begun to slide. */
+function brakeInWetBend(tuning: BikeTuning, wheel: "front" | "rear", secondsSliding: number, speed = kmh(50)) {
+  const lean = 0.45;
   const road = plainRoad({ grip: WET_GRIP });
   const steer = lean / Math.min(tuning.maxLean, Math.atan(tuning.tyreGrip * WET_GRIP * 0.97));
-  let state: RideState = { ...startingState(), speed: kmh(50), lean };
+  let state: RideState = { ...startingState(), speed, lean };
   let lever = 0;
-  let locked = 0;
+  let sliding = 0;
   let isReleased = false;
   for (let time = 0; time < 4 && state.crashes === 0; time += STEP_SECONDS) {
-    if (state[`${wheel}Lock`] === 1) locked += STEP_SECONDS;
-    isReleased ||= locked > secondsLocked;
+    if (state[`${wheel}Slide`] > 0.5) sliding += STEP_SECONDS;
+    isReleased ||= sliding > secondsSliding;
     lever = approach(lever, isReleased ? 0 : 1, (isReleased ? 6 : 2) * STEP_SECONDS);
     state = { ...step(state, { ...coast, steer, [`${wheel}Brake`]: lever }, road, tuning), d: 0, heading: 0 };
   }
-  return { state, isReleased };
+  return { state, isReleased, sliding };
 }
 
-test.each(BIKES.all)("a locked rear wheel of $id in a wet bend is caught by letting go, and falls when it is held", ({ tuning }) => {
-  const { state: caught, isReleased } = lockInBend(tuning, "rear", 0.25);
-  expect(isReleased).toBe(true);
-  expect(caught.crashes).toBe(0);
-  expect(caught.rearLock).toBe(0);
-  expect(caught.rearSlide).toBeLessThan(0.1);
-  expect(lockInBend(tuning, "rear", 3).state.crashes).toBe(1);
+test.each(BIKES.all)("a braked tyre of $id slides in a wet bend and is caught by letting go", ({ tuning }) => {
+  for (const wheel of ["front", "rear"] as const) {
+    const { state, isReleased } = brakeInWetBend(tuning, wheel, 0.25);
+    expect(isReleased).toBe(true);
+    expect(state.crashes).toBe(0);
+    expect(state[`${wheel}Lock`]).toBe(0);
+    expect(state[`${wheel}Slide`]).toBeLessThan(0.1);
+  }
 });
 
-test.each(BIKES.all)("a locked front wheel of $id in a wet bend is lost, however soon the rider lets go", ({ tuning }) => {
-  for (const lean of [0.3, 0.45, 0.55]) {
-    expect(lockInBend(tuning, "front", 0, lean)).toMatchObject({ isReleased: true, state: { crashes: 1, fall: "front" } });
+test.each(BIKES.all)("a brake of $id that is held through a wet bend drops it, after a warning", ({ tuning }) => {
+  for (const wheel of ["front", "rear"] as const) {
+    const { state, sliding } = brakeInWetBend(tuning, wheel, 4, kmh(80));
+    expect(state).toMatchObject({ crashes: 1, fall: wheel });
+    expect(sliding).toBeGreaterThan(0.6);
   }
 });
 

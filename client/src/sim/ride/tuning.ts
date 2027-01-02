@@ -24,6 +24,10 @@ export interface BikeTuning {
   /** Metres per second squared at full lever. */
   frontBrake: number;
   rearBrake: number;
+  /** How many times more heat the brakes take than those of a road bike, as carbon ones do. 1 without it. */
+  brakeHeatRoom?: number;
+  /** Set on a race bike whose engine eases off in a dry bend, before the rear tyre slides. */
+  hasTractionControl?: true;
   tyreGrip: number;
   maxLean: number;
   /** Radians per second, how fast the bike answers the bars. */

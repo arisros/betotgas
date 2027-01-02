@@ -79,6 +79,8 @@ const MAX_TRIANGLES = {
   truk_boks: 4000,
   truk_ayam: 5500,
   pikap_babi: 4500,
+  suv_petualang: 7000,
+  suv_garang: 7000,
   motor_warga: 3200,
   motor_ibu: 2500,
   gerobak_putu: 2500,
@@ -110,7 +112,7 @@ function withoutExtras(glb) {
 }
 
 /** Buildings, stalls and traffic, whose corners the client copies into floats. Others are drawn from the file as it is. */
-const PACKED = /^(lapak|masjid|gerbang|huruf|tugu|pos_polisi|resto|bukit|jembatan|warpat|rumah_|angkot|truk|pikap)/;
+const PACKED = /^(lapak|masjid|gerbang|huruf|tugu|pos_polisi|resto|bukit|jembatan|warpat|rumah_|angkot|truk|pikap|suv_)/;
 const SHORT = 5122;
 const BYTE = 5120;
 
