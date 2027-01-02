@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { FINISH_MARGIN, TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
 import { isOnShopLot, shopLots } from "../sim/road/roadside";
+import { chances } from "../content/noise";
+import { framedWindow, gableRoof, house, pick, ROOFS, sideWindows, TANKS } from "./houses";
 import { personGeometry, SEAT_HEIGHT, type Placing } from "./people";
 import { facingRoad } from "./props";
 import { bankAt, ribbon, type Terrain } from "./terrain";
@@ -30,7 +32,6 @@ export const SIGN_INDEX = { hall: SQUARE_SIGN + 1, school: SQUARE_SIGN + 2, fuel
 export const SIGN_PIXELS = { width: 512, height: 96 };
 
 const WALLS = [0xe6dcc0, 0xd9a58a, 0x9fc3b4, 0xb7c6d8, 0xe2c36b, 0xf0ece2, 0xc98f8f, 0xa9c48a];
-const ROOFS = [0x8c2f22, 0xa4492c, 0x6e2a20, 0x44546a, 0x5a3b2e];
 const BIKES = [0x1d2f55, 0x8a1c16, 0x20242a, 0xc7c3b8, 0x1f4d33, 0xd07a12];
 const SHIRTS = [0xc2392b, 0x2c5aa0, 0xe8e4d8, 0x2f7d4f, 0xd9a520, 0x6b4c9a, 0x33373d];
 const GLASS = 0x2b3640;
@@ -137,6 +138,9 @@ export class Shapes {
   }
 
   meshes(): THREE.Object3D[] {
+    const solid = new THREE.Mesh(mergeGeometries(this.parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    solid.receiveShadow = true;
+    if (this.signs.length === 0) return [solid, ...this.lights()];
     const canvas = document.createElement("canvas");
     canvas.width = SIGN_PIXELS.width;
     canvas.height = SIGN_PIXELS.height * SIGNS.length;
@@ -156,17 +160,12 @@ export class Shapes {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
-    const solid = new THREE.Mesh(mergeGeometries(this.parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    solid.receiveShadow = true;
-    if (this.signs.length === 0) return [solid, ...this.lights()];
     const boards = new THREE.Mesh(
       mergeGeometries(this.signs), new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.25 }),
     );
     return [solid, boards, ...this.lights()];
   }
 }
-
-export const pick = <T>(from: readonly T[], next: () => number) => from[Math.floor(next() * from.length)]!;
 
 /** A gable roof whose ridge runs along the front. */
 export function roof(width: number, depth: number, height: number, y: number): THREE.BufferGeometry {
@@ -177,32 +176,60 @@ export function roof(width: number, depth: number, height: number, y: number): T
     .rotateY(Math.PI / 2).translate(-length / 2, y, 0);
 }
 
-export function house(shapes: Shapes, width: number, next: () => number): void {
-  const depth = 6 + next() * 2;
-  const height = 3 + (next() < 0.3 ? 2.6 : 0);
-  shapes.box(width, height + 1, depth, 0, height / 2 - 0.5, 0, pick(WALLS, next));
-  shapes.add(roof(width, depth, 1.5 + next(), height), pick(ROOFS, next));
-  const front = depth / 2 + 0.03;
-  shapes.pane(1, 2.1, -width / 4, 1.05, front, 0x6b4a2e);
-  shapes.window(1.6, 1.1, width / 5, 1.6, front);
-  if (height > 4) for (const x of [-width / 4, width / 4]) shapes.window(1.4, 1.1, x, 4.2, front);
+const SHUTTERS = [0x8f979b, 0x7f9aa8, 0xa8a28f, 0x6f8a78];
+const GOODS = [0xc2392b, 0xe2c36b, 0x2c5aa0, 0x2f7d4f, 0xe8e4d8, 0xd07a12];
+
+/** An open shop with goods on its shelves, or a shutter of steel slats, between two posts. */
+function shopFront(shapes: Shapes, from: number, to: number, z: number, own: () => number, isNear: boolean): void {
+  const [width, middle] = [to - from, (from + to) / 2];
+  if (own() < 0.35) {
+    shapes.pane(width, 2.5, middle, 1.25, z, pick(SHUTTERS, own));
+    if (isNear) for (let y = 0.3; y < 2.5; y += 0.3) shapes.pane(width, 0.05, middle, y, z + 0.03, 0x4f575b);
+    return;
+  }
+  shapes.pane(width, 2.5, middle, 1.25, z, 0x3a3128);
+  if (!isNear) return;
+  for (const y of [0.55, 1.2, 1.85]) {
+    shapes.pane(width - 0.2, 0.07, middle, y, z + 0.03, 0x8a7a63);
+    for (let x = from + 0.3; x < to - 0.25; x += 0.42) if (own() < 0.75) shapes.pane(0.3, 0.2 + own() * 0.25, x, y + 0.2, z + 0.03, pick(GOODS, own));
+  }
 }
 
-export function shophouse(shapes: Shapes, width: number, next: () => number): void {
+/** A shop with homes above. It takes as many numbers from `next` whatever it looks like. */
+export function shophouse(shapes: Shapes, width: number, next: () => number, isNear = false): void {
   const floors = 2 + (next() < 0.3 ? 1 : 0);
-  const height = floors * 3.1;
+  const top = floors * 3.1;
   const depth = 7;
-  const wall = pick(WALLS, next);
-  shapes.box(width, height + 1, depth, 0, height / 2 - 0.5, 0, wall);
-  shapes.box(width + 0.2, 0.35, depth + 0.2, 0, height + 0.15, 0, 0x8d877b);
+  const painted = next();
+  const wall = WALLS[Math.floor(painted * WALLS.length)]!;
+  const own = chances(Math.floor(painted * 2 ** 32));
+  const trim = own() < 0.7 ? 0xf1eee4 : 0x8d877b;
   const front = depth / 2 + 0.03;
-  shapes.pane(width - 0.8, 2.5, 0, 1.25, front, 0x1f2326);
+  shapes.box(width, top + 1, depth, 0, top / 2 - 0.5, 0, wall);
+
+  const middle = width > 6.4 ? 0 : width / 2 - 0.3;
+  shopFront(shapes, -width / 2 + 0.3, middle - (middle ? 0 : 0.12), front, own, isNear);
+  if (!middle) shopFront(shapes, 0.12, width / 2 - 0.3, front, own, isNear);
   shapes.box(width - 0.3, 0.14, 1.5, 0, 2.75, depth / 2 + 0.65, pick(ROOFS, next));
   for (let floor = 1; floor < floors; floor++) {
-    for (let x = -width / 2 + 1.3; x < width / 2 - 0.8; x += 2) shapes.window(1.2, 1.3, x, floor * 3.1 + 1.6, front);
+    for (let x = -width / 2 + 1.3; x < width / 2 - 0.8; x += 2) framedWindow(shapes, 1.2, 1.3, x, floor * 3.1 + 1.7, front, trim, isNear);
+    if (!isNear) continue;
+    shapes.box(width + 0.12, 0.16, depth + 0.12, 0, floor * 3.1, 0, trim);
+    for (const z of [-1.8, 1.4]) sideWindows(shapes, { width, z }, floor * 3.1 + 1.6, trim);
   }
   const board = Math.min(width - 0.6, 5);
-  shapes.litSign(Math.floor(next() * SHOP_SIGNS.length), board, (board * SIGN_PIXELS.height) / SIGN_PIXELS.width, 0, 3.3, depth / 2 + 0.12);
+  shapes.litSign(Math.floor(next() * SHOP_SIGNS.length), board, (board * SIGN_PIXELS.height) / SIGN_PIXELS.width, 0, 3.3, depth / 2 + 0.16);
+
+  if (own() < 0.45) return gableRoof(shapes, { width, depth, z: 0, top }, 1.5 + own() * 0.5, own() < 0.4, { wall, roof: pick(ROOFS, own), trim }, isNear);
+  // A flat roof behind a parapet, with a water tank on it.
+  shapes.box(width + 0.2, 0.9, 0.25, 0, top + 0.35, depth / 2 - 0.05, wall);
+  shapes.box(width + 0.35, 0.14, 0.4, 0, top + 0.85, depth / 2 - 0.05, trim);
+  shapes.box(width + 0.2, 0.3, depth + 0.1, 0, top + 0.1, -0.1, 0x8d877b);
+  if (isNear && own() < 0.6) {
+    const x = (own() - 0.5) * (width - 2);
+    shapes.box(1, 0.7, 1, x, top + 0.6, -0.8, STEEL);
+    shapes.add(new THREE.CylinderGeometry(0.5, 0.55, 1.2, 8).translate(x, top + 1.55, -0.8), pick(TANKS, own));
+  }
 }
 
 function scooter(shapes: Shapes, x: number, z: number, hex: number): void {
@@ -347,8 +374,8 @@ function createStreets(road: Road, terrain: Terrain, shapes: Shapes, town: Town,
         if ((from < 30 && isByStop(s, side, 9)) || isInFront(s, side, from) || !isFree(x, z, width / 2 + 0.3)) continue;
         taken.add(x, z, width / 2);
         place(s, d, (next() - 0.5) * (from > 10 ? 0.4 : 0));
-        if (next() < (isEdge ? 0 : shops)) shophouse(shapes, width, next);
-        else house(shapes, width, next);
+        if (next() < (isEdge ? 0 : shops)) shophouse(shapes, width, next, from === 10);
+        else house(shapes, width, next, from === 10);
       }
     }
   }
