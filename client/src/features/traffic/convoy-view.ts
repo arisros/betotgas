@@ -84,6 +84,10 @@ export class ConvoyView {
     });
   }
 
+  get bodies(): THREE.Mesh[] {
+    return this.slots.map(({ body }) => body);
+  }
+
   hide(): void {
     this.used = 0;
     for (const slot of this.slots) slot.root.visible = false;

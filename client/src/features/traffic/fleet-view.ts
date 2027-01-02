@@ -19,6 +19,7 @@ import { ConvoyView } from "./convoy-view";
 import { glowAsBrake } from "./lamp-glow";
 import { SuvArt } from "./suv-art";
 import { BRUSH_FONT, TruckArt } from "./truck-art";
+import { keepSurface, vehicleMaterial } from "./vehicle-surface";
 
 const MODEL_URLS: Record<VehicleKind, string> = {
   angkot: angkotUrl, truck: truckUrl, boxTruck: boxTruckUrl,
@@ -75,13 +76,15 @@ export function partsOf(model: THREE.Object3D): Parts {
   model.updateMatrixWorld(true);
   model.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
-    const { name, color } = node.material as THREE.MeshStandardMaterial;
+    const material = node.material as THREE.MeshStandardMaterial;
+    const { name, color } = material;
     const source: THREE.BufferGeometry = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry;
     const part = new THREE.BufferGeometry();
     part.setAttribute("position", floats(source.getAttribute("position")));
     part.setAttribute("normal", floats(source.getAttribute("normal")));
     part.applyMatrix4(node.matrixWorld);
     if (name === "paint") {
+      keepSurface(part, material);
       found.paint.push(part);
       return;
     }
@@ -89,6 +92,7 @@ export function partsOf(model: THREE.Object3D): Parts {
     if (name === "signal_left") found.signalLeft.push(part.clone());
     const colors = Array.from({ length: part.getAttribute("position").count }, () => [color.r, color.g, color.b]).flat();
     part.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    keepSurface(part, material);
     found.body.push(part);
   });
   return {
@@ -161,12 +165,37 @@ export class FleetView {
       chickenTruck: meshesOf("chickenTruck"), pigPickup: meshesOf("pigPickup"), motorbike: meshesOf("motorbike"),
       suv: meshesOf("suv"),
     };
-    for (const meshes of Object.values(this.kinds)) glowAsBrake(meshes.brake);
-    this.shadow = instances(softShadow(), new THREE.MeshBasicMaterial({
+    const glossyBody = vehicleMaterial({ vertexColors: true });
+    const glossyPaint = vehicleMaterial({});
+    for (const [kind, meshes] of Object.entries(this.kinds)) {
+      glowAsBrake(meshes.brake);
+      const { width, length } = KINDS[kind as FleetKind];
+      const isTwoWheeler = kind === "motorbike";
+      Object.assign(meshes.body.userData, {
+        takesShadow: true, plainMaterial: body, glossyMaterial: glossyBody,
+        grounding: {
+          halfWidth: isTwoWheeler ? 0.16 : width / 2, halfLength: length / 2,
+          touchX: isTwoWheeler ? 0 : width * 0.44, touchZ: length * (isTwoWheeler ? 0.33 : 0.3), darkness: isTwoWheeler ? 0.5 : 0.85,
+        },
+      });
+      Object.assign(meshes.paint.userData, { takesShadow: true, plainMaterial: paint, glossyMaterial: glossyPaint });
+    }
+    this.shadow =instances(softShadow(), new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }), mostVehicles + 1 + SUVS + MAX_CONVOY_BIKES);
+    this.shadow.userData.isSoftBlob = true;
     this.bus = new BusView(parts.bus.body, parts.bus.brake, body, brake);
     this.convoy = new ConvoyView(parts.scooter, body, brake);
+    Object.assign(this.bus.body.userData, {
+      takesShadow: true, plainMaterial: body, glossyMaterial: glossyBody,
+      grounding: { halfWidth: 1.2, halfLength: 5.5, touchX: 1.05, touchZ: 3.3, darkness: 0.85 },
+    });
+    for (const scooter of this.convoy.bodies) {
+      Object.assign(scooter.userData, {
+        takesShadow: true, plainMaterial: body, glossyMaterial: glossyBody,
+        grounding: { halfWidth: 0.16, halfLength: 0.95, touchX: 0, touchZ: 0.63, darkness: 0.5 },
+      });
+    }
     this.art = new TruckArt(mostVehicles);
     this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.glows, this.bus.root, this.convoy.root);
     for (const meshes of Object.values(this.kinds)) this.root.add(meshes.body, meshes.paint, meshes.brake);

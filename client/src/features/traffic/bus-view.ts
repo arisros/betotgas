@@ -41,7 +41,7 @@ function glowMesh(): THREE.Mesh {
 /** The one bus: its body, brake lights, name and the flashing headlights. */
 export class BusView {
   readonly root = new THREE.Group();
-  private readonly body: THREE.Mesh;
+  readonly body: THREE.Mesh;
   private readonly brake: THREE.Mesh;
   private readonly glow = glowMesh();
 
