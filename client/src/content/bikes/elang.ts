@@ -34,7 +34,7 @@ export default {
     wheelbase: 1.41,
     rightGrip: [0.262, 0.893, -0.333],
     rightFootrest: [0.19, 0.44, 0.29],
-    leansAhead: 0.3,
+    leansAhead: 0.42,
     dashboard: { position: [0, 0.969, -0.534], tilt: -0.524 },
     plate: { position: [0, 0.668, 0.98], tilt: -0.49 },
     suspension: {
