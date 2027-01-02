@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { HOME } from "../content/homes";
 import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
 import { lonelyStops, places, type PlaceKind } from "../sim/road/roadside";
 import type { Building } from "../sim/road/route";
 import { moveWind } from "./foliage";
+import { createHomes, type Home } from "./homes";
 import { bundGrass, PADDY_SOIL, paddyWater, plantRice, RICE_GREENS, type Planted } from "./paddy";
 import { PADDY_FAR, PADDY_NEAR, paddiesOf } from "./paddy-land";
 import { bankAt, bankHeight, type RoadsidePad } from "./terrain";
@@ -558,24 +560,20 @@ function createTeaField(road: Road, run: RoadsidePad[], models: Models): THREE.O
   return [new THREE.Mesh(mergeGeometries(field), leafMaterial()), ...(huts.length ? [mergeModels(road, huts)] : [])];
 }
 
-const HOUSE_COLORS = [0xd9cba6, 0x8fb7a6, 0xd9a58a, 0xa9bccb, 0xd8c072];
-
 /** Houses on both sides, a guard post, a warung and the washing between them. */
 function createVillage(road: Road, run: RoadsidePad[], models: Models): THREE.Object3D[] {
   const items: Item[] = [];
+  const homes: Home[] = [];
   run.forEach(({ s, side }, index) => {
     const spot = { s, y: -0.1, turn: facingRoad(side) };
     if (index === 1) items.push({ ...spot, model: models.guardPost, d: side * 8.2 });
     else if (index === 4) items.push({ ...spot, model: models.warung, d: side * STALL_OFFSET });
-    else {
-      const wall = HOUSE_COLORS[index % HOUSE_COLORS.length]!;
-      items.push({ ...spot, model: models.house, d: side * between(10, 10.4), wall });
-    }
+    else homes.push({ s, d: side * between(10.6, 11), height: -0.1, turn: 0 });
     const hasNeighbour = run.some((stop) => stop.side === side && stop.s > s);
     if (!hasNeighbour || index % 3 === 1) return;
     items.push({ ...spot, model: models.clothesline, s: s + 5.5, d: side * between(9, 10.5) });
   });
-  return [mergeModels(road, items)];
+  return [mergeModels(road, items), ...createHomes(road, homes)];
 }
 
 type CreatePlace = (road: Road, run: RoadsidePad[], models: Models) => THREE.Object3D[];
@@ -645,13 +643,15 @@ function createShop(road: Road, { model, s, d, y, turn }: Item): THREE.Object3D 
 }
 
 function createBuildings(road: Road, models: Models): THREE.Object3D[] {
-  return (road.route.buildings ?? []).flatMap((building) => {
+  const buildings = road.route.buildings ?? [];
+  const modelled = buildings.filter(({ model }) => model !== HOME).flatMap((building) => {
     const { model, s, d, turn, height, sign } = building;
     const item = { model: models.buildings.get(model)!, s, d, y: height, turn: facingRoad(Math.sign(d)) + turn };
     const drawn: THREE.Object3D[] = [model.startsWith(SHOP) ? createShop(road, item) : mergeModels(road, [item])];
     if (sign) drawn.push(createNameWall(road, building, sign));
     return drawn;
   });
+  return [...modelled, ...createHomes(road, buildings.filter(({ model }) => model === HOME))];
 }
 
 export function createProps(road: Road, models: Models): THREE.Group {
