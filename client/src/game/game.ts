@@ -178,8 +178,10 @@ export class Game {
   }
 
   private placeRide(place: Pick<RideState, "s" | "d"> & Partial<RideState>): void {
+    const metres = this.road.progress(place.s) - this.road.progress(this.ride.s);
     this.ride = { ...startingState(place.s, place.d), crashes: this.ride.crashes, ...place };
     this.rideBefore = this.ride;
+    this.events.emit("moved", metres);
   }
 
   restart(): void {

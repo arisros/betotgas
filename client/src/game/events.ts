@@ -9,6 +9,8 @@ export interface GameEvents {
   /** The ride ended and the menu is back, with a message to show or an empty text. */
   leave: string;
   crash: undefined;
+  /** The bike was put somewhere else. The value is how many metres further along the route that is. */
+  moved: number;
   /** A picture for the album, with the caption that is printed on it. */
   photo: { picture: Blob; caption: string };
   /** The bike was built again from `game.profile`, which can have changed. */
