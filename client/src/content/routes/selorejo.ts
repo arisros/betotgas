@@ -1,5 +1,6 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/selorejo";
+import { home } from "../homes";
 import { shop } from "../shops";
 import skyline from "./shapes/selorejo_skyline";
 import rivers from "./shapes/selorejo_rivers";
@@ -38,6 +39,17 @@ export default {
   ],
   forest: [{ start: 0, end: 160 }, { start: 1150, end: 1300 }, { start: 2820, end: 3450 }, { start: 3760, end: 4050 }],
   buildings: [
+    // Homes in the villages along the way.
+    home(172, -18, -0.2), home(180, 19, -0.1), home(198, -18, -0.1), home(203, 19, -0.1), home(224, -18),
+    home(229, 18, -0.2), home(246, -18), home(253, 19, 0.2), home(273, 18, 0.1), home(1302, -21, -0.1, 1),
+    home(1330, 17, -0.1), home(1333, -18), home(1355, -17, -0.2), home(1359, 17, -0.2), home(1382, -16, -0.2),
+    home(1406, -24), home(1408, 15, 0.2), home(1431, 16, 0.2), home(1433, -16, 0.2), home(1454, 16, 0.2),
+    home(1703, -21, -0.1, 2.5), home(1728, -21, -0.2, 2.5), home(1751, -21, -0.2, 2.5), home(1756, 15, 0.2),
+    home(1781, -21, 0.1, 2.5), home(1786, 15, 0.2), home(1808, 16, -0.1), home(1811, -21, -0.1, 2.5),
+    home(1830, 16), home(3462, -15, 0.1), home(3466, 16, -0.1), home(3484, -15, 0.2), home(3492, 15, -0.1),
+    home(3501, -16, 0.2), home(3538, 15), home(3559, 15, 0.2), home(3574, -15, 0.2), home(3593, -16, -0.2),
+    home(3604, 17, 0.1), home(3632, -16, 0.1), home(3648, 15, -0.1), home(3654, -16, 0.2), home(3671, 15, -0.2),
+    home(3676, -15, -0.2), home(3696, 17, 0.1), home(3725, -16, 0.1), home(3739, 16, -0.1),
     // Shops of the roadside.
     shop("pecel", 123, -1), shop("padang", 510, 1), shop("indomart", 810, -1),
     shop("mbg", 1110, 1), shop("pecel", 1410, -1), shop("padang", 1710, 1),

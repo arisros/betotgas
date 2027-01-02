@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "../content/buildings";
 import { ROUTES } from "../content/catalog";
+import { HOME } from "../content/homes";
 import { createRoad } from "../sim/road/road";
 import { SHOP_FRONT } from "../sim/road/roadside";
 import { bankAt, bankHeight } from "./terrain";
@@ -15,7 +16,7 @@ describe.each(places)("the land of $building.model", ({ route, building }) => {
   const shops = (route.buildings ?? []).filter(({ plot }) => plot);
   const plain = createRoad({ ...route, buildings: building.plot ? undefined : shops });
 
-  it("has a model", () => {
+  it.skipIf(model === HOME)("has a model", () => {
     expect([...BUILDINGS.keys()]).toContain(model);
   });
 

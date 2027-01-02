@@ -1,5 +1,6 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/pujon";
+import { home } from "../homes";
 import { shop } from "../shops";
 
 export default {
@@ -24,6 +25,21 @@ export default {
   // The cow statue stands where the road to the waterfall leaves on the right. The waterfall itself is not on the route.
   buildings: [
     { model: "gerbang_coban_rondo", s: 4800, d: 22, turn: 1.0, height: 0, radius: 14 },
+    // Homes in the villages along the way.
+    home(20, 22, 0, 2.5), home(44, 21, -0.1, 2.5), home(52, -20, -0.2, -1.5), home(79, -20, -0.1, -1.5),
+    home(154, 22, -0.2, 2.5), home(178, 21, 0.1, 2.5), home(235, -22, 0.1, 2.5), home(255, -21, -0.1, 2.5),
+    home(278, 20, -0.1, -1.5), home(299, 20, -0.2, -1.5), home(322, 20, 0.1, -1.5), home(347, -22, -0.2, 2.5),
+    home(942, -21, 0, 2.5), home(972, -21, 0.2, 2.5), home(1003, -21, -0.1, 2.5), home(1038, 20, -0.1, -1.5),
+    home(1065, 21, 0.2, -1.5), home(1094, 20, 0.1, -1.5), home(1512, -22, -0.2, 2.5), home(1573, -21, 0.1, 2.5),
+    home(1608, -22, -0.2, 2.5), home(1632, -21, -0.1, 2.5), home(1653, 20, -0.1, -1.5), home(1674, 20, 0.2, -1.5),
+    home(1754, -22, 0.1, 2.5), home(1776, -21, 0, 2.5), home(1800, 17, 0.1), home(1843, 21, 0.1, 2.5),
+    home(2468, 20, -0.1, -1.5), home(2526, -20, 0.2, -1.5), home(2552, -20, -0.1, -1.5),
+    home(3230, 20, -0.2, -1.5), home(3258, 20, -0.2, -1.5), home(3797, 21, 0.1, 2.5), home(3815, 21, -0.1, 2.5),
+    home(3831, -21, 0.2, -1.5), home(3875, -20, -0.2, -1.5), home(3902, -20, 0, -1.5), home(3904, 21, -0.2, 2.5),
+    home(3924, 21, 0, 2.5), home(4019, 22, -0.1, 2.5), home(4068, 21, 0, 2.5), home(4088, -20, 0.1, -1.5),
+    home(4109, -21, 0.1, 2.5), home(4544, 20, 0.1, -1.5), home(4564, 21, -0.1, -1.5), home(4615, -21, 0, 2.5),
+    home(4661, -21, -0.2, 2.5), home(4684, -22, 0.2, 2.5), home(4699, 21, -0.2, -1.5), home(4721, 20, 0, -1.5),
+    home(4742, 20, 0.2, -1.5), home(4763, -21, 0, 2.5), home(4789, -21, -0.2, 2.5), home(4814, -20, 0.1, -1.5),
     // Shops of the roadside.
     shop("padang", 90, 1), shop("indomart", 405, -1), shop("indomart", 813, -1),
     shop("pecel", 1128, -1), shop("padang", 1443, -1), shop("indomart", 1854, -1),
