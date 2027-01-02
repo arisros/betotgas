@@ -29,7 +29,7 @@ window.addEventListener("appinstalled", () => setPrompt(null));
 
 export default {
   mount(game) {
-    const offer = build(`<div id="install-offer" hidden><button type="button" id="install-open">Pasang Betot Gas</button></div>`);
+    const offer = build(`<button type="button" id="install-open" hidden>Pasang</button>`);
     const dialog = build<HTMLDialogElement>(`
       <dialog id="install" aria-labelledby="install-title">
         <h2 id="install-title">Pasang</h2>
@@ -52,7 +52,7 @@ export default {
     showOffer();
     installedWindow.addEventListener("change", showOffer);
 
-    find(offer, "#install-open").addEventListener("click", () => {
+    offer.addEventListener("click", () => {
       if (currentOffer() === "steps") {
         dialog.showModal();
         return;
@@ -63,7 +63,7 @@ export default {
       void prompt?.prompt();
     });
     find(dialog, "#install-close").addEventListener("click", () => dialog.close());
-    slots.menu.append(offer);
+    slots.corner.append(offer);
     slots.screens.append(dialog);
 
     if (isInstalled()) stayCurrent(game);

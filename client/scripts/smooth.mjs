@@ -30,7 +30,6 @@ const opened = Date.now();
 await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?route=${route}&with=frame-meter&ride-itself=${speed}`);
 await page.waitForFunction(() => document.body.dataset.screen === "menu", null, { timeout: 180_000 });
 const menuAfter = Date.now() - opened;
-await page.fill("#rider-name", "Meter");
 await browser.startTracing(page, { categories: ["devtools.timeline"] });
 const pressed = Date.now();
 await page.evaluate(() => window.startOver());

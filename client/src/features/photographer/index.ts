@@ -34,7 +34,7 @@ export default {
 
     const screen = createAlbumScreen(album);
     slots.screens.append(screen);
-    const buttons = [slots.menu, slots.pause, slots.screens].map((slot) => {
+    const buttons = [slots.corner, slots.pause, slots.finish].map((slot) => {
       const button = build(`<button type="button" class="album-open"></button>`);
       button.addEventListener("click", () => screen.showModal());
       slot.append(button);
@@ -43,7 +43,7 @@ export default {
     album.watch(() => {
       for (const button of buttons) {
         button.hidden = album.photos.length === 0;
-        button.textContent = `Album pamer (${album.photos.length})`;
+        button.textContent = `Album (${album.photos.length})`;
       }
     });
 

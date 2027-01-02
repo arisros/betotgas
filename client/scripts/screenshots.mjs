@@ -51,12 +51,12 @@ for (const { name, s, speed, keys = [], taps = [], settings = {}, profile = {}, 
     window.advanceClock = (milliseconds) => (clock += milliseconds);
   }, seed);
   await page.addInitScript((choices) => localStorage.setItem("betotgas-settings", JSON.stringify(choices)), { ...PHONE_SETTINGS, ...settings });
-  await page.addInitScript((look) => localStorage.setItem("betotgas-profile", JSON.stringify(look)), profile);
+  await page.addInitScript((look) => localStorage.setItem("betotgas-profile", JSON.stringify(look)), { name: "Aris", ...profile });
   await page.goto(`${address}?route=${route}&with=${feature}`);
   await page.waitForFunction(() => document.body.dataset.screen === "menu");
-  await page.fill("#rider-name", "Aris");
-  await page.click("#tab-bike");
+  await page.click("#open-bike");
   await page.check(`#bikes input[value="${bike}"]`, { force: true });
+  await page.click("#page-bike .confirm");
   await page.click("#ride-alone");
   // Another bike than the one that loads first is downloaded before the ride.
   await page.waitForFunction(() => document.body.dataset.screen === "ride");

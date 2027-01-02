@@ -4,6 +4,7 @@ import { saveProfile } from "../../game/profile";
 import { build, find, showNotice, slots } from "../../game/shell";
 import { createChoices, type Choices } from "./choices";
 import { onBike } from "./garage";
+import { routeLength } from "./routes";
 
 function createSheet(id: string, title: string, { element: choices }: Choices) {
   const root = build<HTMLDialogElement>(`
@@ -102,12 +103,12 @@ function offerBikes(game: Game, places: readonly HTMLElement[]): void {
 function offerRoutes(game: Game, places: readonly HTMLElement[]): void {
   const open = game.road.route.id;
   let wanted = open;
-  const move = build<HTMLButtonElement>(`<button type="button" class="primary">Pindah</button>`);
+  const move = build<HTMLButtonElement>(`<button type="button" class="confirm">Pindah</button>`);
   const pick = (id: string) => {
     wanted = id;
     move.disabled = id === open;
   };
-  const routes = createChoices({ id: "room-routes", title: "Rute", shows: "route", choices: ROUTES.all, current: () => wanted, choose: pick });
+  const routes = createChoices({ id: "room-routes", title: "Rute", shows: "route", choices: ROUTES.all, current: () => wanted, detail: routeLength, choose: pick });
   const sheet = createSheet("change-route", "Ganti rute", routes);
   sheet.header.append(move);
   sheet.say("Semua rider ikut pindah dan kumpul lagi di lobby.");
@@ -128,10 +129,11 @@ function offerRoutes(game: Game, places: readonly HTMLElement[]): void {
   });
 }
 
-/** Lets riders in a room take another bike, and its leader another route, without leaving it. */
-export function offerRoomChanges(game: Game): void {
+/** Lets riders in a room take another bike, and its leader another route, without leaving it. Returns its place in the lobby. */
+export function offerRoomChanges(game: Game): HTMLElement {
   const lobby = build(`<div id="lobby-changes"></div>`);
   slots.lobby.append(lobby);
   offerBikes(game, [lobby, slots.pause]);
   offerRoutes(game, [lobby, slots.pause, slots.finish]);
+  return lobby;
 }

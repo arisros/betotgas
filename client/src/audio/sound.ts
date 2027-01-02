@@ -6,6 +6,7 @@ import { EngineVoice } from "./engine-voice";
 import { PEDALLING_SAMPLE, PedalVoice } from "./pedal-voice";
 import { HORN_LEVEL, HornVoice } from "./horn-voice";
 import { KnockVoice } from "./knock-voice";
+import { MenuMusic } from "./menu-music";
 import { DRIVING_SAMPLE, MotorVoice } from "./motor-voice";
 import { SlideVoice } from "./slide-voice";
 import { TyreVoice } from "./tyre-voice";
@@ -16,8 +17,8 @@ export interface SoundState {
   isRiding: boolean;
 }
 
-/** What a rider can turn up or down on its own: their engine, their tyres and brakes, the weather and animals, and everybody else. */
-export const SOUND_GROUPS = ["engine", "road", "nature", "others"] as const;
+/** What a rider can turn up or down on its own: their engine, their tyres and brakes, the weather and animals, everybody else, and the menu. */
+export const SOUND_GROUPS = ["engine", "road", "nature", "others", "music"] as const;
 export type SoundGroup = (typeof SOUND_GROUPS)[number];
 
 const MASTER_LEVEL = 0.8;
@@ -49,9 +50,10 @@ interface Voices extends Output {
   tyres: TyreVoice;
   knocks: KnockVoice;
   slide: SlideVoice;
+  menuMusic: MenuMusic;
 }
 
-/** Every sound is synthesized, except the crickets, cars and trucks, and an exhaust and a crash once their recordings have loaded. */
+/** Every sound is synthesized, except the menu music, the crickets, cars and trucks, and an exhaust and a crash once their recordings have loaded. */
 export class Sound {
   private voices: Voices | null = null;
   private engine: EngineVoice | PedalVoice | MotorVoice | null = null;
@@ -60,24 +62,43 @@ export class Sound {
   private isMuted = false;
   private isDucked = false;
   private masterVolume = 1;
-  private readonly volumes: Record<SoundGroup, number> = { engine: 1, road: 1, nature: 1, others: 1 };
+  private readonly volumes: Record<SoundGroup, number> = { engine: 1, road: 1, nature: 1, others: 1, music: 1 };
   private sample: { group: SoundGroup; until: number } | null = null;
 
   /** Browsers only allow audio after a tap. */
-  start({ sound: engineSound, horn }: Pick<BikeSpec, "sound" | "horn">): void {
+  private open(): Voices {
     if (!this.voices) {
       ignoreSilentSwitch();
-      this.voices = output = createVoices((group) => this.isSampling(group));
+      this.voices = createVoices((group) => this.isSampling(group));
       this.applyVolumes();
       this.applyDucking();
-      void this.addCrashRecording(this.voices);
+    }
+    return this.voices;
+  }
+
+  /** Call it in a tap. */
+  playMenuMusic(): void {
+    this.open().menuMusic.play();
+    this.resume();
+  }
+
+  stopMenuMusic(): void {
+    this.voices?.menuMusic.stop();
+  }
+
+  /** Call it in a tap. */
+  start({ sound: engineSound, horn }: Pick<BikeSpec, "sound" | "horn">): void {
+    const voices = this.open();
+    if (output !== voices) {
+      output = voices;
+      void this.addCrashRecording(voices);
     }
     if (engineSound !== this.engineSound) {
       this.engine?.stop();
-      const { context, groups } = this.voices;
+      const { context, groups } = voices;
       this.engine = createEngine(context, groups.engine, engineSound);
       this.horn?.stop();
-      this.horn = new HornVoice(this.voices.context, this.voices.groups.others, horn);
+      this.horn = new HornVoice(context, groups.others, horn);
       this.engineSound = engineSound;
       if (this.engine instanceof EngineVoice) void this.addRecording(this.engine, context, engineSound);
     }
@@ -186,7 +207,7 @@ function createVoices(isSampling: Output["isSampling"]): Voices {
     group.connect(master);
     return group;
   };
-  const groups = { engine: createGroup(), road: createGroup(), nature: createGroup(), others: createGroup() };
+  const groups = { engine: createGroup(), road: createGroup(), nature: createGroup(), others: createGroup(), music: createGroup() };
 
   const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
   const samples = buffer.getChannelData(0);
@@ -196,5 +217,6 @@ function createVoices(isSampling: Output["isSampling"]): Voices {
   const knocks = new KnockVoice(context, groups.road, noise);
   const slide = new SlideVoice(context, groups.road);
   noise.start();
-  return { context, master, ducking, groups, isSampling, tyres, knocks, slide };
+  const menuMusic = new MenuMusic(context, groups.music);
+  return { context, master, ducking, groups, isSampling, tyres, knocks, slide, menuMusic };
 }

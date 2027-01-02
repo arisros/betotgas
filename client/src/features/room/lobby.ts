@@ -1,3 +1,4 @@
+import "./lobby.css";
 import { BIKES } from "../../content/catalog";
 import { build, find, icon, MICROPHONE, slots } from "../../game/shell";
 import type { Leader, RosterEntry } from "../../net/room";
@@ -30,7 +31,7 @@ function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null, 
     find(row, "i").after(createLeadMark(leader));
     details.unshift(leadTitle(leader));
   }
-  find(row, "small").textContent = details.join(" · ");
+  find(row, "small").textContent = details.join(", ");
   return row;
 }
 
@@ -38,14 +39,21 @@ function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null, 
 export function createLobby({ onStart, onInvite, onLeave }: LobbyEvents): Lobby {
   const element = build(`
     <section id="lobby" aria-label="Kumpul sebelum jalan">
-      <p id="lobby-room"><strong></strong><span></span></p>
-      <ol></ol>
-      <p id="lobby-status" role="status"></p>
-      <button type="button" id="lobby-start" class="primary">Gas</button>
-      <button type="button" id="lobby-invite">Ajak teman</button>
-      <button type="button" id="lobby-leave">Keluar</button>
+      <div id="lobby-invitation">
+        <p id="lobby-room" class="plate" aria-label="Kode touring"></p>
+        <p id="lobby-route" class="board"></p>
+        <button type="button" id="lobby-invite" class="confirm">Kirim link</button>
+      </div>
+      <div id="lobby-riders">
+        <ol></ol>
+        <p id="lobby-status" role="status"></p>
+        <div id="lobby-buttons">
+          <button type="button" id="lobby-leave">Keluar</button>
+          <button type="button" id="lobby-start" class="primary">Gas bareng</button>
+        </div>
+      </div>
     </section>`);
-  find(element, "#lobby-status").after(slots.lobby);
+  find(element, "#lobby-invite").after(slots.lobby);
   slots.menu.append(element);
   const list = find(element, "ol");
   const status = find(element, "#lobby-status");
@@ -57,8 +65,8 @@ export function createLobby({ onStart, onInvite, onLeave }: LobbyEvents): Lobby 
 
   return {
     open(roomCode, routeName) {
-      find(element, "strong").textContent = roomCode;
-      find(element, "#lobby-room span").textContent = `Rute ${routeName}`;
+      find(element, "#lobby-room").textContent = roomCode;
+      find(element, "#lobby-route").textContent = routeName;
     },
     show(state) {
       const { riders, ownId, leader, ownShare, shares, riding } = state;
