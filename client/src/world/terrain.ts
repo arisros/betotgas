@@ -1,16 +1,26 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road, type RoadPoint,
+  BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
+import { landslidesOf } from "../content/routes/hazards/landslides";
+import { SHOP_FRONT, shopLots } from "../sim/road/roadside";
+import { PUDDLE_TILE, drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
+import { hillMaterial } from "./hill-surface";
+import { landMaterial } from "./land-surface";
 import type { Stretch } from "../sim/road/route";
 import { buildingLand } from "./building-land";
+import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
+import { reflected, reflectOnRoad } from "./reflections";
+import { riverLand } from "./river-land";
+import { junctionsOf, townOf } from "./town-stretch";
 import { waterLand } from "./water-land";
 
 const GRID_SPACING = 9;
 const TERRAIN_MARGIN = 170;
 /** Land farther from the road than this is past the draw distance, so it gets no triangles. */
 const DRAWN_REACH = 420;
+const NOT_DRAWN = { height: 0, distance: Infinity, tea: 0, lawn: 0, built: 0 };
 const ROAD_SAMPLE_SPACING = 5;
 const RAIL_OFFSET = BARRIER_OFFSET + 0.35;
 const RAIL_BOTTOM = 0.38;
@@ -21,10 +31,13 @@ const FOREST = new THREE.Color(0x36452a);
 const TEA = new THREE.Color(0x66753a);
 const TEA_ROWS = new THREE.Color(0x7c9348);
 const LAWN = new THREE.Color(0x5d7a30);
+/** The yards and alleys between the houses of a town. */
+const YARD = new THREE.Color(0x77705e);
+/** Metres from the road where a town starts to give way to the hills, and how far the land lies below its streets. */
+const TOWN_REACH = [110, 240] as const;
+const TOWN_DEPTH = 0.7;
 /** Keeps the coarse hills under the lawn that is drawn beside the road. */
 const LAWN_DEPTH = 0.25;
-/** Metres of hillside in one tile of the tea texture. */
-const TEA_TILE = 26;
 
 const PAD_HALF_LENGTH = 7;
 const PAD_BLEND_LENGTH = 9;
@@ -37,7 +50,17 @@ export interface RoadsidePad {
 /** Height above the road for each distance from its centre. */
 const CLIFF: readonly (readonly [number, number])[] = [[5.8, -0.1], [7.5, 0.7], [10, 3.2], [14, 6], [19, 7.5], [25, 4.5]];
 const VALLEY: readonly (readonly [number, number])[] = [[5.8, -0.1], [8, -0.9], [12, -4], [20, -9.5]];
+/** A cliff that stands over the rail. Its corners are at `BANK_OFFSETS`, so the face needs no more triangles. */
+const CLOSE_CLIFF: typeof CLIFF = [[5.8, -0.1], [6.6, 0.15], [7.5, 3.4], [8.7, 5], [10, 5.4], [12, 7.8], [14, 8.4], [19, 9.4], [25, 6]];
+/** Metres over which a close cliff rises from the usual bank and sinks back into it. */
+const CLOSE_BLEND = 14;
 const PAD_HEIGHT = -0.12;
+/** Where the land is level with the road, the hills wait this far before they rise. */
+const FLAT_RISE = [30, 90] as const;
+/** Around a circuit, where the stands need level ground. */
+const CIRCUIT_RISE = [110, 230] as const;
+/** Metres that lift the coarse land up to just under level ground. */
+const FLAT_LIFT = 1.6;
 /** Metres from the centre line to where the drawn banks end. */
 const BANK_REACH = 25;
 
@@ -103,25 +126,55 @@ function profileHeight(profile: typeof CLIFF, distance: number): number {
 }
 
 /** The slope beside the road, flattened where a pad carries a building. */
-export function bankHeight(pads: readonly RoadsidePad[], s: number, d: number, cliffShare = d < 0 ? 0 : 1): number {
+export function bankHeight(
+  pads: readonly RoadsidePad[], s: number, d: number, cliffShare = d < 0 ? 0 : 1, flatShare = 0,
+): number {
   const side = Math.sign(d) || 1;
   const distance = Math.abs(d);
   const roughShare = smoothstep(distance, 6, 9) * (1 - smoothstep(distance, 19, 25));
   const roughness = (noise(s / 9, distance / 6) - 0.5) * CLIFF_ROUGHNESS * roughShare;
-  const height = THREE.MathUtils.lerp(
-    profileHeight(VALLEY, distance), profileHeight(CLIFF, distance) + roughness, cliffShare,
-  );
+  const slope = THREE.MathUtils.lerp(profileHeight(VALLEY, distance), profileHeight(CLIFF, distance) + roughness, cliffShare);
+  const height = THREE.MathUtils.lerp(slope, PAD_HEIGHT, flatShare);
   const flat = distance < 13 ? padShare(pads, s, side) : padShare(pads, s, side) * (1 - smoothstep(distance, 13, 18));
   return THREE.MathUtils.lerp(height, PAD_HEIGHT, flat);
 }
 
 /** Metres of the ground above the road beside it, with the pads and the land of large buildings. */
 export function bankAt(road: Road, s: number, d: number): number {
-  const bank = bankHeight(road.pads, s, d, road.cliffShareAt(s, d));
-  if (!road.route.buildings) return bank;
+  const usual = bankHeight(road.pads, s, d, road.cliffShareAt(s, d), road.flatShareAt(s, d));
+  const close = closeCliffShare(road, s, d);
+  const bank = close === 0 ? usual : THREE.MathUtils.lerp(usual, closeCliffHeight(s, Math.abs(d)), close);
+  const river = riverLand(road);
+  if (!road.route.buildings && !river) return bank;
   const { x, y, z } = road.toWorld(s, d);
-  const garden = THREE.MathUtils.lerp(bank, gardenHeight(Math.abs(d)), gardenShareAt(road, s, d));
-  return buildingLand(road).level(x, z, y + garden) - y;
+  const garden = road.route.buildings ? THREE.MathUtils.lerp(bank, gardenHeight(Math.abs(d)), gardenShareAt(road, s, d)) : bank;
+  const level = road.route.buildings
+    ? THREE.MathUtils.lerp(buildingLand(road).level(x, z, y + garden), y + garden, lotShare(road, s, d))
+    : y + garden;
+  return (river ? river.shape(x, z, level) : level) - y;
+}
+
+/** From 0 to 1 where a close cliff stands, so the land rises and sinks without a step. */
+export function closeCliffShare(road: Road, s: number, d: number): number {
+  let share = 0;
+  for (const { start, end, side } of landslidesOf(road.route.id)) {
+    if (side * d > 0) share = Math.max(share, 1 - smoothstep(Math.max(start - s, s - end), 0, CLOSE_BLEND));
+  }
+  return share;
+}
+
+function closeCliffHeight(s: number, distance: number): number {
+  const rough = (noise(s / 5, distance / 3) - 0.5) * 1.8 * smoothstep(distance, 6.6, 8);
+  return profileHeight(CLOSE_CLIFF, distance) + rough;
+}
+
+/** From 0 to 1 on a shop's lot, which keeps to the road on a slope while the land under the shop lies level. */
+function lotShare(road: Road, s: number, d: number): number {
+  let share = 0;
+  for (const { start, end, side } of shopLots(road.route)) {
+    if (side * d > 0) share = Math.max(share, 1 - smoothstep(Math.max(start - s, s - end), 4, 10));
+  }
+  return share * (1 - smoothstep(Math.abs(d), SHOP_FRONT, SHOP_FRONT + 3));
 }
 
 const gardenHeight = (distance: number) => 0.1 * Math.max(distance - 5.8, 0) - 0.1;
@@ -135,6 +188,10 @@ function gardenShareAt(road: Road, s: number, d: number): number {
 /** From 0 to 1 where short grass grows around a large building. */
 export function lawnShareAt(road: Road, s: number, d: number): number {
   if (!road.route.buildings) return 0;
+  // Nothing grows between the road and a shop, or nobody would see it.
+  const isFrontage = road.route.buildings.some((building) =>
+    building.plot && building.d * d > 0 && Math.abs(d) < Math.abs(building.d) && Math.abs(building.s - s) < building.radius);
+  if (isFrontage) return 1;
   const { x, z } = road.toWorld(s, d);
   return Math.max(buildingLand(road).shareAt(x, z), gardenShareAt(road, s, d));
 }
@@ -147,73 +204,181 @@ function hills(x: number, z: number): number {
   );
 }
 
-const PACKED_NUMBERS = 7;
+const PACKED_NUMBERS = 9;
+const SAMPLES_IN_STRETCH = 12;
+/** A stretch counts as one point when it is this many times, or this many metres, farther away than the nearest road. */
+const FAR_STRETCH = 4;
+const FAR_METRES = 300;
+
+interface SampleStretch {
+  /** The average of its samples. */
+  middle: Float64Array;
+  radius: number;
+  from: number;
+  to: number;
+}
+
+/** Groups the road samples, so land far from most of the road does not read them one by one. */
+function stretchesOf(packed: Float64Array): SampleStretch[] {
+  const stretches: SampleStretch[] = [];
+  const size = SAMPLES_IN_STRETCH * PACKED_NUMBERS;
+  for (let from = 0; from < packed.length; from += size) {
+    const to = Math.min(from + size, packed.length);
+    const middle = new Float64Array(PACKED_NUMBERS);
+    for (let at = from; at < to; at++) middle[(at - from) % PACKED_NUMBERS]! += (packed[at]! * PACKED_NUMBERS) / (to - from);
+    let radius = 0;
+    for (let at = from; at < to; at += PACKED_NUMBERS) {
+      radius = Math.max(radius, Math.hypot(packed[at]! - middle[0]!, packed[at + 2]! - middle[2]!));
+    }
+    stretches.push({ middle, radius, from, to });
+  }
+  return stretches;
+}
 
 export function createTerrain(road: Road): Terrain {
-  const samples: (RoadPoint & { leftCliff: number; rightCliff: number; tea: number })[] = [];
-  for (let s = road.start; s <= road.end; s += ROAD_SAMPLE_SPACING) {
-    samples.push({
-      ...road.at(s), leftCliff: road.cliffShareAt(s, -1), rightCliff: road.cliffShareAt(s, 1), tea: road.teaShareAt(s),
+  const samplesOf = (way: Road) =>
+    Array.from({ length: Math.floor((way.end - way.start) / ROAD_SAMPLE_SPACING) + 1 }, (_, index) => {
+      const s = way.start + index * ROAD_SAMPLE_SPACING;
+      return {
+        ...way.at(s), way, s, leftCliff: way.cliffShareAt(s, -1), rightCliff: way.cliffShareAt(s, 1), tea: way.teaShareAt(s),
+        leftFlat: way.flatShareAt(s, -1), rightFlat: way.flatShareAt(s, 1),
+      };
     });
-  }
+  const ofRoad = samplesOf(road);
+  const branch = forkView(road);
+  const samples = branch ? [...ofRoad, ...samplesOf(branch)] : ofRoad;
 
   // Every point of the land reads every sample, so they lie side by side as plain numbers.
-  const packed = Float64Array.from(samples.flatMap(({ x, y, z, heading, leftCliff, rightCliff }) =>
-    [x, y, z, Math.cos(heading), Math.sin(heading), leftCliff, rightCliff - leftCliff]));
+  const packed = Float64Array.from(samples.flatMap(({ x, y, z, heading, leftCliff, rightCliff, leftFlat, rightFlat }) =>
+    [x, y, z, Math.cos(heading), Math.sin(heading), leftCliff, rightCliff - leftCliff, leftFlat, rightFlat - leftFlat]));
+  // The two ways are grouped apart, since the end of one is nowhere near the start of the other.
+  const ofRoadNumbers = ofRoad.length * PACKED_NUMBERS;
+  const stretches = [
+    ...stretchesOf(packed.subarray(0, ofRoadNumbers)),
+    ...stretchesOf(packed.subarray(ofRoadNumbers)).map((s) => ({ ...s, from: s.from + ofRoadNumbers, to: s.to + ofRoadNumbers })),
+  ];
   const land = buildingLand(road);
   const lake = waterLand(road);
+  const river = riverLand(road);
+  const town = townOf(road);
+  const townShare = ({ way, s }: (typeof samples)[number]) =>
+    town && way === road ? smoothstep(s, town.start - 60, town.start + 60) : 0;
+  const [flatTo, risenAt] = road.route.circuit ? CIRCUIT_RISE : FLAT_RISE;
   const surfaceAt = (x: number, z: number) => {
     let nearest = Infinity;
     let nearestSample = 0;
     let weightSum = 0;
     let heightSum = 0;
     let cliffSum = 0;
-    for (let at = 0; at < packed.length; at += PACKED_NUMBERS) {
-      const right = x - packed[at]!;
-      const forward = z - packed[at + 2]!;
-      const squared = right * right + forward * forward;
-      if (squared < nearest) {
-        nearest = squared;
-        nearestSample = at / PACKED_NUMBERS;
+    let flatSum = 0;
+    let reach = Infinity;
+    for (const { middle, radius } of stretches) {
+      reach = Math.min(reach, Math.sqrt((x - middle[0]!) ** 2 + (z - middle[2]!) ** 2) + radius);
+    }
+    reach = Math.min(reach * FAR_STRETCH, reach + FAR_METRES);
+    for (const { middle, radius, from, to } of stretches) {
+      const isFar = (x - middle[0]!) ** 2 + (z - middle[2]!) ** 2 > (reach + radius) ** 2;
+      const numbers = isFar ? middle : packed;
+      const count = isFar ? (to - from) / PACKED_NUMBERS : 1;
+      const end = isFar ? PACKED_NUMBERS : to;
+      for (let at = isFar ? 0 : from; at < end; at += PACKED_NUMBERS) {
+        const right = x - numbers[at]!;
+        const forward = z - numbers[at + 2]!;
+        const squared = right * right + forward * forward;
+        if (!isFar && squared < nearest) {
+          nearest = squared;
+          nearestSample = at / PACKED_NUMBERS;
+        }
+        const softened = squared + 4;
+        const weight = count / (softened * softened);
+        weightSum += weight;
+        heightSum += weight * numbers[at + 1]!;
+        const d = right * numbers[at + 3]! + forward * numbers[at + 4]!;
+        const rightShare = d >= 6 ? 1 : d <= -6 ? 0 : (d / 6 + 1) / 2;
+        cliffSum += weight * (numbers[at + 5]! + numbers[at + 6]! * rightShare);
+        flatSum += weight * (numbers[at + 7]! + numbers[at + 8]! * rightShare);
       }
-      const softened = squared + 4;
-      const weight = 1 / (softened * softened);
-      weightSum += weight;
-      heightSum += weight * packed[at + 1]!;
-      const d = right * packed[at + 3]! + forward * packed[at + 4]!;
-      const rightShare = d >= 6 ? 1 : d <= -6 ? 0 : (d / 6 + 1) / 2;
-      cliffSum += weight * (packed[at + 5]! + packed[at + 6]! * rightShare);
     }
     const { tea } = samples[nearestSample]!;
+    const built = townShare(samples[nearestSample]!) * (1 - smoothstep(Math.sqrt(nearest), ...TOWN_REACH));
     const distance = Math.sqrt(nearest);
-    const wild = smoothstep(distance, 20, 95);
+    const wild = road.route.circuit ? smoothstep(distance, flatTo, risenAt) : smoothstep(distance, 20, 95);
     const garden = land.gardenAt(x, z);
+    const flat = flatSum / weightSum;
+    const rise = THREE.MathUtils.lerp(smoothstep(distance, 10, 32), smoothstep(distance, flatTo, risenAt), flat);
     const slope = THREE.MathUtils.lerp(
       -13 * smoothstep(distance, 9, 34) + wild * (hills(x, z) * 0.5 - 6),
-      THREE.MathUtils.lerp(11 * smoothstep(distance, 10, 32) + wild * (hills(x, z) + 16), gardenHeight(distance), garden),
+      THREE.MathUtils.lerp(11 * rise + FLAT_LIFT * flat + wild * (hills(x, z) + 16), gardenHeight(distance), garden),
       cliffSum / weightSum,
     );
     const lawn = Math.max(land.shareAt(x, z), (garden * cliffSum) / weightSum);
-    const ground = land.level(x, z, heightSum / weightSum - 2 + slope) - lawn * LAWN_DEPTH;
-    const height = lake ? lake.shape(x, z, ground, samples[nearestSample]!.y) : ground;
-    return { distance, tea: tea * (1 - lawn), lawn, height };
+    // A town lies level with its streets, well past the last house.
+    const rolling = land.level(x, z, heightSum / weightSum - 2 + slope) - lawn * LAWN_DEPTH;
+    const ground = THREE.MathUtils.lerp(rolling, heightSum / weightSum - TOWN_DEPTH, built);
+    const shored = lake ? lake.shape(x, z, ground, samples[nearestSample]!.y) : ground;
+    const height = river ? river.shape(x, z, shored) : shored;
+    return { distance, tea: tea * (1 - lawn), lawn, height, built };
   };
 
+  const distanceToRoad = (x: number, z: number) => {
+    let nearest = Infinity;
+    for (const { middle, radius, from, to } of stretches) {
+      if ((x - middle[0]!) ** 2 + (z - middle[2]!) ** 2 > (nearest + radius) ** 2) continue;
+      for (let at = from; at < to; at += PACKED_NUMBERS) {
+        nearest = Math.min(nearest, Math.sqrt((x - packed[at]!) ** 2 + (z - packed[at + 2]!) ** 2));
+      }
+    }
+    return nearest;
+  };
+
+  /** Where a point lies beside a sample, or null when it is beside another one or too far away. */
+  const besideSample = (sample: (typeof samples)[number], x: number, z: number, farthest: number, halfLength = ROAD_SAMPLE_SPACING / 2) => {
+    const right = x - sample.x;
+    const forward = z - sample.z;
+    if (right ** 2 + forward ** 2 > (farthest + ROAD_SAMPLE_SPACING) ** 2) return null;
+    const d = right * Math.cos(sample.heading) + forward * Math.sin(sample.heading);
+    const along = right * Math.sin(sample.heading) - forward * Math.cos(sample.heading);
+    // Beside a bend the samples fan out, so each one covers more ground on the outside.
+    const reach = halfLength * (1 + Math.abs(d * sample.curvature)) + 0.5;
+    return Math.abs(d) > farthest || Math.abs(along) > reach ? null : { d, along };
+  };
+
+  const dam = road.route.water?.dam;
+  const damSamples = samples.flatMap((sample) => {
+    const { s, way } = sample;
+    return lake && dam && way === road && s >= dam.start && s <= dam.end ?[{ sample, top: lake.damFace(s, 0), toe: lake.damFace(s, 1) }] : [];
+  });
+  /** The higher of the two samples around a point, so it is never below the face that is drawn between them. */
+  const damHeightAt = (x: number, z: number) => {
+    let height = -Infinity;
+    for (const { sample, top, toe } of damSamples) {
+      const across = (besideSample(sample, x, z, toe.d, ROAD_SAMPLE_SPACING)?.d ?? 0) * dam!.side;
+      if (across < top.d) continue;
+      height = Math.max(height, sample.y + THREE.MathUtils.mapLinear(across, top.d, toe.d, top.y, toe.y));
+    }
+    return height;
+  };
+
+  const clearances = new Map<Road, Clearance>([[road, clearOfFork(road)]]);
+  if (branch) clearances.set(branch, clearOfRoad(road));
+
   const groundAt = (x: number, z: number) => {
-    let height = Math.max(surfaceAt(x, z).height, lake && lake.outside(x, z) <= 0 ? lake.level : -Infinity);
-    samples.forEach((sample, index) => {
-      const right = x - sample.x;
-      const forward = z - sample.z;
-      if (right ** 2 + forward ** 2 > (BANK_REACH + ROAD_SAMPLE_SPACING) ** 2) return;
-      const d = right * Math.cos(sample.heading) + forward * Math.sin(sample.heading);
-      const along = right * Math.sin(sample.heading) - forward * Math.cos(sample.heading);
-      // Beside a bend the samples fan out, so each one covers more ground on the outside.
-      const reach = (ROAD_SAMPLE_SPACING / 2) * (1 + Math.abs(d * sample.curvature)) + 0.5;
-      if (Math.abs(d) > BANK_REACH || Math.abs(along) > reach) return;
-      const s = road.start + index * ROAD_SAMPLE_SPACING + along;
-      const bank = bankAt(road, s, d);
-      height = Math.max(height, road.at(s).y + (Math.abs(d) < BARRIER_OFFSET ? 0 : bank));
-    });
+    const waterHeight = lake && lake.outside(x, z) <= 0 ? lake.level : -Infinity;
+    const riverHeight = river && river.outside(x, z) <= 0 ? river.levelAt(x, z) : -Infinity;
+    let height = Math.max(surfaceAt(x, z).height, hillAt(x, z), waterHeight, riverHeight, damHeightAt(x, z));
+    const readSample = (sample: (typeof samples)[number]) => {
+      const beside = besideSample(sample, x, z, BANK_REACH);
+      if (!beside) return;
+      const { d, along } = beside;
+      const s = sample.s + along;
+      const bank = bankAt(sample.way, s, d);
+      const { y } = sample.way.at(s);
+      height = Math.max(height, Math.abs(d) < BARRIER_OFFSET ? y : Math.min(y + bank, clearances.get(sample.way)!.ceiling(x, z)));
+    };
+    for (const { middle, radius, from, to } of stretches) {
+      if (Math.hypot(x - middle[0]!, z - middle[2]!) > radius + BANK_REACH + ROAD_SAMPLE_SPACING) continue;
+      for (let index = from / PACKED_NUMBERS; index < to / PACKED_NUMBERS; index++) readSample(samples[index]!);
+    }
     return height;
   };
 
@@ -226,8 +391,8 @@ export function createTerrain(road: Road): Terrain {
 
   const positions: number[] = [];
   const colors: number[] = [];
-  const uvs: number[] = [];
   const teaShares: number[] = [];
+  const wildShares: number[] = [];
   const indices: number[] = [];
   const color = new THREE.Color();
   const isFar: boolean[] = [];
@@ -235,13 +400,14 @@ export function createTerrain(road: Road): Terrain {
     for (let column = 0; column < columns; column++) {
       const x = left + column * GRID_SPACING;
       const z = back + row * GRID_SPACING;
-      const { height, distance, tea, lawn } = surfaceAt(x, z);
+      const toRoad = distanceToRoad(x, z);
+      isFar.push(toRoad > DRAWN_REACH);
+      const { height, distance, tea, lawn, built } = toRoad > DRAWN_REACH + 2 * GRID_SPACING ? NOT_DRAWN : surfaceAt(x, z);
       positions.push(x, height, z);
-      isFar.push(distance > DRAWN_REACH);
-      uvs.push(x / TEA_TILE, z / TEA_TILE);
       teaShares.push(tea);
+      wildShares.push(smoothstep(distance, 22, 80) * (1 - 0.95 * tea) * (1 - lawn) * (1 - built));
       const patch = 0.5 + 0.5 * Math.sin(x / 38) * Math.sin(z / 44);
-      color.copy(GRASS).lerp(TEA, patch * 0.8).lerp(FOREST, smoothstep(distance, 45, 120)).lerp(TEA_ROWS, tea).lerp(LAWN, lawn);
+      color.copy(GRASS).lerp(TEA, patch * 0.8).lerp(FOREST, smoothstep(distance, 45, 120)).lerp(TEA_ROWS, tea).lerp(LAWN, lawn).lerp(YARD, built * 0.6);
       colors.push(color.r, color.g, color.b);
     }
   }
@@ -253,21 +419,32 @@ export function createTerrain(road: Road): Terrain {
     }
   }
 
+  /** The height of the drawn triangles, which cut across steep edges. */
+  const hillAt = (x: number, z: number) => {
+    const across = (x - left) / GRID_SPACING;
+    const along = (z - back) / GRID_SPACING;
+    const [column, row] = [Math.floor(across), Math.floor(along)];
+    const corner = row * columns + column;
+    const isOnGrid = column >= 0 && row >= 0 && column + 1 < columns && row + 1 < rows;
+    if (!isOnGrid || [corner, corner + 1, corner + columns, corner + columns + 1].some((at) => isFar[at])) return -Infinity;
+    const [u, v] = [across - column, along - row];
+    const y = (at: number) => positions[at * 3 + 1]!;
+    if (u + v <= 1) return y(corner) * (1 - u - v) + y(corner + 1) * u + y(corner + columns) * v;
+    return y(corner + columns + 1) * (u + v - 1) + y(corner + 1) * (1 - v) + y(corner + columns) * (1 - u);
+  };
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const hasTea = teaShares.some((share) => share > 0);
-  if (hasTea) {
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setAttribute("teaShare", new THREE.Float32BufferAttribute(teaShares, 1));
-  }
+  geometry.setAttribute("teaShare", new THREE.Float32BufferAttribute(teaShares, 1));
+  geometry.setAttribute("wild", new THREE.Float32BufferAttribute(wildShares, 1));
   return {
-    mesh: new THREE.Mesh(geometry, hasTea ? teaHillMaterial() : new THREE.MeshLambertMaterial({ vertexColors: true })),
+    mesh: reflected(new THREE.Mesh(geometry, hillMaterial())),
     heightAt: (x, z) => surfaceAt(x, z).height,
     groundAt,
-    distanceToRoad: (x, z) => surfaceAt(x, z).distance,
+    distanceToRoad,
   };
 }
 
@@ -426,6 +603,33 @@ function reliefOf(source: THREE.CanvasTexture, strength: number): THREE.CanvasTe
   return relief;
 }
 
+/** The tops of the light stones are polished, and the dark bitumen between them is dull. */
+function polishOf(source: THREE.CanvasTexture): THREE.CanvasTexture {
+  const { width, height } = source.image;
+  const { data } = source.image.getContext("2d")!.getImageData(0, 0, width, height);
+  const polish = paintTexture(width, height, [1, 1], (context) => {
+    fillPixels(context, (u, v) => {
+      const stone = data[(Math.round(v * height) * width + Math.round(u * width)) * 4]! / 255;
+      const rough = 255 * (1 - 0.4 * smoothstep(stone, 0.45, 0.68));
+      return [255, rough, 255];
+    });
+  });
+  polish.repeat.copy(source.repeat);
+  polish.colorSpace = THREE.NoColorSpace;
+  return polish;
+}
+
+/** Noise for where water gathers, and the grain of the stones. switchWetMaps makes the puddles from it. */
+function puddleTexture(): THREE.DataTexture {
+  const texture = drawData((u, v) => [
+    0.65 * tileNoise(u, v, 6, 5, 41) + 0.35 * tileNoise(u, v, 16, 11, 43),
+    0.65 + 0.35 * tileNoise(u, v, 128, 128, 47),
+    1,
+  ]);
+  texture.repeat.setScalar(1 / PUDDLE_TILE);
+  return texture;
+}
+
 /** White paint, with holes where tyres and rain took it off. */
 function paintWearTexture(): THREE.CanvasTexture {
   return paintTexture(256, 256, [1.85, 1.85], (context) => {
@@ -532,7 +736,9 @@ function railTexture(): THREE.CanvasTexture {
       const blotch = noise(u * 4, v * 128, 128) * 0.6 + noise(u * 16, v * 512, 512) * 0.4;
       const nearSource = 0.2 * (1 - smoothstep(toJoint, 0, 0.5)) + 0.16 * (1 - smoothstep(u, 0, 0.3));
       const rust = smoothstep(blotch + nearSource, 0.8, 0.98) * 0.7;
-      const zinc = 178 + 50 * noise(u * 8, v * 256, 256) - 45 * (1 - smoothstep(u, 0, 0.35));
+      const ageOfPanel = 16 * noise(3, Math.floor(v * RAIL_PANELS_IN_TEXTURE), RAIL_PANELS_IN_TEXTURE);
+      const scratches = 14 * noise(u * 30, v * 24, 24) + 7 * noise(u * 32, v * 1024, 1024);
+      const zinc = 180 + ageOfPanel + scratches - 38 * (1 - smoothstep(u, 0, 0.35));
       return [
         THREE.MathUtils.lerp(zinc, 122, rust),
         THREE.MathUtils.lerp(zinc, 74, rust),
@@ -586,58 +792,18 @@ function damageGeometry(road: Road): THREE.BufferGeometry {
 }
 
 /** Hedges seen from far away: bright tops, dark gaps between the rows and a footpath now and then. */
-function teaRowsTexture(): THREE.CanvasTexture {
-  const rows = 12;
-  return paintTexture(512, 512, [1, 1], (context) => {
-    fillPixels(context, (u, v) => {
-      const bend = 0.7 * noise(u * 3, v * 3, 3);
-      const row = Math.abs((((v * rows + bend) % 1) + 1) % 1 - 0.5) * 2;
-      const bush = 0.7 + 0.45 * noise(u * 36, v * 36, 36);
-      const path = smoothstep(Math.abs(u - 0.5), 0.004, 0.014);
-      const light = 255 * Math.min((0.74 + 0.26 * smoothstep(1 - row, 0, 0.7)) * bush * (0.75 + 0.25 * path), 1);
-      return [light, light, light];
-    });
-  });
-}
-
-function teaHillMaterial(): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ map: teaRowsTexture(), vertexColors: true });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float teaShare;\nvarying float vTeaShare;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTeaShare = teaShare;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vTeaShare;")
-      .replace("#include <map_fragment>", "diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vTeaShare);");
-  };
-  return material;
-}
-
-/** Grass on gentle ground and bare rock on steep ground, in one draw call. */
-function vergeMaterial(): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ map: groundTexture(), vertexColors: true });
-  const cliffMap = { value: cliffTexture() };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.cliffMap = cliffMap;
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float rockShare;\nvarying float vRockShare;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRockShare = rockShare;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D cliffMap;\nvarying float vRockShare;")
-      .replace(
-        "#include <map_fragment>",
-        "diffuseColor.rgb *= mix(texture2D(map, vMapUv).rgb, texture2D(cliffMap, vMapUv).rgb, vRockShare);",
-      );
-  };
-  return material;
-}
-
 const BANK_OFFSETS = [TARMAC_HALF_WIDTH, 4.6, 5.8, 6.6, 7.5, 8.7, 10, 12, 14, 16.5, 19, 22, 25];
 
-function bankGeometry(road: Road, side: -1 | 1): THREE.BufferGeometry {
+function bankGeometry(road: Road, side: -1 | 1, clearance?: Clearance): THREE.BufferGeometry {
   const rockShares: number[] = [];
+  const roadGaps: number[] = [];
   const fromLeft = side > 0 ? BANK_OFFSETS : BANK_OFFSETS.map((offset) => -offset).reverse();
-  const heightAt = (s: number, d: number) => bankAt(road, s, d);
+  const heightAt = (s: number, d: number) => {
+    const bank = bankAt(road, s, d);
+    if (!clearance) return bank;
+    const { x, y, z } = road.toWorld(s, d);
+    return Math.min(bank, clearance.ceiling(x, z) - y);
+  };
   const geometry = ribbon(road, fromLeft.map((d) => ({ d, y: 0 })), road.start, road.end, 2, {
     height: heightAt,
     color: (s, d) => {
@@ -645,16 +811,25 @@ function bankGeometry(road: Road, side: -1 | 1): THREE.BufferGeometry {
       const rock = smoothstep(steepness + (noise(s / 7, d / 3) - 0.5) * 0.9, 0.5, 0.85);
       const lawn = smoothstep(lawnShareAt(road, s, d), 0.1, 0.5) * smoothstep(Math.abs(d), 5, 7);
       rockShares.push(rock * (1 - road.teaShareAt(s)) * (1 - lawn));
+      roadGaps.push(Math.abs(d) - TARMAC_HALF_WIDTH);
       const light = 0.75 + 0.5 * noise(s / 11, d / 5 + 20);
       const dry = noise(s / 23, d / 9 + 60) * (1 - lawn);
       return [light * (0.9 + 0.25 * dry + 0.3 * lawn), light * (1 + 0.75 * lawn), light * (1 - 0.2 * dry)];
     },
   });
   geometry.setAttribute("rockShare", new THREE.Float32BufferAttribute(rockShares, 1));
+  geometry.setAttribute("roadGap", new THREE.Float32BufferAttribute(roadGaps, 1));
   return geometry;
 }
 
-export function createRoadSurface(road: Road): THREE.Group {
+export interface SurfaceOptions {
+  /** What the other way of a fork needs left free. */
+  clearance?: Clearance;
+  /** Without it, a narrow road has no line down its middle. */
+  hasCentreLine?: boolean;
+}
+
+export function createRoadSurface(road: Road, { clearance, hasCentreLine = true }: SurfaceOptions = {}): THREE.Group {
   const { speedBumps, wetZone } = road.route;
   const group = new THREE.Group();
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
@@ -671,23 +846,30 @@ export function createRoadSurface(road: Road): THREE.Group {
   const map = asphaltTexture();
   const normalMap = reliefOf(map, 1.6);
   const tarmac = { map, normalMap, vertexColors: true };
-  const dry = new THREE.MeshStandardMaterial({ ...tarmac, color: 0x8d8982, roughness: 0.68 });
+  const dry = new THREE.MeshStandardMaterial({ ...tarmac, color: 0x8d8982, roughness: 0.8, roughnessMap: polishOf(map) });
+  dry.onBeforeCompile = switchRoughness;
   const wet = new THREE.MeshStandardMaterial({
-    ...tarmac, color: 0x565452, roughness: 0.3, metalness: 0.15, normalScale: new THREE.Vector2(0.35, 0.35),
+    ...tarmac, color: 0x565452, roughness: 0.42, metalness: 0.15, normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: puddleTexture(),
   });
+  wet.onBeforeCompile = (shader) => {
+    switchWetMaps(shader);
+    reflectOnRoad(shader);
+  };
   const lanes = [-3.2, -2.75, -2.35, -1.6, -0.85, 0, 0.85, 1.6, 2.35, 2.75, 3.2].map((d) => ({ d, y: 0 }));
   const surface = { color: tarmacShade };
   add(ribbon(road, lanes, road.start, wetZone.start, 2, surface), dry);
   add(ribbon(road, lanes, wetZone.start, wetZone.end, 2, surface), wet);
   add(ribbon(road, lanes, wetZone.end, road.end, 2, surface), dry);
 
-  const verge = vergeMaterial();
-  for (const side of [1, -1] as const) add(bankGeometry(road, side), verge);
+  const verge = landMaterial({ ground: groundTexture(), cliff: cliffTexture() });
+  // One mesh for each kind of thing on both sides, which splitting by ground then draws once for each square.
+  reflected(add(mergeGeometries([1, -1].map((side) => bankGeometry(road, side as -1 | 1, clearance))), verge));
 
   // Drawn before other see-through things, so rain and spray stay in front of the road.
   const flat = { transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true };
   const damage = new THREE.MeshLambertMaterial({ ...flat, map: damageTexture(), polygonOffsetFactor: -1 });
-  add(damageGeometry(road), damage).renderOrder = -2;
+  if (!road.route.circuit) add(damageGeometry(road), damage).renderOrder = -2;
 
   const paint = new THREE.MeshLambertMaterial({ ...flat, map: paintWearTexture(), polygonOffsetFactor: -2 });
   const worn = { color: (s: number, d: number) => [1, 1, 1, 0.55 + 0.45 * smoothstep(noise(s / 6, d + 100), 0.2, 0.6)] };
@@ -696,7 +878,7 @@ export function createRoadSurface(road: Road): THREE.Group {
     lines.push(ribbon(road, strip(side * EDGE_LINE_OFFSET, LINE_WIDTH, 0.012), road.start, road.end, 2, worn));
   }
   const { spacing, dash } = CENTER_LINE;
-  for (let s = Math.ceil(road.start / spacing) * spacing; s + dash < road.end; s += spacing) {
+  for (let s = Math.ceil(road.start / spacing) * spacing; hasCentreLine && s + dash < road.end; s += spacing) {
     lines.push(ribbon(road, strip(0, LINE_WIDTH, 0.012), s, s + dash, 1.5, worn));
   }
   add(mergeGeometries(lines), paint).renderOrder = -1;
@@ -704,14 +886,15 @@ export function createRoadSurface(road: Road): THREE.Group {
   const zinc = { color: 0xd3d6d6, metalness: 0.35, roughness: 0.55 };
   const rail = new THREE.MeshStandardMaterial({ ...zinc, map: railTexture(), side: THREE.DoubleSide });
   const waves = [[0, 0], [0.12, 0.07], [0.3, 0.07], [0.44, 0.01], [0.56, 0.01], [0.7, 0.07], [0.88, 0.07], [1, 0]] as const;
-  for (const side of [-1, 1]) {
+  const rails = [-1, 1].flatMap((side) => {
     const profile = waves.map(([share, bulge]) => ({
       d: side * (RAIL_OFFSET - bulge),
       y: THREE.MathUtils.lerp(RAIL_BOTTOM, RAIL_TOP, share),
     }));
-    for (const { start, end } of railStretches(road, side)) add(ribbon(road, profile, start, end, 2), rail);
-  }
-  group.add(createRailPosts(road, new THREE.MeshStandardMaterial({ ...zinc, color: 0x8f908d })));
+    return railStretches(road, side, clearance).map(({ start, end }) => ribbon(road, profile, start, end, 2));
+  });
+  if (rails.length > 0) add(mergeGeometries(rails), rail);
+  group.add(createRailPosts(road, new THREE.MeshStandardMaterial({ ...zinc, color: 0x8f908d }), clearance));
 
   const yellow = new THREE.MeshLambertMaterial({ color: 0xf2b714 });
   const black = new THREE.MeshLambertMaterial({ color: 0x1b1c1e });
@@ -731,19 +914,63 @@ export function createRoadSurface(road: Road): THREE.Group {
 }
 
 /** The barrier between its openings. It starts and ends at a post. */
-export function railStretches(road: Road, side: number): Stretch[] {
-  const edges = [road.start, ...road.openings(side).flatMap(({ start, end }) => [start, end]), road.end];
-  return Array.from({ length: edges.length / 2 }, (_, index) => ({ start: edges[index * 2]!, end: edges[index * 2 + 1]! }))
-    .filter(({ start, end }) => end > start);
+export function railStretches(road: Road, side: number, clearance?: Clearance): Stretch[] {
+  const town = townOf(road);
+  // The rail is not drawn across a side street. The bike is still held to the road there.
+  const gaps: Stretch[] = [];
+  const wanted = [
+    ...(clearance ? inTheWay(road, side, clearance) : []),
+    ...junctionsOf(road).filter((at) => at.sides.includes(side as -1 | 1)).map(({ s, half }) => ({ start: s - half - 1, end: s + half + 1 })),
+  ].sort((a, b) => a.start - b.start);
+  for (const { start, end } of wanted) {
+    const last = gaps.at(-1);
+    if (last && start <= last.end) gaps[gaps.length - 1] = { start: last.start, end: Math.max(last.end, end) };
+    else gaps.push({ start, end });
+  }
+  const stretches = road.rails(side).flatMap((rail) => gaps.reduce(
+    (left, gap) => left.flatMap(({ start, end }) => [{ start, end: Math.min(end, gap.start) }, { start: Math.max(start, gap.end), end }])
+      .filter(({ start, end }) => end > start),
+    [rail],
+  ));
+  // The top of a dam has its own wall and fence, drawn with the water.
+  const dam = road.route.water?.dam;
+  const atPost = (s: number) => Math.round(s / RAIL_PANEL) * RAIL_PANEL;
+  const offDam = dam
+    ? stretches.flatMap(({ start, end }) => [{ start, end: Math.min(end, atPost(dam.start)) }, { start: Math.max(start, atPost(dam.end)), end }])
+    : stretches;
+  // A bridge has a railing of its own, drawn with the river.
+  const river = riverLand(road);
+  const bridges = river ? [river.data.channel.bridge, river.data.river.bridge] : [];
+  const offBridges = bridges.reduce((left, bridge) => {
+    const [from, to] = [Math.floor(bridge.start / RAIL_PANEL) * RAIL_PANEL, Math.ceil(bridge.end / RAIL_PANEL) * RAIL_PANEL];
+    return left.flatMap(({ start, end }) => [{ start, end: Math.min(end, from) }, { start: Math.max(start, to), end }])
+      .filter(({ start, end }) => end > start);
+  }, offDam);
+  // A town has a kerb and pavements instead of a barrier.
+  const offTown = town
+    ? offBridges.flatMap(({ start, end }) => [{ start, end: Math.min(end, town.start) }, { start: Math.max(start, town.end), end }])
+    : offBridges;
+  return offTown.filter(({ start, end }) => end > start);
+}
+
+/** Where the rail would stand on the other way of a fork. */
+function inTheWay(road: Road, side: number, clearance: Clearance): Stretch[] {
+  const gaps: Stretch[] = [];
+  const first = Math.ceil(road.start / RAIL_PANEL) * RAIL_PANEL;
+  for (let s = first; s <= road.end; s += RAIL_PANEL) {
+    const { x, z } = road.toWorld(s, side * RAIL_OFFSET);
+    if (clearance.isOnOtherRoad(x, z, 1)) gaps.push({ start: s - RAIL_PANEL, end: s + RAIL_PANEL });
+  }
+  return gaps;
 }
 
 const POSTS_PER_MESH = 60;
 
 /** Posts in short stretches of road, so the ones out of view are skipped. */
-function createRailPosts(road: Road, material: THREE.Material): THREE.Group {
+function createRailPosts(road: Road, material: THREE.Material, clearance?: Clearance): THREE.Group {
   const group = new THREE.Group();
   const post = new THREE.BoxGeometry(0.1, 0.9, 0.1);
-  const places = [-1, 1].flatMap((side) => railStretches(road, side).flatMap(({ start, end }) => {
+  const places = [-1, 1].flatMap((side) => railStretches(road, side, clearance).flatMap(({ start, end }) => {
     const first = Math.ceil(start / RAIL_PANEL);
     return Array.from({ length: Math.floor(end / RAIL_PANEL) - first + 1 }, (_, index) => ({ side, s: (first + index) * RAIL_PANEL }));
   }));

@@ -1,0 +1,132 @@
+def wave(a, p) = (abs(a)**p) * (1 if a>=0 else -1)
+def torso_pt(rx, front, back, y0, g, a) = ((rx+g)*wave(cos(a),0.86), y0+((back+g) if sin(a)>=0 else (front+g))*wave(sin(a),0.86))
+def torso_part(g, rows, n=14) = loft([(z,[torso_pt(rx,front,back,y0,g,2*pi*i/n) for i in range(n)]) for (z,rx,front,back,y0) in rows]) | rot(10,0,0) | move(0,0.32,0.87)
+def singlet(part) = part | mat("jacket", color=(0.86,0.85,0.82), roughness=0.92)
+def sarong(part) = part | mat("sarong", color=(0.98,0.96,0.94), roughness=0.9)
+def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
+def foam(part) = part | mat("sandal_foam", color=(0.88,0.87,0.83), roughness=0.88)
+def strap_mat(part) = part | mat("fabric", color=(0.12,0.38,0.52), roughness=0.75)
+def torso(part) = part | group("torso", pivot=(0,0.32,0.87))
+
+# Fitted white cotton singlet torso from waist tuck to chest (<=8cm spacing around z=0.24 for waist fold).
+singlet_rows = [
+  (0.030,0.160,0.118,0.126,0.002),
+  (0.095,0.156,0.118,0.122,0.000),
+  (0.165,0.158,0.119,0.124,0.002),
+  (0.240,0.172,0.121,0.129,0.006),
+  (0.320,0.190,0.124,0.135,0.008),
+  (0.390,0.200,0.119,0.133,0.003),
+  (0.422,0.196,0.113,0.128,-0.002),
+]
+# Bare skin upper chest, sloping shoulders, upper back and lower neck emerging cleanly from the singlet.
+skin_upper_rows = [
+  (0.380,0.191,0.110,0.122,0.002),
+  (0.432,0.206,0.104,0.118,-0.004),
+  (0.478,0.212,0.094,0.110,-0.008),
+  (0.518,0.182,0.080,0.096,-0.014),
+  (0.550,0.130,0.067,0.083,-0.014),
+  (0.585,0.071,0.056,0.066,0.004),
+  (0.632,0.055,0.046,0.052,0.006),
+]
+# Rolled sarung waistband ("gulungan sarung") hugging the hips cleanly in both seated and standing poses.
+waist_rows = [
+  (-0.075,0.176,0.126,0.128,0.002),
+  (-0.022,0.180,0.130,0.134,0.002),
+  (0.038,0.175,0.130,0.134,0.002),
+  (0.082,0.165,0.123,0.129,0.001),
+]
+# Singlet shoulder straps computed strictly OUTSIDE the skin_upper loft surface (+9mm clearance, zero clipping).
+def skin_surface_pt(z, rx, front, back, y0, s, frac_x, is_back, g) = [
+  (s*(rx+g)*wave(cx, 0.86), y0 + ((back+g) if is_back else -(front+g))*wave(sy, 0.86), z)
+  for cx in [min(0.92, max(0.20, frac_x))]
+  for sy in [sqrt(max(0.04, 1 - cx*cx))]
+][0]
+def strap_sheet(s) = sheet([
+  [skin_surface_pt(0.405,0.198,0.115,0.128,-0.001, s, f, false, 0.005) for f in [0.36, 0.56, 0.76]],
+  [skin_surface_pt(0.448,0.208,0.102,0.116,-0.005, s, f, false, 0.007) for f in [0.40, 0.56, 0.72]],
+  [skin_surface_pt(0.492,0.202,0.089,0.105,-0.010, s, f, false, 0.008) for f in [0.45, 0.58, 0.71]],
+  [skin_surface_pt(0.530,0.164,0.076,0.091,-0.016, s, f, false, 0.015) for f in [0.54, 0.68, 0.82]],
+  [(s*0.092, -0.020, 0.576), (s*0.114, -0.018, 0.567), (s*0.136, -0.016, 0.553)],
+  [skin_surface_pt(0.530,0.164,0.076,0.091,-0.016, s, f, true,  0.015) for f in [0.54, 0.68, 0.82]],
+  [skin_surface_pt(0.492,0.202,0.089,0.105,-0.010, s, f, true,  0.008) for f in [0.45, 0.58, 0.71]],
+  [skin_surface_pt(0.448,0.208,0.102,0.116,-0.005, s, f, true,  0.007) for f in [0.40, 0.56, 0.72]],
+  [skin_surface_pt(0.405,0.198,0.115,0.128,-0.001, s, f, true,  0.005) for f in [0.36, 0.56, 0.76]],
+], t=0.005) | rot(10,0,0) | move(0,0.32,0.87) | smooth(60)
+
+# Upper-back singlet scoop following the exact back surface of skin_upper (+5mm).
+back_scoop = sheet([
+  [skin_surface_pt(0.405,0.198,0.115,0.128,-0.001, 1 if fx>=0 else -1, abs(fx), true, 0.004) for fx in [-0.62, -0.31, 0.0, 0.31, 0.62]],
+  [skin_surface_pt(0.456,0.209,0.100,0.114,-0.006, 1 if fx>=0 else -1, abs(fx), true, 0.006) for fx in [-0.62, -0.31, 0.0, 0.31, 0.62]],
+], t=0.005) | rot(10,0,0) | move(0,0.32,0.87) | smooth(60)
+
+# Smooth bare arms tucked naturally into the sloping shoulders.
+def limb(points, scales, segs=8, cap="round") = sweep(ellipse2d(1.0,1.0,segs=segs), points, scales=scales, cap=cap) | smooth(60)
+def upper_arm(s) = limb([(s*x,y,z) for (x,y,z) in [(0.135,0.230,1.334),(0.168,0.228,1.332),(0.198,0.214,1.314),(0.228,0.185,1.280),(0.262,0.142,1.230),(0.335,0.050,1.130)]],[0.042,0.056,0.063,0.062,0.057,0.048],segs=8) | skin()
+def lower_arm(s) = sweep(ellipse2d(1.0,0.9,segs=10), [(s*(0.335-0.020*t),0.05-0.295*t,1.13-0.035*t) for t in [-0.10,0,0.16,0.34,0.56,0.75,0.81,0.90]], scales=[0.030,0.048,0.0515,0.0490,0.0420,0.0368,0.0335,0.0220], cap="flat") | smooth(80) | skin()
+
+# Sarung wrapped around thighs and shins (loose traditional drape), revealing bare lower ankles above flip-flops.
+def thigh_sarong(s) = limb([(s*(0.09+0.095*t/4),0.30-0.39*t/4,0.90-0.10*t/4) for t in range(5)],[0.114,0.108,0.098,0.090,0.084],segs=8,cap="round") | sarong()
+def shin_sarong(s) = limb([(s*(0.185-0.015*t/3),-0.09,0.80-0.215*t/3) for t in range(4)],[0.082,0.079,0.080,0.084],segs=8,cap="flat") | sarong()
+def shin_ankle(s) = limb([(s*(0.173-0.008*t/2),-0.09,0.61-0.125*t/2) for t in range(3)],[0.048,0.042,0.038],segs=8,cap="flat") | skin()
+
+# Rounded foot-shaped flip-flop sole (extruded along Z in XY plane) + bare foot + V-strap.
+def sole_outline(s) = [
+  (s*0.034,  0.006),
+  (s*0.046, -0.045),
+  (s*0.050, -0.145),
+  (s*0.052, -0.230),
+  (s*0.034, -0.282),
+  (s*0.000, -0.292),
+  (s*-0.036,-0.280),
+  (s*-0.048,-0.220),
+  (s*-0.046,-0.130),
+  (s*-0.042,-0.040),
+  (s*-0.030, 0.006),
+  (s*0.000,  0.014),
+]
+def sandal_sole(s) = extrude2d(sole_outline(s), 0.382, 0.399, plane="xy") | move(s*0.168,0,0) | foam()
+def sandal_tread(s) = extrude2d(sole_outline(s), 0.376, 0.383, plane="xy") | move(s*0.168,0,0) | strap_mat()
+def bare_foot(s) = extrude2d([
+  (0.000,0.399),(-0.264,0.399),(-0.275,0.411),(-0.266,0.425),(-0.205,0.439),(-0.145,0.468),(-0.126,0.502),(-0.052,0.502),(-0.034,0.462),(-0.002,0.436)
+],-0.038,0.038,plane="yz") | bevel(all,0.012,segs=1) | move(s*0.168,0,0) | smooth(48) | skin()
+def sandal_strap(s) = [
+  tube([
+    (s*0.168-s*0.044,-0.105,0.398),
+    (s*0.168-s*0.039,-0.155,0.448),
+    (s*0.168-s*0.015,-0.224,0.438),
+    (s*0.168+s*0.038,-0.155,0.448),
+    (s*0.168+s*0.044,-0.105,0.398),
+  ], r=0.0068, segs=5) | smooth(48),
+  tube([
+    (s*0.168-s*0.015,-0.224,0.438),
+    (s*0.168-s*0.015,-0.226,0.395),
+  ], r=0.0055, segs=5),
+] | strap_mat()
+
+singlet_body = torso_part(0, singlet_rows, 14) | smooth(60) | singlet() | torso()
+skin_upper = torso_part(0, skin_upper_rows, 14) | smooth(60) | skin() | torso()
+strap_l = strap_sheet(1) | singlet() | torso()
+strap_r = strap_sheet(-1) | singlet() | torso()
+back_panel = back_scoop | singlet() | torso()
+sarong_waist = torso_part(0, waist_rows, 14) | smooth(60) | sarong() | torso()
+
+upper_arm_left_part = upper_arm(1) | group("upper_arm_left", pivot=(0.200,0.225,1.355))
+upper_arm_right_part = upper_arm(-1) | group("upper_arm_right", pivot=(-0.200,0.225,1.355))
+lower_arm_left_part = lower_arm(1) | group("lower_arm_left", pivot=(0.335,0.05,1.13))
+lower_arm_right_part = lower_arm(-1) | group("lower_arm_right", pivot=(-0.335,0.05,1.13))
+
+thigh_left_part = thigh_sarong(1) | group("thigh_left", pivot=(0.09,0.30,0.90))
+thigh_right_part = thigh_sarong(-1) | group("thigh_right", pivot=(-0.09,0.30,0.90))
+shin_sarong_left = shin_sarong(1) | group("shin_left", pivot=(0.185,-0.09,0.80))
+shin_sarong_right = shin_sarong(-1) | group("shin_right", pivot=(-0.185,-0.09,0.80))
+shin_ankle_left = shin_ankle(1) | group("shin_left", pivot=(0.185,-0.09,0.80))
+shin_ankle_right = shin_ankle(-1) | group("shin_right", pivot=(-0.185,-0.09,0.80))
+
+foot_left_part = bare_foot(1) | group("foot_left", pivot=(0.165,-0.09,0.50))
+foot_right_part = bare_foot(-1) | group("foot_right", pivot=(-0.165,-0.09,0.50))
+sole_left_part = sandal_sole(1) | group("foot_left", pivot=(0.165,-0.09,0.50))
+sole_right_part = sandal_sole(-1) | group("foot_right", pivot=(-0.165,-0.09,0.50))
+tread_left_part = sandal_tread(1) | group("foot_left", pivot=(0.165,-0.09,0.50))
+tread_right_part = sandal_tread(-1) | group("foot_right", pivot=(-0.165,-0.09,0.50))
+strap_left_part = sandal_strap(1) | group("foot_left", pivot=(0.165,-0.09,0.50))
+strap_right_part = sandal_strap(-1) | group("foot_right", pivot=(-0.165,-0.09,0.50))

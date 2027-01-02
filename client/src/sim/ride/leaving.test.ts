@@ -42,10 +42,11 @@ test("a moving bike and an open throttle do not back up", () => {
 });
 
 test("backing up steers the bike away from the barrier on either side", () => {
+  const railed = createRoad({ ...road.route, stops: [], buildings: [], bridges: [{ start: road.start, end: road.end }] });
   for (const side of [-1, 1]) {
-    const away = ride(startingState(200, side * BARRIER_OFFSET), { isBackingUp: true, steer: -side }, 4);
+    const away = ride(startingState(200, side * BARRIER_OFFSET), { isBackingUp: true, steer: -side }, 4, railed);
     expect(Math.abs(away.d)).toBeLessThan(BARRIER_OFFSET - 0.5);
-    const against = ride(startingState(200, side * BARRIER_OFFSET), { isBackingUp: true, steer: side }, 4);
+    const against = ride(startingState(200, side * BARRIER_OFFSET), { isBackingUp: true, steer: side }, 4, railed);
     expect(Math.abs(against.d)).toBeLessThanOrEqual(BARRIER_OFFSET);
     expect(against.crashes).toBe(0);
   }

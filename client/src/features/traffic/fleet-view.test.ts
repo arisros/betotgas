@@ -8,9 +8,10 @@ const piece = (name: string) => {
   return new THREE.Mesh(new THREE.BoxGeometry(), material);
 };
 
-test("a model with no repaintable part, like the bus, still splits into parts", () => {
-  const { body, paint, brake } = partsOf(new THREE.Group().add(piece("blue"), piece("brake")));
-  expect(body.getAttribute("position").count).toBe(72);
+test("a model with no repaintable part still splits into parts", () => {
+  const { body, paint, brake, signalLeft } = partsOf(new THREE.Group().add(piece("blue"), piece("brake"), piece("signal_left")));
+  expect(body.getAttribute("position").count).toBe(108);
   expect(brake.getAttribute("position").count).toBe(36);
+  expect(signalLeft.getAttribute("position").count).toBe(36);
   expect(paint.getAttribute("position")).toBeUndefined();
 });

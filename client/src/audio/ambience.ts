@@ -19,6 +19,8 @@ const BIRDS_LEVEL = 0.2;
 /** The same as the rain on screen. */
 const RAIN_FADE_LENGTH = 40;
 const FULL_WIND_SPEED = 30;
+/** Metres per second of the wind that plays when its slider moves, since a parked bike has none. */
+const SAMPLE_WIND_SPEED = 16;
 const NATURE_FADE_START = 5;
 const NATURE_FADE_END = 16;
 
@@ -152,7 +154,8 @@ export interface Surroundings {
 
 interface Layers {
   context: BaseAudioContext;
-  volume: GainNode;
+  natureVolume: GainNode;
+  friendVolume: GainNode;
   windTone: BiquadFilterNode;
   wind: GainNode;
   rain: GainNode;
@@ -167,17 +170,21 @@ export class Ambience {
 
   update({ ride, road, friends }: Surroundings, isRiding: boolean): void {
     if (!output) return;
-    this.layers ??= createLayers(output.context, output.master);
-    const { context, volume, windTone, wind, rain, nature, birds, friendVoices } = this.layers;
+    this.layers ??= createLayers(output.context, output.groups);
+    const { context, natureVolume, friendVolume, windTone, wind, rain, nature, birds, friendVoices } = this.layers;
     const now = context.currentTime;
-    const { s, speed, crashSecondsLeft } = ride;
+    const isSampling = !isRiding && output.isSampling("nature");
+    const { s, crashSecondsLeft } = ride;
+    const speed = isSampling ? SAMPLE_WIND_SPEED : ride.speed;
     const shelter = crashSecondsLeft > 0 ? WIND_NEAR_GROUND : 1;
     const gust = gustAt(now);
     const wetness = rainLevel(s, road.route.wetZone);
     const liveliness = natureLevel(speed, wetness);
     // Wind, rain and friends at once give way to each other, which keeps the full mix from clipping.
     const busyness = windLevel(speed) ** 2 + wetness ** 2 + Math.min(friendVoices.crowd, 1);
-    volume.gain.setTargetAtTime(isRiding ? 1 / Math.max(busyness - 0.25, 1) : 0, now, 0.1);
+    const share = 1 / Math.max(busyness - 0.25, 1);
+    natureVolume.gain.setTargetAtTime(isRiding || isSampling ? share : 0, now, 0.1);
+    friendVolume.gain.setTargetAtTime(isRiding ? share : 0, now, 0.1);
     windTone.frequency.setTargetAtTime(windHertz(speed) * (0.6 + gust * 0.4), now, 0.2);
     wind.gain.setTargetAtTime(windLevel(speed) * gust * WIND_LEVEL * shelter, now, 0.15);
     rain.gain.setTargetAtTime(wetness, now, 0.15);
@@ -187,15 +194,14 @@ export class Ambience {
   }
 }
 
-function createLayers(context: BaseAudioContext, destination: AudioNode): Layers {
-  const volume = new GainNode(context, { gain: 0 });
-  volume.connect(destination);
-  const silent = () => {
+function createLayers(context: BaseAudioContext, groups: Record<"nature" | "others", AudioNode>): Layers {
+  const silentInto = (destination: AudioNode) => {
     const gain = new GainNode(context, { gain: 0 });
-    gain.connect(volume);
+    gain.connect(destination);
     return gain;
   };
-  const [wind, rain, nature] = [silent(), silent(), silent()];
+  const [natureVolume, friendVolume] = [silentInto(groups.nature), silentInto(groups.others)];
+  const [wind, rain, nature] = [silentInto(natureVolume), silentInto(natureVolume), silentInto(natureVolume)];
 
   const air = playLoop(context, bufferOf(context, noise(NOISE_SECONDS), noise(NOISE_SECONDS)));
   const windTone = new BiquadFilterNode(context, { type: "bandpass", frequency: windHertz(0), Q: 0.6 });
@@ -216,5 +222,5 @@ function createLayers(context: BaseAudioContext, destination: AudioNode): Layers
   songs.connect(nature);
   const birds = [1, 1.25].map((pitch) => new Bird(context, songs, pitch));
 
-  return { context, volume, windTone, wind, rain, nature, birds, friendVoices: new FriendVoices(context, volume) };
+  return { context, natureVolume, friendVolume, windTone, wind, rain, nature, birds, friendVoices: new FriendVoices(context, friendVolume) };
 }

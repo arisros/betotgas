@@ -23,7 +23,7 @@ export default {
     const panel = build(`
       <section id="finish" class="panel" aria-live="polite">
         <h2>Sampai!</h2>
-        <p id="finish-route"></p>
+        <p id="finish-route" class="board"></p>
         <dl>
           <div><dt>Waktu</dt><dd id="finish-time"></dd></div>
           <div><dt>Jarak</dt><dd id="finish-distance"></dd></div>
@@ -36,6 +36,7 @@ export default {
     slots.screens.append(panel);
     find(panel, "#again").addEventListener("click", () => game.restart());
     find(panel, "#back").addEventListener("click", () => game.leave());
+    find(panel, "dl").before(slots.finish);
     find(panel, "#finish-route").textContent = road.route.name;
 
     let seconds = 0;
@@ -46,6 +47,9 @@ export default {
     let isStill = false;
     let topSpeed = 0;
     let startedAt = 0;
+    let tookFork = false;
+    const { fork } = road.route;
+    const savedByFork = fork ? fork.rejoin - road.forkPlace(fork.rejoin) + road.forkPlace(fork.at) - fork.at : 0;
     let lastScreen = game.screen;
 
     const showSummary = () => document.body.classList.add("is-parked");
@@ -55,6 +59,7 @@ export default {
       if (screen === "ride" && lastScreen !== "pause") {
         topSpeed = 0;
         startedAt = game.ride.s;
+        tookFork = false;
       }
       lastScreen = screen;
       document.body.classList.remove("is-parked");
@@ -64,7 +69,7 @@ export default {
       const { rideSeconds, ride } = game;
       const clock = String(Math.floor(rideSeconds % 60)).padStart(2, "0");
       find(panel, "#finish-time").textContent = `${Math.floor(rideSeconds / 60)}:${clock}`;
-      find(panel, "#finish-distance").textContent = `${((ride.s - startedAt) / 1000).toFixed(1).replace(".", ",")} km`;
+      find(panel, "#finish-distance").textContent = `${((ride.s - startedAt - (tookFork ? savedByFork : 0)) / 1000).toFixed(1).replace(".", ",")} km`;
       find(panel, "#finish-speed").textContent = `${Math.round(topSpeed * 3.6)} km/h`;
       find(panel, "#finish-crashes").textContent = ride.crashes ? `${ride.crashes} kali` : "Nggak pernah";
       isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -74,7 +79,9 @@ export default {
       if (game.screen === "finish" && seconds > 0.6) showSummary();
     });
     game.onFrame(() => {
-      if (game.screen === "ride") topSpeed = Math.max(topSpeed, game.ride.speed);
+      if (game.screen !== "ride") return;
+      topSpeed = Math.max(topSpeed, game.ride.speed);
+      tookFork ||= road.isOnFork(game.ride.s);
     });
 
     game.cameraViews.unshift((pose, frameSeconds) => {

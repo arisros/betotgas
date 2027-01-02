@@ -2,11 +2,12 @@ import { expect, test } from "vitest";
 import { ROUTES } from "../../content/catalog";
 import { BARRIER_OFFSET, createRoad, type Road } from "../road/road";
 import type { Fall } from "./crash";
-import { BODY_POINTS, Ragdoll, type BodyPoint, type Launch, type Vector } from "./ragdoll";
+import { BODY_POINTS, Ragdoll, type BodyPoint, type Launch, type Solid, type Vector } from "./ragdoll";
 
 const realRoad = createRoad(ROUTES.get("bukit-kopi"));
 const flatRoad: Road = {
   ...realRoad, length: 100_000, at: (s) => ({ x: 0, y: 0, z: -s, heading: 0, curvature: 0, grade: 0 }), edgeAt: () => BARRIER_OFFSET,
+  toWorld: (s, d) => ({ x: d, y: 0, z: -s }),
 };
 const FALLS: (Fall | null)[] = ["front", "rear", "highside", "flip", "barrier", null];
 
@@ -19,9 +20,9 @@ const SEATED = Object.fromEntries([
   ...HALF.flatMap(([name, [x, y, z]]) => [[`${name}_left`, [-x, y, z]], [`${name}_right`, [x, y, z]]]),
 ]) as Record<BodyPoint, Vector>;
 
-interface Thrown { fall?: Fall | null; lean?: number; speed?: number; sideways?: number; d?: number; seconds?: number }
+interface Thrown { fall?: Fall | null; lean?: number; speed?: number; sideways?: number; d?: number; seconds?: number; solid?: Solid }
 
-function fallOff({ fall = "front", lean = 0.6, speed = 60 / 3.6, sideways = 0, d = 0, seconds = 7 }: Thrown, fps = 60) {
+function fallOff({ fall = "front", lean = 0.6, speed = 60 / 3.6, sideways = 0, d = 0, seconds = 7, solid }: Thrown, fps = 60) {
   const start = Object.fromEntries(BODY_POINTS.map((name) => {
     const [x, y, z] = SEATED[name];
     return [name, [d + x * Math.cos(lean) + y * Math.sin(lean), y * Math.cos(lean) - x * Math.sin(lean) + 0.05, z - 100]];
@@ -30,7 +31,8 @@ function fallOff({ fall = "front", lean = 0.6, speed = 60 / 3.6, sideways = 0, d
   const body = new Ragdoll(start, launch, 100);
   const frames: Record<BodyPoint, Vector>[] = [];
   for (let frame = 0; frame < seconds * fps; frame++) {
-    body.advance(flatRoad, 1 / fps);
+    const place = solid && { ...solid, s: solid.s + (solid.speed * frame) / fps };
+    body.advance(flatRoad, 1 / fps, undefined, place && [place]);
     frames.push(Object.fromEntries(BODY_POINTS.map((name) => [name, body.point(name)])) as Record<BodyPoint, Vector>);
   }
   return frames;
@@ -137,4 +139,42 @@ test("the barrier stops the body", () => {
 test("the frame rate does not change the fall", () => {
   const [smooth, slow] = [fallOff({}, 60).at(-1)!, fallOff({}, 20).at(-1)!];
   expect(gap(smooth.pelvis, slow.pelvis)).toBeLessThan(0.01);
+});
+
+/** The furthest any part of the body is inside a box, counted from its middle and not its skin. */
+function deepestInside(frame: Record<BodyPoint, Vector>, { s, d, length, width }: Solid): number {
+  return Math.max(...BODY_POINTS.map((name) => {
+    const [x, , z] = frame[name];
+    return Math.min(length / 2 - Math.abs(-z - s), width / 2 - Math.abs(x - d));
+  }));
+}
+
+const BIKE_NOSE = 0.95;
+const SOLIDS = [
+  { name: "motorbike", length: 1.95, width: 0.64 }, { name: "angkot", length: 4.1, width: 1.52 }, { name: "bus", length: 11, width: 2.4 },
+].flatMap((size) => [-14, -7, 0, 5].map((speed) => ({ ...size, speed })));
+
+test.each(SOLIDS)("no part of the body goes into a $name at $speed m/s", ({ length, width, speed }) => {
+  for (const lean of [-0.5, 0.05, 0.5]) for (const d of [-0.5, 0, 0.6]) for (const fps of [60, 20]) {
+    const solid: Solid = { s: 100 + BIKE_NOSE + length / 2, d: 0, length, width, speed };
+    const frames = fallOff({ fall: "barrier", lean, d, speed: Math.max(speed, 0) + 6, seconds: 3, solid }, fps);
+    frames.forEach((frame, index) => {
+      const label = `lean ${lean}, ${d} m aside, frame ${index} at ${fps}`;
+      expect(deepestInside(frame, { ...solid, s: solid.s + (speed * (index + 1)) / fps }), label).toBeLessThan(0.08);
+      expect(frame.pelvis[1], label).toBeLessThan(1.6);
+    });
+  }
+});
+
+test("a solid out of reach changes nothing about the fall", () => {
+  const far: Solid = { s: 160, d: 0, length: 6, width: 2, speed: 0 };
+  expect(fallOff({ solid: far })).toEqual(fallOff({}));
+});
+
+test("a body that starts leaning into the side of a truck is eased out, not shot out", () => {
+  const solid: Solid = { s: 100, d: 1.3, length: 6, width: 1.96, speed: 0 };
+  const frames = fallOff({ fall: "barrier", lean: 0.5, speed: 3, seconds: 2, solid });
+  expect(deepestInside(frames[0]!, solid)).toBeGreaterThan(0.2);
+  for (const frame of frames.slice(10)) expect(deepestInside(frame, solid)).toBeLessThan(0.05);
+  expect(Math.min(...frames.map(({ pelvis }) => pelvis[0]))).toBeGreaterThan(-2);
 });

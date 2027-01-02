@@ -13,21 +13,9 @@
 }
 #photo-preview img { display: block; width: 100%; }
 #photo-preview figcaption { padding-top: 4px; text-align: center; font: 600 1rem/1.1 var(--display); }
-/* Below the map and the notice, which leave no room beside them here. */
-@media (max-width: 480px) {
-  #photo-preview { top: calc(var(--top) + 276px); left: var(--left); }
-}
 @keyframes photo-drop { from { translate: 0 -20px; opacity: 0; } }
 
-#screens > .album-open { display: none; }
-body[data-screen="finish"] #screens > .album-open {
-  display: block;
-  position: fixed;
-  bottom: var(--bottom);
-  left: 50%;
-  translate: -50%;
-  min-width: 250px;
-}
+#finish .album-open { background: var(--paper); color: var(--asphalt); }
 
 #album {
   width: min(100% - 32px, 760px);
@@ -42,7 +30,6 @@ body[data-screen="finish"] #screens > .album-open {
   border: 1.5px solid var(--rim);
   border-radius: 14px;
 }
-#album::backdrop { background: rgb(23 28 31 / 0.72); }
 #album > * + * { margin-top: 12px; }
 #album-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 #album-photos button { padding: 0; overflow: hidden; }

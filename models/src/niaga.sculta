@@ -1,0 +1,377 @@
+wheel_f_y = -0.68
+wheel_r_y = 1.24
+wheel_r = 0.26
+track_x = 0.45
+steer_axis = (0,-0.40,0.95)
+front_hub = (0,wheel_f_y,wheel_r)
+rear_hub = (0,wheel_r_y,wheel_r)
+
+def dark(m) = m | mat("dark", color=(0.075,0.078,0.085), roughness=0.58)
+def paint(m) = m | mat("paint", color=(0.76,0.14,0.12), roughness=0.22)
+def metal(m) = m | mat("metal", color=(0.66,0.68,0.70), metallic=0.85, roughness=0.28)
+def rubber(m) = m | mat("rubber", color=(0.045,0.045,0.048), roughness=0.92)
+def lamp(m) = m | mat("lamp", color=(1.0,0.96,0.86), emissive=(1.0,0.93,0.75), emissive_strength=2.0)
+def brake_mat(m) = m | mat("brake", color=(0.75,0.03,0.03), emissive=(0.8,0.02,0.02), emissive_strength=1.0)
+def melon_mat(m) = m | mat("melon", color=(0.35,0.72,0.25), roughness=0.34)
+def gallon_mat(m) = m | mat("gallon", color=(0.15,0.56,0.86), roughness=0.22)
+
+def curve(a, b, c, d, t) = 0.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t)
+def row(rows, k) = rows[min(max(k,0),len(rows)-1)]
+def blend(rows, k, t) = (curve(row(rows,k-1)[0],row(rows,k)[0],row(rows,k+1)[0],row(rows,k+2)[0],t), [(curve(row(rows,k-1)[1][p][0],row(rows,k)[1][p][0],row(rows,k+1)[1][p][0],row(rows,k+2)[1][p][0],t), curve(row(rows,k-1)[1][p][1],row(rows,k)[1][p][1],row(rows,k+1)[1][p][1],row(rows,k+2)[1][p][1],t)) for p in range(len(rows[0][1]))])
+def finer(rows, n) = [blend(rows,k,i/n) for k in range(len(rows)-1) for i in range(n)] + [rows[len(rows)-1]]
+def outline(front, half) = (front, [half[i] for i in range(len(half))] + [(-half[len(half)-1-i][0], half[len(half)-1-i][1]) for i in range(1,len(half)-1)])
+def body(rows) = loft([outline(r[0], r[1]) for r in rows]) | rot(90,0,0)
+
+# --- FRONT UTILITY BODY: TANK, SEAT, CHASSIS, ENGINE & CRASH BAR ---
+tank_rows = finer([
+  (0.36, [(0,0.745),(0.075,0.745),(0.112,0.790),(0.115,0.865),(0.088,0.922),(0,0.930)]),
+  (0.22, [(0,0.735),(0.110,0.735),(0.158,0.795),(0.162,0.885),(0.125,0.955),(0,0.964)]),
+  (0.08, [(0,0.730),(0.112,0.730),(0.156,0.795),(0.156,0.885),(0.120,0.948),(0,0.956)]),
+  (-0.04, [(0,0.725),(0.092,0.725),(0.122,0.785),(0.118,0.855),(0.088,0.900),(0,0.906)]),
+  (-0.10, [(0,0.725),(0.075,0.725),(0.095,0.765),(0.092,0.810),(0.068,0.835),(0,0.840)])
+], 2)
+tank = body(tank_rows) | smooth(42) | paint()
+def on_tank(part) = part | rot(2,0,0) | move(0,-0.175,0.962)
+fuel_cap = revolve([(0,-0.004),(0.040,-0.004),(0.040,0.004),(0.036,0.008),(0.028,0.012),(0,0.012)],segs=16) | on_tank() | smooth(35) | metal()
+fuel_lock = box(0.015,0.026,0.004,at=(0,0.002,0.013)) | bevel(all,0.002) | on_tank() | dark()
+
+# Wide padded utility bench saddle in front of cargo headboard
+seat = box(0.320,0.380,0.092,at=(0,0.255,0.775)) | bevel(all,0.028,segs=2) | smooth(50) | dark()
+seat_base = box(0.285,0.365,0.025,at=(0,0.255,0.722)) | bevel(all,0.006) | dark()
+
+# Heavy-duty ladder frame + front downtubes + side leg-guard crash bar
+chassis = (
+  union([tube([(s*0.042,-0.385,0.880),(s*0.090,-0.250,0.715),(s*0.130,0.060,0.680),(s*0.145,0.480,0.675)],r=0.019,segs=8) for s in [-1,1]])
+  | add(union([tube([(s*0.048,-0.395,0.790),(s*0.105,-0.270,0.420),(s*0.135,-0.160,0.310),(s*0.160,0.480,0.315)],r=0.018,segs=8) for s in [-1,1]]))
+  | add(union([box(0.042,1.280,0.056,at=(s*0.340,1.110,0.495)) for s in [-1,1]]))
+  | add(union([box(0.740,0.040,0.048,at=(0,y,0.495)) for y in [0.545,0.880,1.240,1.620]]))
+  | add(union([tube([(s*0.155,0.470,0.320),(s*0.340,0.540,0.495)],r=0.020,segs=8) for s in [-1,1]]))
+  | add(union([tube([(s*0.145,0.475,0.675),(s*0.340,0.545,0.510)],r=0.017,segs=8) for s in [-1,1]]))
+  | add(cyl(0.032,0.165,segs=12,at=(0,-0.398,0.860),rot=(-22,0,0)))
+) | dark()
+
+# Iconic tubular front crash bar / leg guard
+crash_bar = (
+  union([
+    tube([(s*0.110,-0.295,0.665),(s*0.295,-0.325,0.655),(s*0.335,-0.290,0.500),(s*0.305,-0.240,0.365),(s*0.125,-0.200,0.345)],r=0.015,segs=8)
+    | add(tube([(s*0.120,-0.275,0.505),(s*0.325,-0.290,0.505)],r=0.012,segs=6))
+    for s in [-1,1]
+  ])
+) | dark()
+
+# Side utility covers under seat
+side_covers = union([box(0.026,0.290,0.160,at=(s*0.150,0.240,0.620)) | bevel(all,0.010) for s in [-1,1]]) | paint()
+
+# Air-cooled 150cc OHV utility engine, cooling fins, radiator & noisy under-bed exhaust
+crankcase = extrude2d(fillet2d([(-0.145,0.330,0.03),(-0.155,0.470,0.04),(0.020,0.545,0.04),(0.210,0.515,0.04),(0.245,0.405,0.04),(0.165,0.315,0.04)],segs=2),-0.115,0.115,plane="yz") | bevel(all,0.010) | dark()
+clutch_cover = cyl(0.082,0.042,segs=16,axis=x,at=(-0.130,0.045,0.415)) | bevel(all,0.008) | add(cyl(0.076,0.038,segs=16,axis=x,at=(0.126,0.030,0.410)) | bevel(all,0.008)) | metal()
+cylinder = (
+  box(0.160,0.155,0.145,at=(0,-0.095,0.560),rot=(14,0,0))
+  | add(union([box(0.195,0.185,0.007,at=(0,-0.082-0.0045*i,0.505+0.018*i),rot=(14,0,0)) for i in range(7)]))
+  | add(box(0.175,0.168,0.056,at=(0,-0.118,0.655),rot=(14,0,0)) | bevel(all,0.012))
+) | metal()
+radiator = box(0.240,0.036,0.195,at=(0,-0.320,0.545),rot=(-10,0,0)) | add(union([box(0.220,0.010,0.006,at=(0,-0.340,0.470+0.018*i)) for i in range(8)])) | dark()
+
+# Header & long chrome-shielded utility muffler under right chassis rail
+header = tube([(-0.025,-0.195,0.590),(-0.045,-0.285,0.470),(-0.065,-0.240,0.300),(-0.110,-0.020,0.265),(-0.195,0.280,0.275),(-0.235,0.480,0.300)],r=0.019,segs=8) | metal()
+muffler = (
+  cyl(0.052,0.540,segs=16,axis=y,at=(-0.240,0.750,0.305))
+  | bevel(all,0.010)
+  | add(cyl(0.020,0.075,segs=10,axis=y,at=(-0.240,1.035,0.305)))
+) | metal()
+muffler_guard = box(0.014,0.360,0.072,at=(-0.296,0.740,0.312)) | bevel(all,0.005) | dark()
+
+# Wide rubber-topped utility footboards + shifter & brake pedal
+footboards = union([
+  box(0.115,0.190,0.018,at=(s*0.215,0.145,0.352)) | bevel(all,0.005)
+  | add(tube([(s*0.140,0.145,0.342),(s*0.240,0.145,0.342)],r=0.013,segs=8))
+  for s in [-1,1]
+]) | dark()
+gear_pedal_part = tube([(0.155,0.165,0.388),(0.160,0.075,0.405),(0.162,0.015,0.432)],r=0.007,segs=6) | add(cyl(0.013,0.026,segs=8,axis=x,at=(0.155,0.165,0.388))) | add(cyl(0.010,0.058,segs=8,axis=x,at=(0.192,0.015,0.434))) | metal() | group("gear_pedal", pivot=(0.155,0.165,0.388))
+brake_pedal_part = tube([(-0.155,0.165,0.355),(-0.162,0.070,0.355),(-0.168,0.005,0.378)],r=0.008,segs=6) | add(cyl(0.013,0.026,segs=8,axis=x,at=(-0.155,0.165,0.355))) | add(box(0.058,0.036,0.012,at=(-0.195,0.005,0.385)) | bevel(all,0.003)) | metal() | group("brake_pedal", pivot=(-0.155,0.165,0.355))
+
+# --- REAR CARGO BED (BAK TERBUKA), HEADBOARD & TAILGATE ---
+bed_floor = (
+  box(1.060,1.240,0.034,at=(0,1.140,0.538))
+  | add(union([box(0.018,1.210,0.008,at=(x,1.140,0.558)) for x in [-0.42,-0.28,-0.14,0,0.14,0.28,0.42]]))
+) | dark()
+
+# Front headboard: painted lower panel + tubular black roll-hoop and protective bars
+headboard_paint = box(1.060,0.022,0.330,at=(0,0.525,0.720)) | paint()
+headboard_frame = (
+  box(1.030,0.018,0.320,at=(0,0.542,0.720))
+  | add(tube([(-0.520,0.532,0.880),(-0.520,0.532,1.065),(-0.460,0.532,1.110),(0.460,0.532,1.110),(0.520,0.532,1.065),(0.520,0.532,0.880)],r=0.015,segs=8))
+  | add(tube([(-0.520,0.532,0.995),(0.520,0.532,0.995)],r=0.011,segs=6))
+  | add(union([tube([(x,0.532,0.880),(x,0.532,1.105)],r=0.009,segs=6) for x in [-0.30,-0.15,0,0.15,0.30]]))
+) | dark()
+
+# Drop-side walls & rear tailgate with stamped cargo ribs and chrome latches
+bed_sides_paint = (
+  union([
+    box(0.022,1.240,0.330,at=(s*0.530,1.140,0.720))
+    | add(union([box(0.012,1.180,0.022,at=(s*0.542,1.140,z)) for z in [0.625,0.720,0.815]]))
+    for s in [-1,1]
+  ])
+  | add(box(1.080,0.022,0.330,at=(0,1.760,0.720)))
+  | add(union([box(1.020,0.012,0.022,at=(0,1.772,z)) for z in [0.625,0.720,0.815]]))
+) | paint()
+
+bed_sides_inner = (
+  union([
+    box(0.016,1.210,0.320,at=(s*0.514,1.140,0.720))
+    | add(box(0.042,1.260,0.026,at=(s*0.525,1.140,0.892)) | bevel(all,0.006))
+    for s in [-1,1]
+  ])
+  | add(box(1.030,0.016,0.320,at=(0,1.744,0.720)))
+  | add(box(1.088,0.042,0.026,at=(0,1.755,0.892)) | bevel(all,0.006))
+) | dark()
+
+bed_latches = (
+  union([
+    box(0.024,0.026,0.085,at=(s*0.546,y,0.840)) | bevel(all,0.004)
+    for s in [-1,1] for y in [0.560,1.725]
+  ])
+  | add(union([box(0.028,0.024,0.055,at=(x,1.776,0.565)) for x in [-0.36,0,0.36]]))
+) | metal()
+
+# Rear bumper, mudflaps, tailgate plate holder (24.5 x 10.7 cm, tilted up 14 deg), tail & signal lights
+rear_bumper = (
+  box(1.060,0.052,0.058,at=(0,1.745,0.445)) | bevel(all,0.008)
+  | add(union([box(0.044,0.050,0.085,at=(s*0.340,1.690,0.475)) for s in [-1,1]]))
+  | add(union([box(0.185,0.014,0.230,at=(s*track_x,1.560,0.310),rot=(8,0,0)) for s in [-1,1]]))
+  | add(box(0.245,0.010,0.107,at=(0,1.784,0.700),rot=(14,0,0)))
+) | dark()
+
+tail_light_housings = union([box(0.185,0.036,0.064,at=(s*0.395,1.762,0.445)) | bevel(all,0.006) for s in [-1,1]]) | dark()
+tail_lights = union([box(0.105,0.018,0.046,at=(s*0.358,1.778,0.445)) | bevel(all,0.004) for s in [-1,1]]) | brake_mat()
+
+# --- CARGO: 1 GAS MELON 3 KG + 1 GALON AIR 19 L + RUBBER STRAP ---
+# 1. LPG 3 kg "gas melon" on front-left of bed (x=+0.25, y=0.77, floor z=0.558)
+gas_melon = (
+  revolve([
+    (0.092,0.000),(0.104,0.000),(0.104,0.028),(0.094,0.034),
+    (0.122,0.064),(0.130,0.100),(0.130,0.140),(0.134,0.148),(0.130,0.156),
+    (0.130,0.196),(0.118,0.228),(0.088,0.252),(0.040,0.264),(0,0.266)
+  ], segs=20)
+  | add(
+    revolve([(0.084,0.244),(0.095,0.248),(0.096,0.326),(0.084,0.326),(0.084,0.244)], segs=20)
+    | cut(box(0.22,0.085,0.042,at=(0,0,0.288)))
+  )
+  | move(0.250,0.770,0.558)
+  | smooth(48)
+  | melon_mat()
+)
+gas_valve = (
+  cyl(0.015,0.042,segs=10,at=(0.250,0.770,0.844))
+  | add(cyl(0.011,0.024,segs=8,axis=x,at=(0.262,0.770,0.854)))
+  | add(cyl(0.018,0.008,segs=10,at=(0.250,0.770,0.867)))
+) | metal()
+
+# 2. 19L water gallon on front-right of bed (x=-0.25, y=0.79, floor z=0.558)
+galon_shell = (
+  revolve([
+    (0,0.000),(0.130,0.000),(0.136,0.016),(0.136,0.095),
+    (0.128,0.108),(0.136,0.122),(0.136,0.185),
+    (0.128,0.198),(0.136,0.212),(0.136,0.275),
+    (0.128,0.288),(0.136,0.302),(0.134,0.335),
+    (0.112,0.376),(0.072,0.412),(0.036,0.434),
+    (0.029,0.442),(0.029,0.484),(0.033,0.488),(0.025,0.488),(0,0.488)
+  ], segs=20)
+  | move(-0.250,0.790,0.558)
+  | smooth(50)
+  | mat("glass", color=(0.55,0.78,0.90), roughness=0.1)
+)
+galon_water = (
+  revolve([
+    (0,0.012),(0.122,0.012),(0.125,0.028),(0.125,0.328),(0.114,0.348),(0,0.350)
+  ], segs=18)
+  | move(-0.250,0.790,0.558)
+  | smooth(48)
+  | gallon_mat()
+)
+galon_cap = (
+  cyl(0.032,0.040,segs=14,at=(-0.250,0.790,1.044))
+  | bevel(top_rim,0.004)
+) | gallon_mat()
+
+# Black rubber bungee strap tying both gas melon and galon cleanly to the headboard
+cargo_strap = (
+  tube([
+    (0.460,0.548,0.755),(0.405,0.770,0.745),(0.250,0.916,0.742),(0.080,0.912,0.755),
+    (-0.080,0.935,0.775),(-0.250,0.946,0.785),(-0.408,0.805,0.775),(-0.460,0.548,0.755)
+  ], r=0.0085, segs=6)
+) | rubber()
+
+# --- REAR SUSPENSION: DIFFERENTIAL AXLE, DRIVESHAFT, LEAF SPRINGS & HELPER SHOCKS ---
+rear_axle = (
+  cyl(0.032,0.790,segs=12,axis=x,at=rear_hub)
+  | add(sphere(0.092,segs=14,rings=8,at=rear_hub))
+  | add(cyl(0.048,0.120,segs=10,axis=y,at=(0,wheel_r_y-0.080,wheel_r)))
+  | add(union([box(0.085,0.090,0.036,at=(s*0.340,wheel_r_y,wheel_r+0.038)) for s in [-1,1]]))
+) | dark()
+
+driveshaft = (
+  tube([(0,0.340,0.340),(0,wheel_r_y-0.120,wheel_r)],r=0.020,segs=8)
+  | add(cyl(0.032,0.055,segs=10,axis=y,at=(0,0.365,0.338)))
+) | metal()
+
+leaf_springs = (
+  union([
+    tube([(s*0.340,0.880,0.455),(s*0.340,1.060,0.350),(s*0.340,wheel_r_y,0.315),(s*0.340,1.420,0.350),(s*0.340,1.600,0.455)],r=0.015,segs=6)
+    | add(tube([(s*0.340,0.960,0.390),(s*0.340,wheel_r_y,0.338),(s*0.340,1.520,0.390)],r=0.013,segs=6))
+    for s in [-1,1]
+  ])
+) | dark()
+
+rear_shocks = (
+  union([
+    tube([(s*0.285,wheel_r_y,0.300),(s*0.285,1.180,0.520)],r=0.016,segs=8)
+    | add(union([cyl(0.032,0.011,segs=8,at=(s*0.285,wheel_r_y-0.011*i,0.345+0.034*i),rot=(-15,0,0)) for i in range(4)]))
+    for s in [-1,1]
+  ])
+) | metal()
+
+# --- WHEELS: 1 FRONT + 2 REAR (4.00-12 CHUNKY UTILITY TYRES) ---
+def tyre(w, r) = revolve([(r-0.095,-w*0.38),(r-0.058,-w*0.50),(r-0.024,-w*0.44),(r-0.006,-w*0.24),(r-0.001,0),(r-0.006,w*0.24),(r-0.024,w*0.44),(r-0.058,w*0.50),(r-0.095,w*0.38),(r-0.095,-w*0.38)], segs=32) | rot(0,90,0)
+def tread(w, r) = union([box(w*0.34,0.032,0.004) | rot(0,s*12,s*26) | move(s*w*0.20,0,r-0.0045) | rot(360*(i+0.25*s)/16,0,0) for s in [-1,1] for i in range(16)])
+def steel_rim(w, r) = (
+  revolve([(r-0.115,-w*0.34),(r-0.096,-w*0.46),(r-0.084,-w*0.45),(r-0.084,w*0.45),(r-0.096,w*0.46),(r-0.115,w*0.34),(r-0.115,-w*0.34)], segs=24)
+  | add(cyl(r-0.106,w*0.22,segs=20))
+  | add(cyl(0.052,w*0.75,segs=12))
+  | rot(0,90,0)
+)
+def wheel_bolts(r_hub, side_x) = cyl(0.008,0.016,segs=6,axis=x,at=[(side_x,r_hub*cos(2*pi*i/5),r_hub*sin(2*pi*i/5)) for i in range(5)])
+
+tyre_f = tyre(0.115,wheel_r) | move(0,wheel_f_y,wheel_r) | rubber() | group("fork/wheel_front", pivot=front_hub)
+tread_f = tread(0.115,wheel_r) | move(0,wheel_f_y,wheel_r) | rubber() | group("fork/wheel_front", pivot=front_hub)
+rim_f = steel_rim(0.092,wheel_r) | add(cyl(0.072,0.096,segs=16,axis=x)) | move(0,wheel_f_y,wheel_r) | metal() | group("fork/wheel_front", pivot=front_hub)
+
+# Both rear wheels share wheel_rear + single tyre_r & tread_r meshes so RunningGear rolls and flattens both together
+tyre_r = union([tyre(0.125,wheel_r) | move(s*track_x,wheel_r_y,wheel_r) for s in [-1,1]]) | rubber() | group("wheel_rear", pivot=rear_hub)
+tread_r = union([tread(0.125,wheel_r) | move(s*track_x,wheel_r_y,wheel_r) for s in [-1,1]]) | rubber() | group("wheel_rear", pivot=rear_hub)
+rim_r = union([steel_rim(0.102,wheel_r) | add(wheel_bolts(0.068,s*0.036)) | move(s*track_x,wheel_r_y,wheel_r) for s in [-1,1]]) | metal() | group("wheel_rear", pivot=rear_hub)
+drums_r = union([cyl(0.088,0.068,segs=16,axis=x,at=(s*(track_x-0.055),wheel_r_y,wheel_r)) for s in [-1,1]]) | dark() | group("wheel_rear", pivot=rear_hub)
+
+# --- FRONT FORK, TWIN UTILITY COIL SPRINGS, BIG ROUND HEADLAMP & COCKPIT ---
+fork_tubes = (
+  union([tube([(s*0.104,-0.575,0.520),(s*0.104,-0.398,0.935)],r=0.025,segs=12) for s in [-1,1]])
+  | add(box(0.270,0.078,0.032,at=(0,-0.458,0.770),rot=(-22,0,0)) | bevel(all,0.008))
+  | add(box(0.265,0.078,0.030,at=(0,-0.394,0.925),rot=(-22,0,0)) | bevel(all,0.008))
+) | dark() | group("fork", pivot=steer_axis)
+
+# Sliding fork legs + signature external twin coil helper springs beside front fork
+fork_legs = (
+  union([
+    tube([(s*0.104,wheel_f_y,wheel_r),(s*0.104,-0.530,0.615)],r=0.021,segs=10)
+    | add(tube([(s*0.138,-0.640,0.340),(s*0.138,-0.505,0.655)],r=0.013,segs=8))
+    | add(union([cyl(0.028,0.011,segs=10,at=(s*0.138,-0.618+0.021*i,0.388+0.048*i),rot=(-22,0,0)) for i in range(5)]))
+    | add(box(0.055,0.040,0.022,at=(s*0.120,-0.665,0.315),rot=(-22,0,0)))
+    | add(box(0.055,0.040,0.022,at=(s*0.120,-0.505,0.665),rot=(-22,0,0)))
+    for s in [-1,1]
+  ])
+  | add(cyl(0.014,0.245,segs=8,axis=x,at=front_hub))
+) | metal() | group("fork", pivot=steer_axis)
+
+# Wide painted utility front fender (slides with front wheel)
+fender = (
+  revolve([(wheel_r+0.018,-0.076),(wheel_r+0.028,-0.078),(wheel_r+0.042,0),(wheel_r+0.028,0.078),(wheel_r+0.018,0.076),(wheel_r+0.032,0),(wheel_r+0.018,-0.076)], segs=36)
+  | rot(0,90,0)
+  | move(0,wheel_f_y,wheel_r)
+  | intersect(box(0.24,0.52,0.28,at=(0,wheel_f_y-0.02,wheel_r+0.25)))
+  | smooth(42)
+) | paint() | group("fork", pivot=steer_axis)
+
+# Large round utility headlamp + protective black steel grille guard
+headlamp_housing = (
+  revolve([(0,-0.068),(0.055,-0.064),(0.095,-0.024),(0.102,0.022),(0.094,0.028),(0,0.028)], segs=20)
+  | rot(90,0,0)
+  | move(0,-0.555,0.855)
+  | add(union([box(0.012,0.090,0.034,at=(s*0.106,-0.505,0.855)) for s in [-1,1]]))
+  | add(union([box(0.185,0.008,0.008,at=(0,-0.602,z)) for z in [0.805,0.855,0.905]]))
+  | add(union([box(0.008,0.008,0.175,at=(x,-0.602,0.855)) for x in [-0.048,0.048]]))
+  | smooth(45)
+) | dark() | group("fork", pivot=steer_axis)
+headlamp_rim = (
+  torus(0.096,0.009,segs=20,rings=8) | rot(90,0,0) | move(0,-0.585,0.855)
+) | metal() | group("fork", pivot=steer_axis)
+headlamp_lens = ellipsoid(0.088,0.016,0.088,segs=16,rings=6) | move(0,-0.584,0.855) | smooth(80) | lamp() | group("fork", pivot=steer_axis)
+
+# Front & rear turn signal housings + lenses (signal_left = +X, signal_right = -X)
+front_signal_housings = union([
+  cyl(0.026,0.036,segs=12,axis=y,at=(s*0.178,-0.530,0.865))
+  | add(tube([(s*0.106,-0.510,0.865),(s*0.165,-0.525,0.865)],r=0.009,segs=6))
+  for s in [-1,1]
+]) | dark() | group("fork", pivot=steer_axis)
+
+signals_left = (
+  (ellipsoid(0.024,0.014,0.024,segs=10,rings=5) | move(0.178,-0.550,0.865))
+  | add(box(0.056,0.018,0.046,at=(0.452,1.778,0.445)) | bevel(all,0.004))
+) | lamp() | group("signal_left")
+
+signals_right = (
+  (ellipsoid(0.024,0.014,0.024,segs=10,rings=5) | move(-0.178,-0.550,0.865))
+  | add(box(0.056,0.018,0.046,at=(-0.452,1.778,0.445)) | bevel(all,0.004))
+) | lamp() | group("signal_right")
+
+# Utility dashboard housing on the fork (turns with bars, matches utilityCluster 0.190 x 0.110)
+def on_dash(part) = part | rot(34,0,0) | move(0,-0.372,1.120)
+def dash_outline(g) = fillet2d([(-0.095-g,-0.055-g,0.018+g),(0.095+g,-0.055-g,0.018+g),(0.095+g,0.055+g,0.018+g),(-0.095-g,0.055+g,0.018+g)],segs=3)
+dash = (
+  loft([(z,dash_outline(g)) for (z,g) in [(-0.008,0.008),(-0.004,0.012),(0.022,0.012),(0.038,-0.008)]])
+  | rot(90,0,0)
+  | cut(extrude2d(dash_outline(0),0,0.03,plane="xz"))
+  | add(box(0.200,0.028,0.008,at=(0,0.006,0.062),rot=(-6,0,0)) | bevel(all,0.002))
+  | on_dash()
+  | add(box(0.095,0.055,0.110,at=(0,-0.412,1.032),rot=(-18,0,0)) | bevel(all,0.010))
+) | dark() | group("fork", pivot=steer_axis)
+
+# Wide upright utility handlebar, grips, switches, levers, mirrors, cables & spot_lamps
+bar = (
+  tube([(-0.375,-0.102,1.122),(-0.220,-0.148,1.142),(-0.105,-0.280,1.068),(0,-0.305,1.060),(0.105,-0.280,1.068),(0.220,-0.148,1.142),(0.375,-0.102,1.122)],r=0.013,segs=10)
+  | smooth(60)
+  | add(box(0.115,0.052,0.024,at=(0,-0.305,1.032)) | bevel(all,0.005))
+  | add(union([box(0.028,0.054,0.048,at=(s*0.036,-0.305,1.058)) | bevel(all,0.007) for s in [-1,1]]))
+) | dark() | group("fork", pivot=steer_axis)
+
+grips = union([
+  tube([(s*0.270,-0.132,1.135),(s*0.372,-0.102,1.122)],r=0.019,segs=12)
+  | add(tube([(s*0.267,-0.133,1.135),(s*0.274,-0.131,1.134)],r=0.027,segs=14))
+  for s in [-1,1]
+]) | smooth(40) | rubber() | group("fork", pivot=steer_axis)
+
+bar_hardware = (
+  union([tube([(s*0.372,-0.102,1.122),(s*0.392,-0.096,1.120)],r=0.016,segs=10) for s in [-1,1]])
+  | add(cyl(0.0058,0.008,segs=6,at=[(x,-0.305+y,1.084) for x in [-0.036,0.036] for y in [-0.016,0.016]]))
+  | add(revolve([(0.009,-0.010),(0.019,-0.010),(0.019,0.005),(0.015,0.008),(0.009,0.008),(0.009,-0.010)],segs=12) | rot(-22,0,0) | move(0,-0.348,1.018))
+  | add(box(0.003,0.016,0.026,at=(0,-0.344,1.034),rot=(-22,0,0)))
+) | metal() | group("fork", pivot=steer_axis)
+
+def on_bar(part, s) = part | rot(0,0,s*16) | move(s*0.238,-0.142,1.138)
+switch_housings = union([
+  extrude2d(rect2d(0.048,0.050,r=0.014,segs=3),-0.026,0.026,plane="yz") | bevel(all,0.003)
+  | add(box(0.026,0.036,0.022,at=(-s*0.006,-0.030,0.004)) | bevel(all,0.005))
+  | on_bar(s) for s in [-1,1]
+]) | smooth(40) | dark() | group("fork", pivot=steer_axis)
+
+def lever(s) = sweep(ellipse2d(0.005,0.0075,segs=8),bezier([(s*0.228,-0.184,1.142),(s*0.264,-0.198,1.138),(s*0.316,-0.190,1.130),(s*0.376,-0.148,1.118)],segs=6),scales=[1.15,1.0,0.88,0.84],cap="flat") | add(sphere(0.0082,segs=8,rings=4,at=(s*0.377,-0.147,1.118))) | smooth(80) | metal()
+lever_left_part = lever(1) | group("fork/lever_left", pivot=(0.228,-0.184,1.142))
+lever_right_part = lever(-1) | group("fork/lever_right", pivot=(-0.228,-0.184,1.142))
+
+cables = union([tube(bezier([(s*0.220,-0.168,1.152),(s*0.200,-0.295,1.150),(s*0.115,-0.360,1.060),(s*0.088,-0.388,0.960)],segs=6),r=0.005,segs=6) for s in [-1,1]]) | rubber() | group("fork", pivot=steer_axis)
+
+# Square heavy-duty utility mirrors
+mirror_shells = union([
+  tube(bezier([(s*0.215,-0.172,1.152),(s*0.245,-0.200,1.240),(s*0.290,-0.200,1.275),(s*0.335,-0.200,1.295)],segs=6),r=0.007,segs=8)
+  | add(box(0.145,0.026,0.095,at=(s*0.375,-0.198,1.318)) | bevel(all,0.010,segs=2))
+  for s in [-1,1]
+]) | smooth(40) | dark() | group("fork", pivot=steer_axis)
+
+mirror_faces = union([
+  box(0.130,0.004,0.080,at=(s*0.375,-0.184,1.318))
+  for s in [-1,1]
+]) | mat("mirror", color=(0.80,0.84,0.86), metallic=1.0, roughness=0.03) | group("fork", pivot=steer_axis)
+
+# Bolt-on driving lamps (hidden until fitted by client)
+def spot(part, s) = part | move(s*0.145,-0.460,0.955)
+spot_bodies = union([cyl(0.026,0.044,segs=10,axis=y) | spot(s) for s in [-1,1]]) | dark() | group("fork/spot_lamps", pivot=steer_axis)
+spot_lenses = union([ellipsoid(0.022,0.008,0.022,segs=10,rings=4) | move(0,-0.024,0) | spot(s) for s in [-1,1]]) | lamp() | group("fork/spot_lamps", pivot=steer_axis)

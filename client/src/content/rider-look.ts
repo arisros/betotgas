@@ -21,7 +21,7 @@ export const BODIES: readonly (Choice & { id: OutfitSpec["body"] })[] = [
 ];
 
 const HELMET_NAMES: Record<string, string> = {
-  racing: "Full face", half: "Half face", classic: "Retro", adventure: "Adventure", damkar: "Pemadam", peci: "Peci", shark: "Hiu",
+  racing: "Full face", half: "Half face", classic: "Retro", adventure: "Adventure", damkar: "Pemadam", peci: "Peci", shark: "Hiu", proyek: "Proyek", gowes: "Sepeda", "gowes-audax": "Sepeda hitam",
 };
 export const HELMETS: readonly Choice[] = [...WARDROBE.helmet.keys()].map((id) => ({ id, name: HELMET_NAMES[id] ?? id }));
 
@@ -48,9 +48,20 @@ export const VISOR_COLORS: readonly Choice[] = [
   { id: "#8f52dc", name: "Ungu" },
 ];
 
+/** The skin of a rider who did not choose. */
+export const BARE_SKIN = "#ac866e";
+export const SKIN_COLORS: readonly Choice[] = [
+  { id: "#d6b39b", name: "Terang" },
+  { id: "#c29c7e", name: "Langsat" },
+  { id: BARE_SKIN, name: "Sawo matang" },
+  { id: "#8c6650", name: "Cokelat" },
+  { id: "#654838", name: "Gelap" },
+];
+
 const LONG_HAIR = "kuncir";
 
-type Look = Pick<RiderProfile, "outfit" | "body" | "helmet" | "build"> & Partial<Pick<RiderProfile, "helmetStyle" | "helmetColor" | "visorColor">>;
+type Look = Pick<RiderProfile, "outfit" | "body" | "helmet" | "build">
+  & Partial<Pick<RiderProfile, "helmetStyle" | "helmetColor" | "visorColor" | "skinColor">>;
 
 /** The outfit with the rider's own choices put on. Friends may send ids that this version does not know. */
 export function dressedAs(look: Look): WornOutfit {
@@ -62,6 +73,7 @@ export function dressedAs(look: Look): WornOutfit {
     ...outfit.colors,
     ...(look.helmetColor && { helmet: look.helmetColor }),
     ...(look.visorColor && { visor: look.visorColor }),
+    ...(look.skinColor && { skin: look.skinColor }),
   };
   return {
     ...clothes, body, helmet, colors, build: buildOf(look.build).id, hasPlainHelmet: look.helmetStyle === PLAIN,

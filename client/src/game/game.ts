@@ -6,15 +6,18 @@ import type { RiderProfile } from "../content/rider-profile";
 import { Controls } from "../input/controls";
 import type { FriendPose } from "../net/friend-motion";
 import { Progress } from "../net/progress";
+import type { RosterEntry } from "../net/room";
 import { Atmosphere } from "../render/atmosphere";
 import { CameraRig } from "../render/camera-rig";
 import { Mirrors } from "../render/mirrors";
 import { Stage } from "../render/stage";
 import { arrivalInput, autopilotInput } from "../sim/ride/autopilot";
-import { startingState, step, STEP_SECONDS, type RideInput, type RideState } from "../sim/ride/bike";
+import { rideOnWith, startingState, step, STEP_SECONDS, type RideInput, type RideState } from "../sim/ride/bike";
+import type { Solid } from "../sim/ride/ragdoll";
 import { telemetryOf, type Telemetry } from "../sim/ride/telemetry";
 import { createRoad, LANE_CENTER } from "../sim/road/road";
 import { World } from "../world/world";
+import { betweenSteps } from "./between-steps";
 import { chosenRoute } from "./chosen-route";
 import { Events, type GameEvents, type Screen } from "./events";
 import { RoomMessages } from "./room-messages";
@@ -55,6 +58,20 @@ export class Game {
   readonly cameraViews: CameraView[] = [];
   /** Other riders in the room, by player id. */
   readonly friends = new Map<number, FriendOnRoad>();
+  /** Everyone in the room, this rider too. Empty alone and while the connection is gone. */
+  roster: readonly RosterEntry[] = [];
+  ownId: number | null = null;
+  /** Takes everyone in the room to another route. Null for a rider who does not lead a room. */
+  changeRoomRoute: ((routeId: string) => void) | null = null;
+  /** Opens the voice of the room, or null when there is none. A new connection gets a new one. */
+  voicePass: string | null = null;
+  /** Player ids of the riders who talk now. */
+  speaking: ReadonlySet<number> = new Set();
+  /** Player ids of the riders who are connected to the voice, this rider too. */
+  inVoice: ReadonlySet<number> = new Set();
+
+  /** What a thrown rider cannot pass through. The feature that draws it keeps it up to date every frame. */
+  solids: readonly Solid[] = [];
 
   screen: Screen = "menu";
   roomCode: string | null = null;
@@ -77,7 +94,11 @@ export class Game {
   private readonly frameListeners: FrameListener[] = [];
   private readonly rearWheel = new Vector3();
   private leftoverSeconds = 0;
+  /** The ride one physics step ago. */
+  private rideBefore = this.ride;
   private lastFrame = performance.now();
+  /** How many things were in the scene when all of it was last drawn. */
+  private warmedThings = 0;
 
   constructor(readonly stage: Stage, readonly models: Models, readonly profile: RiderProfile) {
     this.rig = new CameraRig(stage.camera);
@@ -153,18 +174,35 @@ export class Game {
     if (!this.models.looks.has(this.profile)) return;
     this.bike.dispose();
     this.bikeSpec = BIKES.get(this.profile.bike);
+    this.ride = rideOnWith(this.ride, this.bikeSpec.tuning);
     this.bike = this.createBike();
+    this.events.emit("profile", undefined);
+  }
+
+  /** Call when `models.looks` has the bike. On the road the rider starts again from where they are, standing still. */
+  switchBike(choice: Pick<RiderProfile, "bike" | "color">): void {
+    Object.assign(this.profile, choice);
+    if (this.isPlaying) {
+      const { s, d, crashes, crashSecondsLeft } = this.ride;
+      this.ride = { ...startingState(s, crashSecondsLeft > 0 ? LANE_CENTER : d), crashes };
+      this.rideBefore = this.ride;
+    }
+    this.rebuildBike();
   }
 
   run(): void {
     this.rig.snapTo(poseOf(this.ride, this.input));
     this.show("menu");
     this.progress.start();
-    this.stage.renderer.setAnimationLoop(() => this.frame());
+    this.stage.renderer.setAnimationLoop((now) => this.frame(now));
   }
 
   private readTelemetry(): Telemetry {
     return telemetryOf(this.ride, this.input, this.road, this.bikeSpec.tuning);
+  }
+
+  private get drawnRide(): RideState {
+    return betweenSteps(this.rideBefore, this.ride, this.leftoverSeconds / STEP_SECONDS);
   }
 
   private createBike(): BikeView {
@@ -173,8 +211,10 @@ export class Game {
     return bike;
   }
 
-  private frame(): void {
-    const now = performance.now();
+  /** `now` is when the browser began the frame, which is steadier than when this code gets its turn. */
+  private frame(now: number): void {
+    // The first frame can begin before the game was ready, and nothing moves in no time.
+    if (now <= this.lastFrame) return;
     const frameSeconds = (now - this.lastFrame) / 1000;
     const seconds = Math.min(frameSeconds, MAX_CATCH_UP_SECONDS);
     this.lastFrame = now;
@@ -186,13 +226,27 @@ export class Game {
     const { ride, bike, stage } = this;
     const camera = stage.camera.position;
     this.world.update({
-      camera, rearWheel: bike.rearWheelPosition(this.rearWheel), s: ride.s, speed: this.screen === "pause" ? 0 : ride.speed,
+      camera, drawDistance: stage.camera.far, rearWheel: bike.rearWheelPosition(this.rearWheel), s: ride.s, speed: this.screen === "pause" ? 0 : ride.speed,
       rubs: this.screen === "pause" ? [] : bike.rubsOf(poseOf(ride, this.input), this.telemetry, this.road),
     }, seconds);
-    this.atmosphere.update(camera, bike.root.position, this.road.mistAt(ride.s));
+    this.atmosphere.update(camera, bike.root.position, this.road.mistAt(ride.s), ride.s);
     for (const listener of this.frameListeners) listener(seconds, now);
     bike.showInMirrors(this.mirrors.update(bike.rearView));
-    stage.render(frameSeconds);
+    // After the listeners, which switch on the lights that the shaders are made for.
+    this.warmUp();
+    stage.render(frameSeconds, bike.root);
+  }
+
+  /**
+   * Draws everything once before the rider sets off, and again when something arrives late, such as traffic.
+   * Never on the road, where it would stop the picture itself.
+   */
+  private warmUp(): void {
+    const { stage, bike } = this;
+    const things = stage.scene.children.length;
+    if (this.isPlaying || things === this.warmedThings) return;
+    this.warmedThings = things;
+    stage.warmUp(bike.root, () => this.mirrors.warmUp(stage.camera));
   }
 
   /** Before the first throttle the rider holds the brakes, so the bike does not roll down a slope. */
@@ -211,6 +265,7 @@ export class Game {
     while (this.leftoverSeconds >= STEP_SECONDS) {
       if (this.screen === "finish") this.input = arrivalInput(this.ride, this.road, tuning, this.parkingSpot);
       else if (autopilotSpeed !== null) this.input = autopilotInput(this.ride, this.road, tuning, autopilotSpeed);
+      this.rideBefore = this.ride;
       this.ride = step(this.ride, this.input, this.road, tuning);
       if (this.screen === "ride" && (this.rideSeconds > 0 || this.ride.speed !== 0)) this.rideSeconds += STEP_SECONDS;
       this.leftoverSeconds -= STEP_SECONDS;
@@ -223,8 +278,8 @@ export class Game {
 
   private placeCamera(seconds: number): void {
     const { bike, road, rig, stage } = this;
-    const pose = { ...poseOf(this.ride, this.input), controls: this.telemetry };
-    bike.update(pose, road, this.screen === "pause" ? 0 : seconds, stage.camera.position);
+    const pose = { ...poseOf(this.drawnRide, this.input), controls: this.telemetry };
+    bike.update(pose, road, this.screen === "pause" ? 0 : seconds, stage.camera.position, this.solids);
     bike.root.updateWorldMatrix(true, true);
     bike.showFromCockpit(false);
     if (!this.cameraViews.some((view) => view(pose, seconds))) rig.follow(pose, road, seconds);

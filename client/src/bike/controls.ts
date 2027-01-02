@@ -11,7 +11,7 @@ const BRAKE_PEDAL_TRAVEL = 0.13;
 const TOE_SHARE = 0.8;
 const REACHES_PER_SECOND = 14;
 /** How far the fingers close again while they pull the lever in. */
-const CLOSES_WITH_LEVER = 0.75;
+const CLOSES_WITH_LEVER = 0.5;
 const THROTTLE_PER_SECOND = 9;
 const PRESSED = 0.02;
 

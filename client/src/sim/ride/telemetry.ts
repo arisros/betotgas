@@ -7,7 +7,7 @@ import type { BikeTuning } from "./tuning";
 export interface Telemetry {
   /** Metres per second, forwards or backwards. */
   speed: number;
-  /** 0 is idle and 1 is the limiter. */
+  /** 0 is idle and 1 is the limiter. An electric motor turns with the wheel, so 0 is a standstill. */
   engineSpeed: number;
   /** How hard the engine pulls. */
   engineLoad: number;
@@ -22,6 +22,9 @@ export interface Telemetry {
   /** 0 is full grip and 1 is a lost tyre. */
   frontSlip: number;
   rearSlip: number;
+  /** 0 while a wheel turns with the road or the bike stands, rising to 1 as its brake locks it on the move. */
+  frontLock: number;
+  rearLock: number;
   /** How much of its grip the harder working tyre uses, which warns before it slides. */
   gripUse: number;
   /** How hard the footrest is dragged over the road. */
@@ -56,6 +59,8 @@ export function telemetryOf(state: RideState, input: RideInput, road: Road, tuni
     rearBrake: share(input.rearBrake),
     frontSlip: state.frontSlide,
     rearSlip: state.rearSlide,
+    frontLock: isRiding ? state.frontLock : 0,
+    rearLock: isRiding ? state.rearLock : 0,
     gripUse: share(Math.max(state.frontGripUse, state.rearGripUse)),
     pegScrape: isRiding ? pegScrape(state.lean, tuning) : 0,
     frontJolt: isRiding ? state.frontJolt : 0,

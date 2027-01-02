@@ -1,14 +1,18 @@
 import * as THREE from "three";
 import type { OutfitSpec } from "../content/catalog";
 import type { Models } from "../content/models";
-import type { WornOutfit } from "../content/rider-look";
+import { BARE_SKIN, type WornOutfit } from "../content/rider-look";
+import { finishCloth, finishLeather } from "../content/surfaces";
 import type { BodyPoint, Ragdoll, Vector } from "../sim/ride/ragdoll";
 import { bodyPlanOf, type BodyPlan, type Layer } from "./body";
-import { makeCloth } from "./cloth";
-import { BONES, Joints, SIDES } from "./joints";
+import { swingBehindEye } from "./cockpit-arms";
+import { makeCloth, makeSarong } from "./cloth";
+import { makeFace, makeHair } from "./face";
+import { BONES, Joints, SIDES, type JointName } from "./joints";
 import { LimpBody } from "./limp-body";
 import type { Posture } from "./poise";
 import { proportionsOf, shapeTorsoPoint } from "./proportions";
+import { makeSkin } from "./skin";
 import { makeVisorGlass } from "./visor-glass";
 
 const BODY_BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.2);
@@ -19,7 +23,11 @@ const SHADOW_OF_THE_HEAD: ReadonlySet<string> = new Set(["helmet", "paint", "hai
 /** Measured from the neck of the seated body, so shorter riders see the road from lower down. */
 const SEATED_EYE = new THREE.Vector3(0, -0.015, 0.075);
 const STANDING_EYE = new THREE.Vector3(0, 0.205, -0.155);
+/** Measured from the head of a rider who leans far ahead, and far enough back to keep the bars in view. */
+const LEANING_EYE = new THREE.Vector3(0, 0.05, 0.165);
 const PRINT_PLACE = new THREE.Vector3(0, 0.385, 0.093);
+/** Metres the helmet sits above its joint, or the round back of a jacket cuts into its rim. */
+const HELMET_CLEARS_COLLAR = 0.045;
 /** Less than the whole way, so the dashboard stays in view in a bend. */
 const EYE_FOLLOWS_HEAD = 0.5;
 
@@ -31,6 +39,18 @@ export interface RiderPose {
   rightFoot: THREE.Vector3;
   /** 0 is seated, 1 is up on the pegs. */
   standing: number;
+  /** Stands straight up, as on the flat floor of a scooter. */
+  standsUpright?: boolean;
+  /** Metres the seat is lower than the one the body was drawn on. */
+  seatDrop?: number;
+  /** Radians the seated rider leans further ahead. */
+  leansAhead?: number;
+  /** Radians both hands turn their thumbs up. */
+  gripRoll?: number;
+  /** Where the feet get lowest on turning pedals, so the hips stay still above them. */
+  lowestFoot?: { y: number; z: number };
+  /** From 0 with both hands on the bars to 1 for a rider who stands upright and aims along the road. */
+  aim?: number;
   /** Radians the bike leans, positive to the right. */
   lean: number;
   /** Radians the head turns towards the bend ahead, positive to the right. */
@@ -53,6 +73,18 @@ export interface ControlHold {
   rightToe: number;
 }
 
+/** From one joint to the next, and the metres from that line to the skin. */
+const LIMB_SHAPES: readonly (readonly [from: JointName, to: JointName, radius: number])[] = [
+  ["torso", "chest", 0.15], ["chest", "head", 0.14],
+  ...SIDES.flatMap((side) => [
+    [`thigh_${side}`, `shin_${side}`, 0.08], [`shin_${side}`, `foot_${side}`, 0.055],
+    [`upper_arm_${side}`, `lower_arm_${side}`, 0.055], [`lower_arm_${side}`, `hand_${side}`, 0.045],
+  ] as const),
+];
+const HEAD_RADIUS = 0.13;
+const HEAD_MIDDLE = new THREE.Vector3(0, 0.12, 0);
+export const LIMB_CAPSULES = LIMB_SHAPES.length + 1;
+
 function jacketPrint(): THREE.Mesh {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
@@ -61,7 +93,7 @@ function jacketPrint(): THREE.Mesh {
   context.fillStyle = "#fff6dc";
   context.textAlign = "center";
   context.font = "italic 800 78px 'Barlow Condensed', sans-serif";
-  context.fillText("BETOT", 128, 60);
+  context.fillText("BETOT", 128, 60, 232);
   context.fillText("GAS", 128, 122);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -77,9 +109,13 @@ let sharedPrint: THREE.Mesh | undefined;
 export class RiderView {
   readonly root = new THREE.Group();
   private readonly eye = new THREE.Object3D();
+  /** Metres the cockpit view moves the eyes back. */
+  eyesBack = 0;
   private readonly neck: THREE.Vector3;
   private readonly joints: Joints;
   private readonly head = new THREE.Group();
+  private readonly headLift = new THREE.Vector3();
+  private readonly headMiddle = new THREE.Vector3();
   private readonly bones = BONES.map(() => new THREE.Bone());
   private readonly skeleton: THREE.Skeleton;
   private readonly clothes: THREE.Material[] = [];
@@ -87,6 +123,7 @@ export class RiderView {
   /** The head and torso, which would block the view from the rider's own eyes. */
   private readonly hiddenInCockpit: THREE.Object3D[] = [this.head];
   private limp: LimpBody | null = null;
+  private isCockpit = false;
   /** A rider who gets up after a fall skips the rest of a wave that began on the ground. */
   private mayWave = true;
 
@@ -105,11 +142,15 @@ export class RiderView {
       this.head.add(mesh);
     }
 
-    sharedPrint ??= jacketPrint();
-    const print = sharedPrint.clone();
-    shapeTorsoPoint(print.position.copy(PRINT_PLACE), proportionsOf(outfit)).add(rest.torso).sub(rest.chest);
-    print.rotation.x = -0.26;
-    this.bones[BONES.indexOf("chest")]!.add(print);
+    const hiddenTorso: THREE.Object3D[] = [];
+    if (!plan.wornBy.has("sarong")) {
+      sharedPrint ??= jacketPrint();
+      const print = sharedPrint.clone();
+      shapeTorsoPoint(print.position.copy(PRINT_PLACE), proportionsOf(outfit)).add(rest.torso).sub(rest.chest);
+      print.rotation.x = -0.26;
+      this.bones[BONES.indexOf("chest")]!.add(print);
+      hiddenTorso.push(print);
+    }
 
     const inverses = BONES.map((name) => new THREE.Matrix4().makeTranslation(rest[name].clone().negate()));
     this.skeleton = new THREE.Skeleton(this.bones, inverses);
@@ -124,15 +165,18 @@ export class RiderView {
       return mesh;
     };
     plan.limbs.forEach(addSkinned);
-    this.hiddenInCockpit.push(print, ...plan.torso.map(addSkinned));
+    this.hiddenInCockpit.push(...hiddenTorso, ...plan.torso.map(addSkinned));
   }
 
   update(pose: RiderPose): void {
     this.mayWave ||= !pose.posture?.gesture?.wave;
     this.joints.solve(pose, this.mayWave);
     this.showJoints();
-    this.eye.position.lerpVectors(SEATED_EYE, STANDING_EYE, pose.standing).add(this.neck);
+    if (pose.leansAhead) this.eye.position.copy(this.joints.position.head).add(LEANING_EYE);
+    else if (pose.standsUpright) this.eye.position.copy(this.neck).lerp(this.joints.position.head, pose.standing).add(SEATED_EYE);
+    else this.eye.position.lerpVectors(SEATED_EYE, STANDING_EYE, pose.standing).add(this.neck);
     this.eye.position.x = this.joints.position.head.x * EYE_FOLLOWS_HEAD;
+    this.hideShoulders();
   }
 
   /** Takes the rider off the bike, and gives where their body is in the world. */
@@ -161,7 +205,8 @@ export class RiderView {
 
   private showJoints(): void {
     const { position, turn } = this.joints;
-    this.head.position.copy(position.head);
+    this.headLift.set(0, HELMET_CLEARS_COLLAR, 0).applyQuaternion(turn.head);
+    this.head.position.copy(position.head).add(this.headLift);
     this.head.quaternion.copy(turn.head);
     BONES.forEach((name, index) => {
       const bone = this.bones[index]!;
@@ -170,10 +215,21 @@ export class RiderView {
     });
   }
 
+  /** The torso is hidden in the cockpit, so the open end of a sleeve would show in a deep tuck. */
+  private hideShoulders(): void {
+    if (!this.isCockpit) return;
+    for (const side of SIDES) {
+      swingBehindEye(this.bones[BONES.indexOf(`upper_arm_${side}`)]!, this.joints.position[`lower_arm_${side}`], this.eye.position.z + this.eyesBack);
+    }
+  }
+
   showFromCockpit(isCockpit: boolean): void {
+    if (this.isCockpit === isCockpit) return;
+    this.isCockpit = isCockpit;
+    // A photo is taken between two updates, so the arms have to change at once.
+    this.showJoints();
+    this.hideShoulders();
     for (const part of this.hiddenInCockpit) part.visible = !isCockpit;
-    // The sleeves share a mesh with the forearms, so the upper arms shrink into the shoulders instead.
-    for (const side of SIDES) this.bones[BONES.indexOf(`upper_arm_${side}`)]!.scale.setScalar(isCockpit ? 0 : 1);
   }
 
   dispose(): void {
@@ -182,25 +238,54 @@ export class RiderView {
   }
 
   private materialsFor(
-    { wornBy }: BodyPlan, { colors }: OutfitSpec, personalize: (source: THREE.Object3D) => THREE.Object3D,
+    { wornBy }: BodyPlan, { body, colors }: OutfitSpec, personalize: (source: THREE.Object3D) => THREE.Object3D,
   ): Map<string, THREE.Material> {
     const materials = new Map<string, THREE.Material>();
     for (const [name, { piece, mesh }] of wornBy) {
       const worn = personalize(piece.getObjectByName(mesh)!) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
       if (CLOTH.has(name)) makeCloth(worn.material);
-      const color = colors[name as keyof typeof colors];
+      if (name === "sarong") makeSarong(worn.material);
+      const isSkin = name === "skin" || name === "face";
+      const color = isSkin ? colors.skin ?? BARE_SKIN : colors[name as keyof typeof colors];
       const material = color ? worn.material.clone() : worn.material;
       if (color) {
         material.color.set(color);
         this.clothes.push(material);
       }
+      // After the colour, because a clone leaves the shader changes behind.
+      if (CLOTH.has(name) || name === "sarong") finishCloth(material);
+      if (name === "leather") finishLeather(material);
+      if (name === "skin") makeSkin(material);
+      if (name === "face") makeFace(material, body);
+      if (name === "hair") makeHair(material);
       if (name === "visor") makeVisorGlass(material);
       materials.set(name, material);
     }
     return materials;
   }
 
+  /** The body as round rods in the bike's own frame: an end and the radius, then the other end and a spare number. */
+  writeLimbs(target: Float32Array): void {
+    const { position } = this.joints;
+    LIMB_SHAPES.forEach(([from, to, radius], index) => {
+      position[from].toArray(target, index * 8);
+      target[index * 8 + 3] = radius;
+      position[to].toArray(target, index * 8 + 4);
+    });
+    const at = LIMB_SHAPES.length * 8;
+    const middle = this.headMiddle.copy(HEAD_MIDDLE).applyQuaternion(this.head.quaternion).add(this.head.position);
+    middle.toArray(target, at);
+    target[at + 3] = HEAD_RADIUS;
+    middle.toArray(target, at + 4);
+  }
+
+  /** Where a point on the bike is, seen from the eyes before they move back or lean with the head. */
+  fromEyes({ x, y, z }: THREE.Vector3): THREE.Vector3 {
+    return new THREE.Vector3(x, y - this.eye.position.y, z - this.eye.position.z);
+  }
+
   eyePosition(target: THREE.Vector3): THREE.Vector3 {
-    return this.eye.getWorldPosition(target);
+    target.copy(this.eye.position).z += this.eyesBack;
+    return this.root.localToWorld(target);
   }
 }

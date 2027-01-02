@@ -1,0 +1,9 @@
+#helmet-view {
+  position: fixed;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  pointer-events: none;
+  will-change: transform;
+}
+#helmet-view[hidden] { display: none; }

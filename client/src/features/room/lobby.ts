@@ -1,7 +1,9 @@
+import "./lobby.css";
 import { BIKES } from "../../content/catalog";
-import { build, find, slots } from "../../game/shell";
-import type { RosterEntry } from "../../net/room";
+import { build, find, icon, MICROPHONE, slots } from "../../game/shell";
+import type { Leader, RosterEntry } from "../../net/room";
 import { nextStep, type Gathering } from "./gathering";
+import { createLeadMark, leadTitle } from "./lead";
 
 interface LobbyState extends Omit<Gathering, "riders"> {
   riders: readonly RosterEntry[];
@@ -19,11 +21,17 @@ export interface Lobby {
   show(state: LobbyState): void;
 }
 
-function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null): HTMLElement {
-  const row = build(`<li><i></i><span><b></b><small></small></span><em></em></li>`);
+function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null, leader: Leader | null): HTMLElement {
+  const row = build(`<li><i></i>${icon(MICROPHONE)}<span><b></b><small></small></span><em></em></li>`);
+  row.dataset.rider = String(id);
   row.style.setProperty("--color", color);
   find(row, "b").textContent = id === ownId ? `${name} (lo)` : name;
-  find(row, "small").textContent = BIKES.get(bike).name;
+  const details = [BIKES.get(bike).name];
+  if (leader?.id === id) {
+    find(row, "i").after(createLeadMark(leader));
+    details.unshift(leadTitle(leader));
+  }
+  find(row, "small").textContent = details.join(", ");
   return row;
 }
 
@@ -31,13 +39,21 @@ function riderRow({ id, name, color, bike }: RosterEntry, ownId: number | null):
 export function createLobby({ onStart, onInvite, onLeave }: LobbyEvents): Lobby {
   const element = build(`
     <section id="lobby" aria-label="Kumpul sebelum jalan">
-      <p id="lobby-room"><strong></strong><span></span></p>
-      <ol></ol>
-      <p id="lobby-status" role="status"></p>
-      <button type="button" id="lobby-start" class="primary">Gas</button>
-      <button type="button" id="lobby-invite">Ajak teman</button>
-      <button type="button" id="lobby-leave">Keluar</button>
+      <div id="lobby-invitation">
+        <p id="lobby-room" class="plate" aria-label="Kode touring"></p>
+        <p id="lobby-route" class="board"></p>
+        <button type="button" id="lobby-invite" class="confirm">Kirim link</button>
+      </div>
+      <div id="lobby-riders">
+        <ol></ol>
+        <p id="lobby-status" role="status"></p>
+        <div id="lobby-buttons">
+          <button type="button" id="lobby-leave">Keluar</button>
+          <button type="button" id="lobby-start" class="primary">Gas bareng</button>
+        </div>
+      </div>
     </section>`);
+  find(element, "#lobby-invite").after(slots.lobby);
   slots.menu.append(element);
   const list = find(element, "ol");
   const status = find(element, "#lobby-status");
@@ -49,14 +65,14 @@ export function createLobby({ onStart, onInvite, onLeave }: LobbyEvents): Lobby 
 
   return {
     open(roomCode, routeName) {
-      find(element, "strong").textContent = roomCode;
-      find(element, "#lobby-room span").textContent = `Rute ${routeName}`;
+      find(element, "#lobby-room").textContent = roomCode;
+      find(element, "#lobby-route").textContent = routeName;
     },
     show(state) {
-      const { riders, ownId, ownShare, shares, riding } = state;
-      const roster = JSON.stringify([riders, ownId]);
+      const { riders, ownId, leader, ownShare, shares, riding } = state;
+      const roster = JSON.stringify([riders, ownId, leader]);
       if (roster !== listed) {
-        list.replaceChildren(...riders.map((rider) => riderRow(rider, ownId)));
+        list.replaceChildren(...riders.map((rider) => riderRow(rider, ownId, leader)));
         listed = roster;
       }
       riders.forEach(({ id }, index) => {

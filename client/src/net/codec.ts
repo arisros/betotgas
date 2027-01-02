@@ -2,10 +2,10 @@ const RIDE_STATE_TYPE = 1;
 const SNAPSHOT_TYPE = 2;
 const RIDE_STATE_BYTES = 20;
 const SNAPSHOT_HEADER_BYTES = 6;
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const MAX_PLAYERS = 10;
 
-export const RideFlag = { brake: 1, horn: 2, crashed: 4, paused: 8, standing: 16 } as const;
+export const RideFlag = { brake: 1, horn: 2, crashed: 4, paused: 8, standing: 16, fork: 32 } as const;
 
 const WHEELIE_STEPS_PER_RADIAN = 200;
 

@@ -29,6 +29,14 @@ test("a chosen helmet colour and visor colour go over the ones of the outfit", (
   expect(dressedAs({ ...look, helmetColor: "", visorColor: "" }).colors).toEqual(colors);
 });
 
+test("a rider keeps their own skin in every outfit", () => {
+  for (const { id, colors } of OUTFITS.all) {
+    const look = { outfit: id, body: "", helmet: "", build: "" };
+    expect(dressedAs({ ...look, skinColor: "#654838" }).colors, id).toEqual({ ...colors, skin: "#654838" });
+    expect(dressedAs({ ...look, skinColor: "" }).colors, id).toEqual(colors);
+  }
+});
+
 test("only a plain helmet loses its stripes", () => {
   const isPlain = (helmetStyle: string) =>
     dressedAs({ outfit: "touring", body: "", helmet: "", build: "", helmetStyle }).hasPlainHelmet;

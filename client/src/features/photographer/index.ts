@@ -10,12 +10,14 @@ import { isWorthAPhoto, Judge, nearestSpot, spotsOn } from "./spots";
 
 const VISIBLE_DISTANCE = 90;
 const PREVIEW_MS = 3500;
+/** There the picture would cover the road. */
+const onTouchScreen = matchMedia("(pointer: coarse)");
 
 export default {
   mount(game) {
     const { road, stage } = game;
     const spots = spotsOn(road);
-    const judge = new Judge(spots);
+    const judge = new Judge(spots, game.road.route.circuit?.halfWidth);
     const album = new Album();
     const figure = new PhotographerFigure(game.models);
     stage.scene.add(figure.root);
@@ -32,7 +34,7 @@ export default {
 
     const screen = createAlbumScreen(album);
     slots.screens.append(screen);
-    const buttons = [slots.menu, slots.settings, slots.screens].map((slot) => {
+    const buttons = [slots.corner, slots.pause, slots.finish].map((slot) => {
       const button = build(`<button type="button" class="album-open"></button>`);
       button.addEventListener("click", () => screen.showModal());
       slot.append(button);
@@ -41,7 +43,7 @@ export default {
     album.watch(() => {
       for (const button of buttons) {
         button.hidden = album.photos.length === 0;
-        button.textContent = `Album pamer (${album.photos.length})`;
+        button.textContent = `Album (${album.photos.length})`;
       }
     });
 
@@ -51,6 +53,7 @@ export default {
       if (!picture) return;
       album.add(picture);
       hidePreview();
+      if (onTouchScreen.matches) return showNotice(caption);
       image.src = URL.createObjectURL(picture);
       find(preview, "figcaption").textContent = caption;
       preview.hidden = false;

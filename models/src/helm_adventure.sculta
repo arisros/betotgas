@@ -1,54 +1,48 @@
 # Both curves run from the rim to the crown: (half width, front, height) and (back, how narrow the front is, height).
-SIDE = nurbs([(0.094,0.200,-0.152),(0.104,0.220,-0.145),(0.119,0.237,-0.105),(0.132,0.219,-0.046),(0.133,0.165,-0.010),(0.131,0.149,0.049),(0.108,0.113,0.097),(0.062,0.061,0.130),(0.020,0.021,0.135),(0.001,0.001,0.138)],segs=128)
-BACK = nurbs([(0.126,0.360,-0.152),(0.133,0.354,-0.145),(0.140,0.369,-0.105),(0.155,0.247,-0.046),(0.159,0.038,-0.010),(0.162,0.037,0.049),(0.142,0.013,0.097),(0.084,-0.007,0.130),(0.027,0.003,0.135),(0.001,-0.000,0.138)],segs=128)
-def head(part) = part | scale(1.05,1.03,1.0) | rot(4,0,0) | move(0,0.135,1.575) | group("head", pivot=(0,0.135,1.575))
+SIDE = nurbs([(0.096,0.196,-0.142),(0.108,0.214,-0.130),(0.122,0.216,-0.092),(0.129,0.180,-0.040),(0.132,0.146,0.010),(0.128,0.131,0.060),(0.106,0.102,0.101),(0.067,0.056,0.128),(0.022,0.019,0.136),(0.001,0.001,0.138)],segs=128)
+BACK = nurbs([(0.122,0.300,-0.142),(0.132,0.300,-0.130),(0.145,0.270,-0.092),(0.154,0.120,-0.040),(0.157,0.040,0.010),(0.151,0.029,0.060),(0.120,-0.006,0.101),(0.074,0.003,0.128),(0.024,-0.001,0.136),(0.001,0.000,0.138)],segs=128)
+def head(part) = part | scale(1.02,1.03,1.03) | rot(4,0,0) | move(0,0.135,1.575) | group("head", pivot=(0,0.135,1.575))
 def paint(part) = part | mat("paint", color=(0.78,0.12,0.10), roughness=0.22)
 def white(part) = part | mat("helmet", color=(0.93,0.92,0.88), roughness=0.16)
 def dark(part) = part | mat("dark", color=(0.07,0.07,0.08), roughness=0.7)
-def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
+def silver(part) = part | mat("silver", color=(0.50,0.52,0.55), metallic=0.4, roughness=0.4)
 def glass(part) = part | mat("visor", color=(0.10,0.16,0.28), metallic=0.7, roughness=0.12)
 # Points on the shell from (turn to the left of the front in radians, percent of the way to the crown, metres above the shell).
 # The factor after `box` flattens the sides, because a plain oval looks like an egg.
-def on_shell(rows) = [[(x*(1+g/0.15), y*(1+g/0.15), z*(1+g/0.15)) for (a,u,g) in row for i in [(u*1.28)//1] for t in [u*1.28-i] for (p,q,m,n) in [(SIDE[i],SIDE[min(i+1,128)],BACK[i],BACK[min(i+1,128)])] for (w,f,z,b,pinch) in [(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,m[0]+(n[0]-m[0])*t,m[1]+(n[1]-m[1])*t)] for box in [1+0.18*(sin(a)*cos(a))**2] for (x,y) in [(w*box*sin(a)*(1-pinch*max(cos(a),0)**2), (-f if cos(a)>0 else -b)*box*cos(a))]] for row in rows]
+def on_shell(rows) = [[(x*(1+g/0.15), y*(1+g/0.15), z*(1+g/0.15)) for (a,u,g) in row for i in [(u*1.28)//1] for t in [u*1.28-i] for (p,q,m,n) in [(SIDE[i],SIDE[min(i+1,128)],BACK[i],BACK[min(i+1,128)])] for (w,f,z,b,pinch) in [(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,m[0]+(n[0]-m[0])*t,m[1]+(n[1]-m[1])*t)] for box in [1+0.22*(sin(a)*cos(a))**2] for (x,y) in [(w*box*sin(a)*(1-pinch*max(cos(a),0)**2), (-f if cos(a)>0 else -b)*box*cos(a))]] for row in rows]
 def rings(us, n=36, g=0) = [(r[0][2],[(p[0],p[1]) for p in r]) for r in on_shell([[(2*pi*i/n,u,g) for i in range(n)] for u in us])]
 # A patch with round ends, a little above the shell. A low `soft` lets it grow out of the shell instead of ending in an edge.
 def patch(turn, reach, mid, lift, half, taper, g, cols=22, rows=4, soft=14, low=0.0008, round=0.96, slope=0) = sheet(on_shell([[(turn+reach*c, mid+slope*c+lift*c*c+half*v*(1-taper*c*c)*sqrt(1-round*abs(c)**5), low+(g-low)*(1-abs(c)**soft)*(1-abs(v)**soft)) for i in range(cols+1) for c in [sin(pi*(i/cols-0.5))]] for j in range(rows+1) for v in [sin(pi*(j/rows-0.5))]]), t=0.001) | smooth(60)
+# A stripe on both sides along a curve of (turn, percent, half width).
+def stripe(path, rows=2) = [sheet(on_shell([[(side*a,u+h*(2*j/rows-1),0.0030+0.0010*(1-(2*j/rows-1)**2)) for (a,u,h) in path] for j in range(rows+1)]), t=0.001) | smooth(60) for side in [1,-1]]
 
-neck = cyl(0.056,0.10,segs=14) | move(0,0.040,-0.145) | dark() | head()
-# The eye opening on the left, as (turn, percent). The chin bar rises to a guard under the nose.
-TOP = nurbs([(0,63,0),(0.45,63.5,0),(0.95,62,0),(1.40,58,0),(1.43,45,0)],segs=10)
-BOTTOM = nurbs([(0,35,0),(0.20,33,0),(0.45,24,0),(0.90,21,0),(1.38,26,0),(1.43,45,0)],segs=10)
-_edge = [(TOP[i][0],TOP[i][1]) for i in range(11)] + [(BOTTOM[10-i][0],BOTTOM[10-i][1]) for i in range(1,11)]
-_side = [(p[1],p[2]) for p in on_shell([[(a,u,0) for (a,u) in _edge]])[0]]
-_port = extrude2d([(-0.32,_side[0][1])] + _side + [(-0.32,_side[20][1])],-0.2,0.2,plane="yz") | dark()
-helmet = loft(rings([0,2,6,12,19,27,35,43,51,59,67,74,81,88,94,100])) | white() | cut(_port) | smooth(60) | head()
+neck = cyl(0.050,0.10,segs=14) | move(0,0.050,-0.130) | dark() | head()
+# The eye opening goes deep into the shell, so the face shows behind the glass. The cut leaves dark padding.
+_port = sheet(on_shell([[(1.34*c, 46-3*c*c+17.0*v*(1-0.10*c*c)*sqrt(1-0.96*abs(c)**5), 0.010) for i in range(17) for c in [sin(pi*(i/16-0.5))]] for j in range(3) for v in [j-1]]), t=0.150) | dark()
+helmet = loft(rings([0,3,7,13,20,28,36,44,52,60,67,74,81,88,94,100])) | white() | cut(_port) | smooth(60) | head()
 rim = loft([(z+dz,[(x*k,y*k) for (x,y) in r]) for (q,k,dz) in [(0,0.93,-0.006),(0,1.015,-0.004),(1,1.020,0),(2,1.018,0),(3,1.003,0)] for (z,r) in [rings([0,2,3,4])[q]]]) | smooth(60) | dark() | head()
-_loop = _edge + [(-_edge[20-i][0],_edge[20-i][1]) for i in range(1,20)]
-gasket = sheet(on_shell([[(a*w,45+(u-45)*w,g) for (a,u) in _loop] for (w,g) in [(0.93,-0.006),(0.95,0.0024),(1.02,0.0030),(1.05,0.0008)]]), t=0.001, closed=true) | smooth(60) | dark() | head()
-face = sheet([[(0.081*sin(a),-0.034-0.101*cos(a)+0.10*max(-0.105-z,0),z) for i in range(11) for a in [1.45*(i/5-1)]] for z in [-0.112,-0.075,-0.035,0.005,0.045]], t=0.002) | smooth(60) | skin() | move(0,0.006,-0.004) | head()
-nose = loft([(z,[(w*cos(2*pi*i/8), -0.126-(d*max(-sin(2*pi*i/8),0))+0.008*max(sin(2*pi*i/8),0)) for i in range(8)]) for (z,w,d) in [(-0.060,0.012,0.012),(-0.052,0.018,0.028),(-0.040,0.014,0.030),(-0.015,0.009,0.018),(0.005,0.008,0.010)]]) | smooth(60) | skin() | move(0,0.006,-0.004) | head()
-eyes = [ellipsoid(0.0135,0.0050,0.0052,segs=8,rings=4) | rot(0,side*-6,side*22) | move(side*0.032,-0.1255,-0.008) for side in [1,-1]] | smooth(60) | dark() | move(0,0.006,-0.004) | head()
-brows = [tube([(side*0.014,-0.1345,0.010),(side*0.032,-0.1290,0.0155),(side*0.050,-0.1125,0.010)],r=0.0032,segs=4) for side in [1,-1]] | dark() | move(0,0.006,-0.004) | head()
+_rim = [(1.34*c, 46-3*c*c, 18.6*v*(1-0.10*c*c)*sqrt(1-0.96*abs(c)**5)) for v in [1,-1] for i in range(17) for c in [v*sin(pi*(i/16-0.5))]]
+gasket = sheet(on_shell([[(a*w,u+h*w,g) for (a,u,h) in _rim] for (w,g) in [(0.90,0.0004),(0.99,0.0040),(1.05,0.0016)]]), t=0.001, closed=true) | smooth(60) | dark() | head()
+visor = patch(0,1.31,46,-3,18.0,0.10,0.0060,cols=22,rows=4,low=0.0015) | glass() | head()
 
-# Goggles with their own curve: (turn, height), scaled around the middle of the lens.
-def on_goggles(rows) = [[((0.108+g)*sin(a), -(0.152+g)*cos(a), z) for (a,z,g) in row] for row in rows]
-LENS_TOP = nurbs([(0,0.043,0),(0.45,0.045,0),(0.95,0.043,0),(1.06,0.020,0),(1.06,0.002,0)],segs=8)
-LENS_BOTTOM = nurbs([(0,-0.014,0),(0.10,-0.018,0),(0.25,-0.044,0),(0.75,-0.044,0),(1.06,-0.030,0),(1.06,0.002,0)],segs=8)
-_lens_edge = [(LENS_TOP[i][0],LENS_TOP[i][1]) for i in range(9)] + [(LENS_BOTTOM[8-i][0],LENS_BOTTOM[8-i][1]) for i in range(1,9)]
-_lens_loop = _lens_edge + [(-_lens_edge[16-i][0],_lens_edge[16-i][1]) for i in range(1,16)]
-goggle_frame = sheet(on_goggles([[(a*w,0.002+(z-0.002)*h,g) for (a,z) in _lens_loop] for (w,h,g) in [(0.90,0.84,0.001),(0.91,0.86,0.008),(1.00,1.00,0.009),(1.06,1.14,0.001),(1.06,1.14,-0.022)]]), t=0.002, closed=true) | smooth(50) | dark() | head()
-goggle_lens = sheet(on_goggles([[(side*p[0]*0.92,0.002+(p[1]+(q[1]-p[1])*v-0.002)*0.88,0.004) for k in range(17) for side in [1 if k>8 else -1] for i in [abs(k-8)] for (p,q) in [(LENS_BOTTOM[i],LENS_TOP[i])]] for v in [0,0.33,0.67,1]]), t=0.001) | smooth(60) | glass() | head()
-goggle_strap = [sheet([[(side*x,y,z) for (x,y) in [(0.096,-0.070),(0.110,-0.050),(0.128,-0.012)]] for z in [-0.018,0.022]], t=0.003) for side in [1,-1]] | dark() | head()
-
-# The peak ends 2 cm ahead of the chin. Rows run forward, columns from screw to screw.
+# The peak: one wide shell from pivot to pivot that rises over the brow. Rows run forward, columns from side to side.
 _across = nurbs([(-1,0,0),(-0.98,0.30,0),(-0.80,0.72,0),(-0.45,0.92,0),(-0.18,1.05,0),(0.18,1.05,0),(0.45,0.92,0),(0.80,0.72,0),(0.98,0.30,0),(1,0,0)],segs=16)
-_along = nurbs([(0.012,0.140,0.036),(-0.052,0.134,0.014),(-0.105,0.121,0.016),(-0.150,0.101,0.022),(-0.190,0.076,0.042)],segs=7)
-_heights = nurbs([(0.028,0.145,0),(0.050,0.156,0),(0.084,0.162,0),(0.112,0.166,0),(0.132,0.166,0)],segs=7)
-_peak_vent = extrude2d(fillet2d([(0.040,-0.060),(0.068,-0.057),(0.077,-0.112),(0.042,-0.136)],r=0.008,segs=2),0.05,0.25)
-peak = sheet([[(m[1]*c[0], m[0]-m[2]*(1-abs(c[0])), h[0]+(h[1]-h[0])*c[1]) for c in _across] for i in range(8) for (m,h) in [(_along[i],_heights[i])]],t=0.004) | cut(_peak_vent) | cut(_peak_vent | mirror(x)) | smooth(40) | paint() | head()
-peak_screws = cyl(0.012,0.290,segs=14,axis=x,at=(0,-0.010,0.043)) | dark() | head()
+_along = nurbs([(0.020,0.143,0.030),(-0.045,0.142,0.012),(-0.105,0.128,0.012),(-0.165,0.106,0.020),(-0.215,0.078,0.046)],segs=8)
+_heights = nurbs([(0.018,0.132,0),(0.038,0.150,0),(0.068,0.157,0),(0.098,0.156,0),(0.118,0.148,0)],segs=8)
+_peak_vent = extrude2d(fillet2d([(0.030,-0.090),(0.066,-0.084),(0.072,-0.128),(0.032,-0.158)],r=0.008,segs=2),0.05,0.25)
+peak = sheet([[(m[1]*c[0], m[0]-m[2]*(1-abs(c[0])), h[0]+(h[1]-h[0])*c[1]) for c in _across] for i in range(9) for (m,h) in [(_along[i],_heights[i])]],t=0.004) | cut(_peak_vent) | cut(_peak_vent | mirror(x)) | smooth(40) | paint() | head()
+# A plate on each temple carries the peak and the visor.
+peak_mounts = [patch(side*1.50,0.30,56,0,9.5,0.35,0.0115,cols=9,rows=3,soft=7,low=0.0010,slope=side*-3) for side in [1,-1]] | paint() | head()
+peak_screws = cyl(0.0125,0.302,segs=14,axis=x,at=(0,-0.004,0.030)) | bevel(all,0.002) | dark() | head()
 
-crown_ribs = loft(rings([45,52,59,66,73,80,86,92,97,100],36,0.0045)) | intersect(extrude2d([(0.018,-0.024),(0.050,-0.024),(0.050,0.20),(0.018,0.20)],-0.01,0.20) | add(extrude2d([(-0.050,-0.024),(-0.018,-0.024),(-0.018,0.20),(-0.050,0.20)],-0.01,0.20))) | smooth(50) | paint() | head()
-chin_panel = sheet(on_shell([[(a,lo+(hi-lo)*v,0.0026+0.0008*(1-(2*v-1)**2)) for (a,lo,hi) in [(-1.12,20.5,21),(-0.95,14,20.5),(-0.75,7,20.5),(-0.55,6,22),(-0.36,6,25),(-0.18,6,26),(0,6,26),(0.18,6,26),(0.36,6,25),(0.55,6,22),(0.75,7,20.5),(0.95,14,20.5),(1.12,20.5,21)]] for v in [0,0.33,0.67,1]]), t=0.001) | smooth(60) | paint() | head()
-mouth_vent = patch(0,0.36,15,0,6.2,0.45,0.0070,cols=10,rows=4,soft=8,low=0.0035,round=0.85) | dark() | head()
-vent_bars = [patch(0,0.21,u,0,1.0,0.1,0.0105,cols=6,rows=2,low=0.0070,round=0.7) for u in [13,17]] | white() | head()
+chin_vents = [patch(side*0.27,0.105,15,0,7.5,0.15,0.0052,cols=8,rows=3,low=0.0028,round=0.6,slope=side*4.5) for side in [1,-1]] | dark() | head()
+chin_bars = [sheet(on_shell([[(side*a,u+12*(a-0.27)+v,0.0072) for a in [0.195,0.27,0.345]] for v in [-0.7,0.7]]), t=0.001) for side in [1,-1] for u in [11.5,15,18.5]] | silver() | head()
+side_intakes = [sheet(on_shell([[(side*(1.86+0.34*t+w*0.055),33+21*t-w*3.5,0.0058*(1-w*w)+0.0008) for t in [0,0.08,0.5,0.92,1]] for w in [-1,-0.8,0,0.8,1]]), t=0.001) | smooth(50) for side in [1,-1]] | dark() | head()
+intake_bars = [sheet(on_shell([[(side*(1.86+0.34*t+w*0.040),33+21*t-w*2.5,0.0078) for w in [-1,0,1]] for t in [t0,t0+0.06]]), t=0.001) for side in [1,-1] for t0 in [0.24,0.38,0.52,0.66]] | silver() | head()
+rear_vents = [patch(side*2.58,0.060,21,0,6,0.2,0.0055,cols=5,rows=3,low=0.0030,round=0.6) for side in [1,-1]] | dark() | head()
+# A low spoiler that grows out of the back of the crown.
+SPOILER = [(2.30,65,58,48,0.002),(2.57,69,60,49,0.013),(2.84,71,61,50,0.020),(3.14,71.5,61.5,50.5,0.023)]
+SPOILER_ROUND = SPOILER + [(6.2832-SPOILER[2-i][0],SPOILER[2-i][1],SPOILER[2-i][2],SPOILER[2-i][3],SPOILER[2-i][4]) for i in range(3)]
+_wedge = [(on_shell([[(a,hi,0.001),(a,tip,0.003),(a,lo,0.001)]])[0],out) for (a,hi,tip,lo,out) in SPOILER_ROUND]
+spoiler = sheet([[p[0],((p[0][0]+p[1][0])/2,(p[0][1]+p[1][1]+out)/2+0.003,(p[0][2]+p[1][2])/2+0.004),(p[1][0],p[1][1]+out,p[1][2]),p[2]] for (p,out) in _wedge],t=0.003) | smooth(35) | white() | head()
+jaw_stripe = stripe(nurbs([(0.62,13.5,1.0),(1.05,15.5,2.2),(1.50,20,3.0),(1.90,24,2.6),(2.30,27,0.8)],segs=12)) | paint() | head()

@@ -3,18 +3,21 @@ import { nextStep, type Gathering } from "./gathering";
 
 const room: Gathering = {
   riders: [{ id: 2, name: "Budi" }, { id: 0, name: "Aris" }, { id: 1, name: "Sekar" }],
-  ownId: 0, shares: new Map([[1, 1], [2, 1]]), riding: new Set(), isReady: true,
+  ownId: 0, leader: { id: 0, isStandIn: false }, shares: new Map([[1, 1], [2, 1]]), riding: new Set(), isReady: true,
 };
 
-test("whoever has the first seat starts the ride, and the others wait for them", () => {
+test("the leader starts the ride, and the others wait for them", () => {
   expect(nextStep(room)).toMatchObject({ canStart: true, mustFollow: false });
   const waiting = nextStep({ ...room, ownId: 2 });
   expect(waiting).toMatchObject({ canStart: false, mustFollow: false });
   expect(waiting.text).toContain("Aris");
 });
 
-test("the next seat leads when the first rider leaves", () => {
-  expect(nextStep({ ...room, riders: room.riders.filter(({ id }) => id !== 0), ownId: 1 }).canStart).toBe(true);
+test("whoever stands in for the leader can start too, and everyone reads that they stand in", () => {
+  const leader = { id: 1, isStandIn: true };
+  const standIn = nextStep({ ...room, leader, ownId: 1, shares: new Map([[0, 1], [2, 1]]) });
+  expect(standIn).toMatchObject({ canStart: true, text: "Lo leader sementara. Semua siap." });
+  expect(nextStep({ ...room, leader })).toMatchObject({ canStart: false, text: "Nunggu Sekar (leader sementara) pencet Gas." });
 });
 
 test("a rider who still downloads can not start, and is named to the one who can", () => {
@@ -33,5 +36,5 @@ test("a rider follows the others onto the road as soon as they are ready", () =>
 });
 
 test("nothing starts without a connection", () => {
-  expect(nextStep({ ...room, riders: [], ownId: null })).toMatchObject({ canStart: false, mustFollow: false });
+  expect(nextStep({ ...room, riders: [], ownId: null, leader: null })).toMatchObject({ canStart: false, mustFollow: false });
 });

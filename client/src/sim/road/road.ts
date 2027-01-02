@@ -1,5 +1,7 @@
 import { extendRoad } from "./beyond";
-import { buildingFrontage, isLevelTowards, stopFrontages } from "./roadside";
+import { withFork } from "./fork";
+import type { Tracks } from "./beyond";
+import { buildingFrontage, isLevelTowards, stopFrontages, LOT_EDGE, shopLots } from "./roadside";
 import type { Bank, Patch, RouteSpec, Stretch } from "./route";
 
 export const LANE_CENTER = -1.6;
@@ -10,20 +12,29 @@ export const FORECOURT_OFFSET = 5.5;
 /** Metres between the posts of the rail, which starts and ends at one. */
 export const RAIL_POST_SPACING = 4;
 /** Metres over which the edge of an opening leads out from the rail end. */
+/** Metres over which a lot widens from a forecourt. */
+const LOT_FLARE = 6;
 const OPENING_FLARE = 3;
 /** A shorter piece of rail between two openings is left out. */
 const SHORTEST_RAIL = 8;
+/** A road that turns at least this much, in radians for each metre, is on a bend for the rail. */
+export const RAIL_BEND = 1 / 150;
+/** Metres of rail before and after a bend. */
+export const RAIL_LEAD = 12;
 export const FINISH_MARGIN = 25;
 
 /** The parking areas, on the left. A ride starts beside the first one and comes to rest beside the second. */
 const START_PLAZA = { from: -36, to: 6 };
 const FINISH_PLAZA = { from: 4, to: 56 };
 const PLAZA_PAD_SPACING = 6;
+/** Metres of open ground beside a circuit that a bike can run off onto. */
+const RUN_OFF = 5;
 
 const CURVE_BLEND = 14;
 const SLOPE_BLEND = 30;
 const BANK_BLEND = 20;
 const TEA_BLEND = 12;
+const FOREST_BLEND = 30;
 const MIST_BLEND = 300;
 const SPEED_BUMP_HALF_LENGTH = 0.6;
 const SPEED_BUMP_HEIGHT = 0.06;
@@ -34,8 +45,8 @@ export const EDGE_LINE_OFFSET = TARMAC_HALF_WIDTH - 0.18;
 export const CENTER_LINE = { spacing: 8, dash: 3 };
 
 export type Surface = "dry" | "wet" | "gravel" | "verge";
-const GRIP: Record<Surface, number> = { dry: 1, wet: 0.68, gravel: 0.58, verge: 0.6 };
-const WET_PAINT_GRIP = 0.42;
+export const GRIP: Record<Surface, number> = { dry: 1, wet: 0.68, gravel: 0.58, verge: 0.6 };
+export const WET_PAINT_GRIP = 0.42;
 /** Metres a loose stone lifts a wheel, and how many radians of the pattern pass in a metre. */
 const STONE_HEIGHT = 0.005;
 const STONES_ALONG = 8.3;
@@ -76,14 +87,33 @@ export interface Road {
   pads: readonly Pad[];
   /** Where the rail is left out, in front of plazas and buildings. A side of 1 is right. */
   openings(side: number): readonly Stretch[];
+  /** Where the rail stands: on bends above a drop, and along a bridge or a dam, which have walls of their own. */
+  rails(side: number): readonly Stretch[];
+  /** Whether there is something to hit at the edge: a rail or a front. Without it the edge only holds a bike. */
+  isWalled(s: number, side: number): boolean;
+  /** Metres from the centre line to the edge of the tarmac. */
+  halfWidthAt(s: number): number;
+  /** The place `metres` further on. Where the road forks, `d` says which way a bike takes. */
+  advance(s: number, metres: number, d: number): number;
+  /** Metres along the route. On a fork it is the matching place on the stretch it cuts off, so riders compare. */
+  progress(s: number): number;
+  isOnFork(s: number): boolean;
+  /** Whether the rail on that side is next to the way into the fork, where touching it does not throw a rider. */
+  isForkMouth(s: number, side: number): boolean;
+  /** The place on the fork that `progress` gave as `along`. Without a fork it is `along` itself. */
+  forkPlace(along: number): number;
   /** How far from the centre line a bike can go on that side. */
   edgeAt(s: number, side: number): number;
   at(s: number): RoadPoint;
   toWorld(s: number, d: number): { x: number; y: number; z: number };
   /** How far a speed bump rises above the smooth road here, or how far a pothole drops below it. */
   bumpHeight(s: number, d: number): number;
-  /** 1 where a cliff rises on that side, 0 where a valley falls away. A side of 1 is right. */
+  /** 1 where nothing falls away on that side, 0 where a valley does. A side of 1 is right. */
   cliffShareAt(s: number, side: number): number;
+  /** 1 where the land on that side is level with the road. */
+  flatShareAt(s: number, side: number): number;
+  /** From 0 to 1. */
+  forestShareAt(s: number): number;
   /** From 0 to 1. */
   teaShareAt(s: number): number;
   /** From 0 in clear air to 1. */
@@ -132,26 +162,29 @@ function shareInside(stretches: readonly Stretch[], s: number, blend: number): n
   return share;
 }
 
-function padsOf({ start, end, side }: Plaza): Pad[] {
+function padsOf({ start, end, side }: Stretch & { side: -1 | 1 }): Pad[] {
   const count = Math.ceil((end - start) / PLAZA_PAD_SPACING);
   return Array.from({ length: count + 1 }, (_, index) => ({ s: start + ((end - start) * index) / count, side }));
 }
 
-const DEFAULT_BANKS: NonNullable<RouteSpec["banks"]> = [{ start: 0, left: "valley", right: "cliff" }];
-const CLIFF_SHARE: Record<Bank, number> = { valley: 0, cliff: 1 };
+export const DEFAULT_BANKS: NonNullable<RouteSpec["banks"]> = [{ start: 0, left: "valley", right: "cliff" }];
+const CLIFF_SHARE: Record<Bank, number> = { valley: 0, cliff: 1, flat: 1 };
+const FLAT_SHARE: Record<Bank, number> = { valley: 0, cliff: 0, flat: 1 };
 
 /** 0 in the middle of a patch and 1 at its edge. */
 export const fromMiddleOf = (patch: Patch, s: number, d: number) =>
   ((s - patch.s) / (patch.length / 2)) ** 2 + ((d - patch.d) / (patch.width / 2)) ** 2;
 
-function isOnPaint(s: number, d: number): boolean {
-  if (Math.abs(Math.abs(d) - EDGE_LINE_OFFSET) < LINE_WIDTH / 2) return true;
+/** A circuit has no line down its middle. */
+export function isOnPaint(s: number, d: number, edgeLine = EDGE_LINE_OFFSET, hasCentreLine = true): boolean {
+  if (Math.abs(Math.abs(d) - edgeLine) < LINE_WIDTH / 2) return true;
+  if (!hasCentreLine) return false;
   const { spacing, dash } = CENTER_LINE;
   return Math.abs(d) < LINE_WIDTH / 2 && ((s % spacing) + spacing) % spacing < dash;
 }
 
-export function createRoad(route: RouteSpec): Road {
-  const { segments, slope, speedBumps, potholes = [], gravel = [], wetZone, banks = DEFAULT_BANKS, tea = [], mist = [] } = route;
+/** One point for each metre of these segments, from 0, 0 heading `heading`. */
+export function tracksOf(segments: RouteSpec["segments"], slope: RouteSpec["slope"], startHeight: number, startHeading = 0): Tracks {
   const length = segments.reduce((sum, [segmentLength]) => sum + segmentLength, 0);
   const rawCurvature = new Float64Array(length + 1);
   let segmentStart = 0;
@@ -166,7 +199,8 @@ export function createRoad(route: RouteSpec): Road {
   const x = new Float64Array(length + 1);
   const y = new Float64Array(length + 1);
   const z = new Float64Array(length + 1);
-  y[0] = route.startHeight;
+  y[0] = startHeight;
+  heading[0] = startHeading;
   for (let s = 1; s <= length; s++) {
     heading[s] = heading[s - 1]! + (curvature[s]! + curvature[s - 1]!) / 2;
     const middle = (heading[s]! + heading[s - 1]!) / 2;
@@ -175,7 +209,17 @@ export function createRoad(route: RouteSpec): Road {
     y[s] = y[s - 1]! + (grade[s]! + grade[s - 1]!) / 2;
   }
 
-  const { tracks, beyond } = extendRoad({ x, y, z, heading, curvature, grade });
+  return { x, y, z, heading, curvature, grade };
+}
+
+export function createRoad(route: RouteSpec): Road {
+  const { segments, slope, speedBumps, potholes = [], gravel = [], wetZone, banks = DEFAULT_BANKS, tea = [], mist = [], forest = [] } = route;
+  const track = tracksOf(segments, slope, route.startHeight);
+  const length = track.x.length - 1;
+  const { tracks, beyond } = extendRoad(track, route.circuit !== undefined);
+  const halfWidth = route.circuit?.halfWidth ?? TARMAC_HALF_WIDTH;
+  const extraWidth = halfWidth - TARMAC_HALF_WIDTH;
+  const runOff = route.circuit ? RUN_OFF : 0;
   const start = -beyond;
   const end = length + beyond;
   const plazas: Road["plazas"] = {
@@ -198,16 +242,26 @@ export function createRoad(route: RouteSpec): Road {
     grade: interpolate(tracks.grade, s),
   });
 
+  const lots = shopLots(route);
+  const isOnLot = (s: number, d: number) =>
+    Math.abs(d) <= LOT_EDGE && lots.some((lot) => lot.side === Math.sign(d) && s > lot.start && s < lot.end);
+  /** Metres from the centre line a lot lets a rider go, easing in from its ends. */
+  const lotEdge = (s: number, side: number) => lots.reduce((edge, lot) => {
+    if (lot.side !== side) return edge;
+    const share = Math.min(Math.max(Math.min(s - lot.start, lot.end - s) / LOT_FLARE, 0), 1);
+    return Math.max(edge, FORECOURT_OFFSET + (LOT_EDGE - FORECOURT_OFFSET) * share);
+  }, FORECOURT_OFFSET);
+
   const steadySurfaceAt = (s: number, d: number) => {
-    if (Math.abs(d) > TARMAC_HALF_WIDTH) return "verge";
+    if (Math.abs(d) > halfWidth && !isOnLot(s, d)) return "verge";
     return s > wetZone.start && s < wetZone.end ? "wet" : "dry";
   };
   const gravelAt = (s: number, d: number) =>
-    Math.abs(d) > TARMAC_HALF_WIDTH ? undefined : gravel.find((patch) => fromMiddleOf(patch, s, d) < 1);
+    Math.abs(d) > halfWidth ? undefined : gravel.find((patch) => fromMiddleOf(patch, s, d) < 1);
   const surfaceAt = (s: number, d: number): Surface => (gravelAt(s, d) ? "gravel" : steadySurfaceAt(s, d));
 
-  const cliffShareAt = (s: number, side: number) => {
-    const shareOf = (index: number) => CLIFF_SHARE[side > 0 ? banks[index]!.right : banks[index]!.left];
+  const bankShareAt = (shares: Record<Bank, number>, s: number, side: number) => {
+    const shareOf = (index: number) => shares[side > 0 ? banks[index]!.right : banks[index]!.left];
     let share = shareOf(0);
     for (let index = 1; index < banks.length; index++) {
       const passed = Math.min(Math.max((s - banks[index]!.start) / BANK_BLEND + 0.5, 0), 1);
@@ -215,6 +269,8 @@ export function createRoad(route: RouteSpec): Road {
     }
     return share;
   };
+
+  const cliffShareAt = (s: number, side: number) => bankShareAt(CLIFF_SHARE, s, side);
 
   const openingsOn = (side: -1 | 1): Stretch[] => {
     const post = (s: number, round: (value: number) => number) => round(s / RAIL_POST_SPACING) * RAIL_POST_SPACING;
@@ -224,9 +280,10 @@ export function createRoad(route: RouteSpec): Road {
         .filter((plaza) => plaza.side === side)
         .map(({ start, end }) => ({ start: post(start, Math.round), end: post(end, Math.round) })),
       ...stopFrontages(route, side).map(widen),
+      ...lots.filter((lot) => lot.side === side).map(widen),
     ];
     for (const building of route.buildings ?? []) {
-      if (Math.sign(building.d) !== side) continue;
+      if (building.plot || Math.sign(building.d) !== side) continue;
       const { start, end } = widen(buildingFrontage(building));
       for (let s = start; s < end; s += RAIL_POST_SPACING) {
         const isLevel = [s, s + RAIL_POST_SPACING].every((at) => isLevelTowards(building, at, cliffShareAt(at, side)));
@@ -244,17 +301,52 @@ export function createRoad(route: RouteSpec): Road {
   const openings = { left: openingsOn(-1), right: openingsOn(1) };
   const openingsAt = (side: number) => (side > 0 ? openings.right : openings.left);
 
-  return {
+  const isBend = (s: number) => Math.abs(interpolate(tracks.curvature, s)) >= RAIL_BEND;
+  const walls = [...(route.bridges ?? []), ...(route.water?.dam ? [route.water.dam] : [])];
+  const railsOn = (side: -1 | 1): Stretch[] => {
+    const isWanted = (post: number) => {
+      const [s, next] = [post * RAIL_POST_SPACING, (post + 1) * RAIL_POST_SPACING];
+      if (openingsAt(side).some((open) => next > open.start && s < open.end)) return false;
+      if (walls.some((wall) => next > wall.start && s < wall.end)) return true;
+      if (![s, next].every((at) => cliffShareAt(at, side) < 0.5 && bankShareAt(FLAT_SHARE, at, side) < 0.5)) return false;
+      for (let at = s - RAIL_LEAD; at <= next + RAIL_LEAD; at += 2) if (isBend(at)) return true;
+      return false;
+    };
+    const found: Stretch[] = [];
+    let from: number | null = null;
+    const last = Math.floor(end / RAIL_POST_SPACING);
+    for (let post = Math.ceil(start / RAIL_POST_SPACING); post <= last; post++) {
+      if (post < last && isWanted(post)) from ??= post * RAIL_POST_SPACING;
+      else if (from !== null) {
+        if (post * RAIL_POST_SPACING - from >= SHORTEST_RAIL) found.push({ start: from, end: post * RAIL_POST_SPACING });
+        from = null;
+      }
+    }
+    return found;
+  };
+  const rails = { left: railsOn(-1), right: railsOn(1) };
+  const railsAt = (side: number) => (side > 0 ? rails.right : rails.left);
+
+  const road: Road = {
     route,
     length,
     start,
     end,
     plazas,
-    pads: [...route.stops, ...padsOf(plazas.start), ...padsOf(plazas.finish)],
+    pads: [...route.stops, ...[...Object.values(plazas), ...lots].flatMap(padsOf)],
     openings: openingsAt,
+    rails: railsAt,
+    isWalled: (s, side) => [...railsAt(side), ...openingsAt(side)].some(({ start, end }) => s >= start && s <= end),
+    halfWidthAt: () => halfWidth,
+    advance: (s, metres) => Math.min(Math.max(s + metres, start + 1), end - 1),
+    progress: (s) => s,
+    isOnFork: () => false,
+    isForkMouth: () => false,
+    forkPlace: (along) => along,
     edgeAt(s, side) {
-      const inside = openingsAt(side).reduce((most, { start, end }) => Math.max(most, Math.min(s - start, end - s)), 0);
-      return BARRIER_OFFSET + (FORECOURT_OFFSET - BARRIER_OFFSET) * Math.min(inside / OPENING_FLARE, 1);
+      // The edge leads back in before a rail starts, so nobody meets its end.
+      const clear = railsAt(side).reduce((least, rail) => Math.min(least, Math.max(rail.start - s, s - rail.end, 0)), Infinity);
+      return BARRIER_OFFSET + extraWidth + (lotEdge(s, side) + runOff - BARRIER_OFFSET) * Math.min(clear / OPENING_FLARE, 1);
     },
     at,
     toWorld(s, d) {
@@ -280,13 +372,16 @@ export function createRoad(route: RouteSpec): Road {
       return stones ? STONE_HEIGHT * (1 - fromMiddleOf(stones, s, d)) * Math.sin(s * STONES_ALONG + Math.sin(d * STONES_ACROSS)) : 0;
     },
     cliffShareAt,
+    flatShareAt: (s, side) => bankShareAt(FLAT_SHARE, s, side),
+    forestShareAt: (s) => shareInside(forest, s, FOREST_BLEND),
     teaShareAt: (s) => shareInside(tea, s, TEA_BLEND),
     mistAt: (s) => shareInside(mist, s, MIST_BLEND),
     surfaceAt,
     gripAt(s, d) {
       const surface = surfaceAt(s, d);
-      return surface === "wet" && isOnPaint(s, d) ? WET_PAINT_GRIP : GRIP[surface];
+      return surface === "wet" && isOnPaint(s, d, EDGE_LINE_OFFSET + extraWidth, !route.circuit) ? WET_PAINT_GRIP : GRIP[surface];
     },
     steadyGripAt: (s, d) => GRIP[steadySurfaceAt(s, d)],
   };
+  return route.fork ? withFork(road, route.fork) : road;
 }

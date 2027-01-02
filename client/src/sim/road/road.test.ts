@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { ROUTES } from "../../content/catalog";
+import type { RouteSpec } from "./route";
 import { createRoad, EDGE_LINE_OFFSET, TARMAC_HALF_WIDTH } from "./road";
 
 const road = createRoad(ROUTES.get("bukit-kopi"));
@@ -52,6 +53,15 @@ test("the cliff and the valley can change sides", () => {
   expect([cliffShareAt(100, -1), cliffShareAt(100, 1)]).toEqual([1, 0]);
   expect(cliffShareAt(300, -1)).toBeCloseTo(0.5);
   expect([cliffShareAt(400, -1), cliffShareAt(400, 1)]).toEqual([0, 0]);
+});
+
+test("flat land is level with the road and nothing falls away from it", () => {
+  const { cliffShareAt, flatShareAt, forestShareAt } = createRoad({
+    ...road.route, banks: [{ start: 0, left: "flat", right: "valley" }], forest: [{ start: 100, end: 300 }],
+  });
+  expect([flatShareAt(100, -1), flatShareAt(100, 1)]).toEqual([1, 0]);
+  expect([cliffShareAt(100, -1), cliffShareAt(100, 1)]).toEqual([1, 0]);
+  expect([forestShareAt(100), forestShareAt(200), forestShareAt(300)]).toEqual([0, 1, 0]);
 });
 
 test("a pothole drops away only where it is, so a rider can steer around it", () => {
@@ -118,7 +128,10 @@ test.each(ROUTES.all)("$id comes from somewhere and goes on after the finish, aw
   expect(closest(every(length + 5, end), every(0, length - 120))).toBeGreaterThan(40);
 });
 
-test.each(ROUTES.all)("neither end of $id can be seen along the road", (route) => {
+/** A circuit has no ends. Its own test checks that they meet. */
+const withEnds = ROUTES.all.filter(({ circuit }: RouteSpec) => !circuit);
+
+test.each(withEnds)("neither end of $id can be seen along the road", (route) => {
   const { at, start, end, length } = createRoad(route);
   const turnBetween = (from: number, to: number) => Math.abs(at(to).heading - at(from).heading);
   expect(turnBetween(start, 0)).toBeGreaterThan(1.3);

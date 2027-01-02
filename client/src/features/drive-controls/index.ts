@@ -1,6 +1,9 @@
+import { hasClutch } from "../../sim/ride/engine";
 import "./style.css";
 import type { Feature } from "../../game/feature";
 import { build, find, icon, slots } from "../../game/shell";
+import { addLayoutSetting } from "./layout-setting";
+import { retireSteeringHint } from "./steering-hint";
 import { addSteeringSettings } from "./steering-settings";
 
 const ICONS = {
@@ -34,13 +37,17 @@ export default {
     controls.bindButtons({ throttle, frontBrake, rearBrake, horn, lift, clutch, backUp });
     controls.bindThrottle(throttle);
     game.onFrame(() => {
-      const hasClutch = !game.bikeSpec.tuning.hasSteplessGearbox;
+      const { tuning } = game.bikeSpec;
+      const isClutched = hasClutch(tuning);
+      throttle.lastChild!.textContent = tuning.isPedalled ? "Kayuh" : "Gas";
       const isWalking = game.ride.speed < FEET_DOWN_SPEED && game.ride.crashSecondsLeft === 0;
       stand.hidden = isWalking;
       backUp.hidden = !isWalking;
-      lift.hidden = hasClutch;
-      clutch.hidden = !hasClutch;
-      if (hasClutch) clutch.style.setProperty("--revs", game.telemetry.engineSpeed.toFixed(2));
+      stand.classList.toggle("sprints", Boolean(tuning.sprint));
+      if (tuning.sprint) stand.style.setProperty("--breath", game.ride.breath.toFixed(2));
+      lift.hidden = isClutched;
+      clutch.hidden = !isClutched;
+      if (isClutched) clutch.style.setProperty("--revs", game.telemetry.engineSpeed.toFixed(2));
     });
 
     const toggleStanding = () => {
@@ -53,6 +60,8 @@ export default {
     });
     game.onKey("KeyF", toggleStanding);
 
+    addLayoutSetting();
     addSteeringSettings(controls, find(pad, "span"));
+    retireSteeringHint(pad, controls);
   },
 } satisfies Feature;

@@ -1,0 +1,61 @@
+#hazards {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  translate: -50%;
+}
+.hazard {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 14px 2px 4px;
+  border-radius: 26px;
+  background: rgb(28 20 22 / 0.72);
+  white-space: nowrap;
+}
+.hazard svg { width: 44px; }
+.hazard rect { fill: var(--marking); stroke: var(--asphalt); stroke-width: 2.5; }
+.hazard path { fill: none; stroke: var(--asphalt); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.hazard b { display: block; font: 700 1.15rem/1.1 var(--display); }
+.hazard span { font: 600 0.95rem/1.1 var(--display); }
+.hazard i { font-style: normal; }
+.hazard output { color: var(--marking); font-variant-numeric: tabular-nums; }
+.hazard.is-close { background: rgb(168 36 28 / 0.88); }
+.hazard.is-close rect { fill: #e2473d; stroke: var(--paper); }
+.hazard.is-close path { stroke: var(--paper); }
+/* The way to look: back. */
+.hazard.is-behind span::before { content: "\25BC "; font-size: 0.75em; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hazard.is-close svg { animation: hazard-pulse 0.5s ease-in-out infinite alternate; }
+}
+@keyframes hazard-pulse { to { scale: 1.18; } }
+
+/* The camera choices of the drone stand here. */
+body.is-droning #hazards { display: none; }
+
+/* Upright, between the riders and the notice, which makes room for a second sign. The steering hint is on the left. */
+@media (max-width: 480px) {
+  #hazards { top: calc(var(--top) + 176px); right: var(--right); left: auto; justify-items: end; translate: none; }
+  body:has(.hazard:not([hidden]) + .hazard:not([hidden])) #notice { translate: 0 54px; }
+}
+/* Sideways, above the road, between the turn signals and the bend sign, which starts at 62%. */
+@media (max-height: 460px) and (min-width: 481px) {
+  #hazards { top: calc(var(--top) + 42px); right: calc(38% + 10px); left: auto; justify-items: end; gap: 4px; translate: none; }
+  .hazard svg { width: 38px; }
+}
+/* Too narrow for that, so below the turn signals and beside the button to stand up. */
+@media (max-height: 460px) and (min-width: 481px) and (max-width: 740px) {
+  #hazards { top: calc(var(--top) + 98px); }
+  .hazard { padding-left: 14px; }
+  .hazard svg { display: none; }
+}
+/* A small phone has room for one: what comes from behind once it is close, and what is ahead until then. */
+@media (max-height: 460px) and (max-width: 740px), (max-width: 480px) and (max-height: 760px) {
+  #hazards:not(:has(.is-behind.is-close:not([hidden]))) .hazard:not([hidden]) + .is-behind { display: none; }
+  #hazards:has(.is-behind.is-close:not([hidden])) .hazard:first-child { display: none; }
+  body:has(.hazard:not([hidden]) + .hazard:not([hidden])) #notice { translate: none; }
+}

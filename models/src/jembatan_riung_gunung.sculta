@@ -1,0 +1,35 @@
+# A white stair climbs from the roadside to an arched footbridge over the road, and on to a villa on the hill.
+# Letters are 0.66 wide and 1 high, with the front at y 0
+_g = extrude2d([(0.16,0),(0.5,0),(0.66,0.16),(0.66,0.54),(0.34,0.54),(0.34,0.38),(0.46,0.38),(0.46,0.24),(0.4,0.18),(0.26,0.18),(0.2,0.24),(0.2,0.76),(0.26,0.82),(0.4,0.82),(0.46,0.76),(0.46,0.7),(0.66,0.7),(0.66,0.84),(0.5,1),(0.16,1),(0,0.84),(0,0.16)],0,1,plane="xz")
+_i = extrude2d([(0.23,0),(0.43,0),(0.43,1),(0.23,1)],0,1,plane="xz")
+_n = extrude2d([(0,0),(0.19,0),(0.19,0.6),(0.46,0),(0.66,0),(0.66,1),(0.47,1),(0.47,0.4),(0.2,1),(0,1)],0,1,plane="xz")
+_r = extrude2d([(0,0),(0.2,0),(0.2,0.36),(0.28,0.36),(0.45,0),(0.67,0),(0.48,0.39),(0.66,0.52),(0.66,0.88),(0.5,1),(0,1)],0,1,holes=[[(0.2,0.54),(0.42,0.54),(0.46,0.58),(0.46,0.78),(0.42,0.82),(0.2,0.82)]],plane="xz")
+_u = extrude2d([(0,1),(0,0.16),(0.16,0),(0.5,0),(0.66,0.16),(0.66,1),(0.46,1),(0.46,0.24),(0.4,0.18),(0.26,0.18),(0.2,0.24),(0.2,1)],0,1,plane="xz")
+# The origin is the villa. The road runs along x at y -30, and its surface is 5.8 below the ground here.
+def white(m) = m | mat("white", color=(0.86,0.86,0.82), roughness=0.8)
+def step(m) = m | mat("step", color=(0.42,0.41,0.38), roughness=0.95)
+def red(m) = m | mat("letters", color=(0.72,0.12,0.08), roughness=0.6)
+def roof(m) = m | mat("roof", color=(0.45,0.20,0.13), roughness=0.85)
+def pane(m) = m | mat("pane", color=(0.08,0.11,0.12), roughness=0.3)
+W = 1.15
+
+# Seen from the side: the top of the stair and deck, then the arch below it.
+arch = extrude2d([(-39.6,-5.8),(-39.0,-5.8),(-33.6,-0.42),(-7,-0.42),(-7,-0.75),(-12,-0.95),(-17,-0.72),(-22,-0.62),(-27,-0.64),(-30.5,-0.78),(-33.2,-1.35),(-35.6,-2.9),(-37.8,-5.0),(-38.4,-5.8),(-38.4,-8.5),(-39.6,-8.5)],-0.32,0.32,plane="yz") | white()
+haunch = extrude2d([(-20,-0.6),(-7,-0.6),(-7,-5),(-9,-5),(-12.5,-2.6),(-16,-1.2)],-0.32,0.32,plane="yz") | white()
+stair = union([box(2*W,0.36,0.10,at=(0,-39.0+i*0.30,-5.65+i*0.30)) for i in range(18)]) | step()
+strings = union([extrude2d([(-39.4,-5.9),(-39.0,-5.9),(-33.7,-0.62),(-33.7,-0.12),(-39.4,-5.55)],s*W-0.05,s*W+0.05,plane="yz") for s in [1,-1]]) | white()
+deck = box(2*W+0.1,27,0.20,at=(0,-20.3,-0.32)) | step()
+kerbs = union([box(0.10,27,0.34,at=(s*W,-20.3,-0.25)) for s in [1,-1]]) | white()
+posts = union([box(0.08,0.08,1.0,at=(s*W,-33.6+i*2.2,0.32)) for s in [1,-1] for i in range(13)]+[box(0.08,0.08,1.0,at=(s*W,-38.8+i*1.05,-4.9+i*1.05)) for s in [1,-1] for i in range(5)]) | white()
+rails = union([tube([(s*W,-39.0,-4.55),(s*W,-33.7,0.75),(s*W,-6.9,0.75)],r=0.05,segs=5) for s in [1,-1]]+[tube([(s*W,-39.0,-5.05),(s*W,-33.7,0.28),(s*W,-6.9,0.28)],r=0.035,segs=4) for s in [1,-1]]) | white()
+plinth = box(3.4,3.2,4,at=(0,-40.0,-7.85)) | step()
+board = [box(0.06,8.6,0.95,at=(s*(W+0.08),-29.6,0.28)) for s in [1,-1]] | white()
+name_near = (union([g | move(0.8*(i-5.5)-0.33,0,0) for (g,i) in [(_r,0),(_i,1),(_u,2),(_n,3),(_g,4),(_g,6),(_u,7),(_n,8),(_u,9),(_n,10),(_g,11)]]) | scale(0.72,0.06,0.72) | move(0,0,-0.080)) | rot(0,0,90) | move(0,-29.6,0) | align(x,min,W+0.10) | red()
+name_far = (union([g | move(0.8*(i-5.5)-0.33,0,0) for (g,i) in [(_r,0),(_i,1),(_u,2),(_n,3),(_g,4),(_g,6),(_u,7),(_n,8),(_u,9),(_n,10),(_g,11)]]) | scale(0.72,0.06,0.72) | move(0,0,-0.080)) | rot(0,0,-90) | move(0,-29.6,0) | align(x,max,-W-0.10) | red()
+
+# The villa is our own design: low, white and from the fifties, half behind the trees.
+floor = box(13,10,3,at=(0,1.5,-1.6)) | step()
+house = box(10,6,3.2,at=(0,2,1.5)) | white()
+windows = [box(2.6,0.1,1.6,at=(x,-1.0,1.7)) for x in [-3.2,3.2]] | pane()
+door = box(1.3,0.1,2.3,at=(0,-1.0,1.2)) | pane()
+hip = loft([(3.1,[(-6.2,-2.2),(6.2,-2.2),(6.2,6.2),(-6.2,6.2)]),(5.4,[(-2.6,1.9),(2.6,1.9),(2.6,2.1),(-2.6,2.1)])]) | roof()

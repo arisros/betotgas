@@ -1,4 +1,4 @@
-#settings > #look-hint { order: 0; font-size: 0.9rem; }
+#pause-extras > #look-hint { order: 0; font-size: 0.9rem; }
 .panel { transition: opacity 0.2s; }
 body.is-looking .panel { opacity: 0; }
 body.is-looking .panel button { pointer-events: none; }

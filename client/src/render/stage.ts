@@ -1,22 +1,36 @@
 import * as THREE from "three";
 import { NAME_LAYER } from "../bike/bike-view";
 import { Graphics,type GraphicsLevel, type Quality } from "./graphics";
+import { MotionBlur } from "./motion-blur";
+import { chipOf, isModestPhone } from "./phone-class";
+import { Reflections } from "./reflections";
 
 /** Owns the canvas and the scene, and lowers the graphics when the phone is slow. */
 export class Stage {
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.06, 340);
   readonly scene = new THREE.Scene();
   readonly renderer: THREE.WebGLRenderer;
-  private readonly graphics = new Graphics();
+  private readonly graphics: Graphics;
+  private readonly motionBlur: MotionBlur;
+  private readonly reflections: Reflections;
   private readonly qualityListeners: ((quality: Quality) => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.graphics = new Graphics(isModestPhone(navigator.userAgent, chipOf(this.renderer.getContext())));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.camera.layers.enable(NAME_LAYER);
+    this.reflections = new Reflections(this.renderer, this.scene);
+    this.onQuality((quality) => this.reflections.setQuality(quality));
+    this.motionBlur = new MotionBlur(this.renderer);
+    this.onQuality((quality) => this.motionBlur.setQuality(quality));
+    // The world reads it from here, since the game does not hand the graphics level to it.
+    this.onQuality(({ hasFullPlants }) => (this.scene.userData.hasFullPlants = hasFullPlants));
+    this.onQuality(({ hasDenseScenery }) => (this.scene.userData.hasDenseScenery = hasDenseScenery));
+    this.onQuality(({ hasFullSurfaces }) => (this.scene.userData.hasFullSurfaces = hasFullSurfaces));
     this.resize();
     // An iPhone sends its resize event before the page has its new size.
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -43,8 +57,25 @@ export class Stage {
     listener(this.graphics.quality);
   }
 
-  render(frameSeconds: number): void {
+  /**
+   * Draws everything once, hidden and far away things too, so that no shader, texture or shape is made for the
+   * first time on the way. Whoever draws the scene elsewhere does it in `alsoDraw`.
+   */
+  warmUp(sharp: THREE.Object3D, alsoDraw: () => void): void {
+    const restore = revealAll(this.scene);
     this.renderer.render(this.scene, this.camera);
+    alsoDraw();
+    this.reflections.warmUp(this.camera);
+    this.motionBlur.warmUp(this.camera, sharp);
+    restore();
+  }
+
+  /** What is in `sharp` stays clear when the rest blurs at speed. */
+  render(frameSeconds: number, sharp: THREE.Object3D): void {
+    // Before the view, which shows the picture on water and wet road.
+    this.reflections.update(this.camera);
+    this.renderer.render(this.scene, this.camera);
+    this.motionBlur.draw(this.camera, sharp, frameSeconds);
     if (this.graphics.measure(frameSeconds)) this.applyQuality();
   }
 
@@ -63,4 +94,20 @@ export class Stage {
     this.camera.far = drawDistance;
     this.camera.updateProjectionMatrix();
   }
+}
+
+/** Shows every hidden thing and keeps it from being left out of the view. Returns what puts it all back. */
+export function revealAll(root: THREE.Object3D): () => void {
+  const undo: (() => void)[] = [];
+  const reveal = (object: THREE.Object3D, isSeen: boolean) => {
+    const { visible, frustumCulled } = object;
+    // A light that was dark stays dark, because every shader is made for the number of lights.
+    const isLight = object instanceof THREE.Light;
+    object.visible = isLight ? isSeen && visible : true;
+    object.frustumCulled = false;
+    undo.push(() => Object.assign(object, { visible, frustumCulled }));
+    for (const child of object.children) reveal(child, isSeen && visible);
+  };
+  reveal(root, true);
+  return () => undo.forEach((step) => step());
 }

@@ -1,8 +1,10 @@
 #controls > #pass-beam { --size: 52px; right: calc(var(--right) + 18px); margin-bottom: 176px; font-size: 1.05rem; }
 
 @media (max-width: 480px) {
-  #controls > #pass-beam { right: calc(var(--right) + 58px); bottom: 56vh; margin-bottom: 0; }
+  #controls > #pass-beam { right: calc(var(--right) + 58px); bottom: 56vh; bottom: 56dvh; margin-bottom: 0; }
 }
 @media (max-height: 460px) and (min-width: 560px) and (max-width: 799px) {
   #controls > #pass-beam { right: calc(var(--right) + 60px); margin-bottom: 194px; }
 }
+
+body.is-minimal #controls > #pass-beam { display: none; }

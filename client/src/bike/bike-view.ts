@@ -3,33 +3,56 @@ import { BIKES, type BikeFit } from "../content/catalog";
 import type { Models } from "../content/models";
 import { dressedAs } from "../content/rider-look";
 import type { RiderProfile } from "../content/rider-profile";
+import { finishBikePart } from "../content/surfaces";
 import { Poise } from "../rider/poise";
 import { RiderView, type RiderPose } from "../rider/rider-view";
 import type { Fall } from "../sim/ride/crash";
+import { hasClutch } from "../sim/ride/engine";
+import type { Solid } from "../sim/ride/ragdoll";
 import type { Rub } from "../sim/ride/rub";
 import type { Telemetry } from "../sim/ride/telemetry";
 import type { Road } from "../sim/road/road";
 import { Clock } from "./clock";
+import { BodyShade } from "./body-shade";
 import { forkAngle, holdGrips, lookIntoBend, placeDashboard, restingRider } from "./contacts";
 import { ControlParts, type Controls } from "./controls";
 import { Dashboard } from "./dashboard";
 import { faceOf } from "./dashboard-faces";
+import { HandsFree } from "./hands-free";
 import { Lights } from "./lights";
+import { mergeParts } from "./merge-parts";
 import { createMirrorGlass } from "./mirror-glass";
 import { Rubs } from "./rubs";
+import { Pedals } from "./pedals";
 import { RunningGear } from "./running-gear";
 import { Suspension } from "./suspension";
 import { Tank } from "./tank";
 import { TextPanel } from "./text-panel";
 import { Thrown } from "./thrown";
 
-const WHEELBASE = 1.32;
+const USUAL_WHEELBASE = 1.32;
+/** Radians a bicycle rocks to each side while its rider sprints. */
+const SPRINT_ROCK = 0.085;
 const FAR_DISTANCE = 45;
+/** Beyond this the instruments of a friend are too small to read. */
+const READABLE_DISTANCE = 6;
 const FALLEN_LEAN = 1.35;
 const GETS_UP_PER_SECOND = 8;
 const HANDS_OFF: Controls = { engineLoad: 0, clutch: 0, gearPedal: 0, frontBrake: 0, rearBrake: 0 };
 const FRIEND_BRAKES: Controls = { ...HANDS_OFF, frontBrake: 0.7, rearBrake: 0.7 };
 const SLIDE_LAMP_FROM = 0.1;
+const TAIL_BLOOM = 0.1;
+const BRAKE_BLOOM = 0.7;
+
+/** The bloom behind a tail lamp, dim until the brake is on. */
+function brakeBloom(lamp: THREE.Mesh): THREE.Object3D {
+  lamp.geometry.computeBoundingBox();
+  const { min, max } = lamp.geometry.boundingBox!;
+  const marker = new THREE.Object3D();
+  marker.userData.glow = { points: [(min.x + max.x) / 2, (min.y + max.y) / 2, min.z - 0.03, 0, 0, -1], color: 0xff1408, width: 0.8, height: 0.8, strength: TAIL_BLOOM };
+  lamp.add(marker);
+  return marker;
+}
 /** Kept apart from the scene, because a name is unreadable in a mirror. */
 export const NAME_LAYER = 1;
 
@@ -108,6 +131,7 @@ export class BikeView {
   private readonly fit: BikeFit;
   private readonly riderPose: RiderPose;
   private readonly poise = new Poise();
+  private readonly handsFree = new HandsFree();
   private readonly plate = new TextPanel(0.23, 0.092, "#15181a", "#f4f1e6");
   private readonly dashboard: Dashboard;
   private readonly tank = new Tank();
@@ -117,11 +141,15 @@ export class BikeView {
   private readonly far: THREE.Object3D;
   private readonly fork: THREE.Object3D;
   private readonly runningGear: RunningGear;
-  private readonly suspension = new Suspension(WHEELBASE);
+  private readonly suspension: Suspension;
+  private readonly wheelbase: number;
+  private readonly pedals: Pedals | null;
   private readonly ownMaterials: THREE.Material[] = [];
   private readonly brakeLight: THREE.MeshStandardMaterial;
+  private readonly brakeBlooms: THREE.Object3D[] = [];
   private readonly tag: THREE.Sprite | null;
   private readonly mirrorGlass: THREE.MeshBasicMaterial | null = null;
+  private readonly bodyShade: BodyShade | null = null;
   /** Looks back from behind the tail, so the bike itself is out of the picture. */
   private readonly rearViewPoint = new THREE.Object3D();
   private isCockpit = false;
@@ -134,44 +162,66 @@ export class BikeView {
     const { color, name } = look;
     const { fit, sound, tuning } = BIKES.get(look.bike);
     this.fit = fit;
+    this.wheelbase = fit.wheelbase ?? USUAL_WHEELBASE;
+    this.suspension = new Suspension(this.wheelbase, fit.suspension);
     this.dashboard = new Dashboard(faceOf(look.bike, tuning.hasSteplessGearbox), { ...sound, gears: tuning.hasSteplessGearbox ? 0 : tuning.gearSpeeds.length });
     this.riderPose = restingRider(this.fit);
-    const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.25 });
+    const paint = isFriend
+      ? new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.25 })
+      : new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
     const fabric = new THREE.MeshStandardMaterial({ color, roughness: 0.88 });
     const glass = new THREE.MeshStandardMaterial({
       color: 0x9fb0b6, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false,
     });
     this.brakeLight = new THREE.MeshStandardMaterial({ color: 0x7a0808, emissive: 0xff1408 });
+    paint.name = "paint";
     this.ownMaterials.push(paint, fabric, glass, this.brakeLight);
     const personalize = (source: THREE.Object3D) => {
       const copy = source.clone(true);
       copy.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
         node.castShadow = node.material.name !== "glass";
-        if (node.material.name === "glass") node.material = glass;
+        if (node.material.name === "glass") {
+          // A model with a smoked screen brings its own shade.
+          if (node.material.transparent) glass.color.copy(node.material.color), (glass.opacity = node.material.opacity);
+          node.material = glass;
+        }
         if (node.material.name === "paint") node.material = paint;
         if (node.material.name === "fabric") node.material = fabric;
         if (node.material.name === "brake") node.material = this.brakeLight;
       });
+      const lamps: THREE.Mesh[] = [];
+      copy.traverse((node) => {
+        if (node instanceof THREE.Mesh && node.material === this.brakeLight) lamps.push(node);
+      });
+      this.brakeBlooms.push(...lamps.map(brakeBloom));
       return copy;
     };
 
     const bikeModels = models.bikes.get(BIKES.get(look.bike).id) ?? [...models.bikes.values()][0]!;
     this.near = personalize(bikeModels.near);
     this.far = personalize(bikeModels.far);
+    for (const model of [this.near, this.far]) {
+      model.traverse((node) => {
+        if (node instanceof THREE.Mesh) finishBikePart(node);
+      });
+    }
     this.lights = new Lights(this.near);
     this.ownMaterials.push(...this.lights.materials);
-    this.controls = new ControlParts(this.near, tuning.hasSteplessGearbox);
+    this.controls = new ControlParts(this.near, !hasClutch(tuning));
     this.riderPose.hold = this.controls.hold;
     this.riderPose.posture = this.poise.posture;
     this.runningGear = new RunningGear(this.near, this.fit);
     this.fork = this.runningGear.fork;
+    this.pedals = fit.pedals ? new Pedals(this.near, fit.pedals, sound) : null;
     this.ownMaterials.push(...this.runningGear.materials);
 
     if (!isFriend) {
       this.mirrorGlass = createMirrorGlass(this.near);
       this.ownMaterials.push(this.mirrorGlass);
     }
+    mergeParts(this.near);
+    mergeParts(this.far);
     this.rearViewPoint.position.set(0, 1.3, 1.3);
     this.rearViewPoint.rotation.set(-0.05, Math.PI, 0, "YXZ");
 
@@ -189,14 +239,19 @@ export class BikeView {
     this.plate.show(look.plate || name || "BETOT");
 
     const bike = new THREE.Group();
-    bike.position.set(0, -wheelRadius, -WHEELBASE / 2);
+    bike.position.set(0, -wheelRadius, -this.wheelbase / 2);
     bike.add(
       facingForward(this.near, this.far, this.lights.beam), this.rider.root, this.plate.mesh, this.dashboard.mesh,
       this.rearViewPoint,
     );
+    if (!isFriend) {
+      this.bodyShade = new BodyShade(bikeModels.near, this.near, bike, this.rider, this.ownMaterials, this.runningGear.materials);
+      this.ownMaterials.push(...this.bodyShade.materials);
+      this.root.userData.bodyShade = this.bodyShade.strength;
+    }
     this.thrown = new Thrown(this.rider, bike);
-    this.rubs = new Rubs(this.root, this.leaning, this.fit, WHEELBASE / 2, this.thrown);
-    this.pitching.position.set(0, wheelRadius, WHEELBASE / 2);
+    this.rubs = new Rubs(this.root, this.leaning, this.fit, this.wheelbase / 2, this.thrown);
+    this.pitching.position.set(0, wheelRadius, this.wheelbase / 2);
     this.pitching.add(bike);
     this.leaning.add(this.pitching);
 
@@ -204,6 +259,11 @@ export class BikeView {
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.4), sharedShadow);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
+    shadow.userData.isSoftBlob = true;
+    Object.assign(this.root.userData, {
+      takesShadow: true,
+      grounding: { halfWidth: 0.16, halfLength: this.wheelbase / 2 + 0.2, touchX: 0, touchZ: this.wheelbase / 2, darkness: 0.75 },
+    });
     this.root.rotation.order = "YXZ";
     this.root.add(this.leaning, shadow);
 
@@ -211,7 +271,7 @@ export class BikeView {
     if (this.tag) this.root.add(this.tag);
   }
 
-  update(pose: BikePose, road: Road, seconds: number, camera: THREE.Vector3): void {
+  update(pose: BikePose, road: Road, seconds: number, camera: THREE.Vector3, solids: readonly Solid[] = []): void {
     const point = road.at(pose.s);
     const { x, y, z } = road.toWorld(pose.s, pose.d);
     this.root.position.set(x, y, z);
@@ -222,16 +282,17 @@ export class BikeView {
     this.leaning.rotation.z = -lean;
     this.suspension.update({
       frontHeight: pose.frontHeight, rearHeight: pose.rearHeight,
-      frontRoad: road.bumpHeight(pose.s + WHEELBASE / 2, pose.d), rearRoad: road.bumpHeight(pose.s - WHEELBASE / 2, pose.d),
+      frontRoad: road.bumpHeight(pose.s + this.wheelbase / 2, pose.d), rearRoad: road.bumpHeight(pose.s - this.wheelbase / 2, pose.d),
       wheelie: pose.wheelie, isFallen: pose.isFallen,
     }, seconds);
     const { travel } = this.suspension;
     const frontHeight = pose.frontHeight + travel.frontBody;
     const rearHeight = pose.rearHeight + travel.rearBody;
-    this.leaning.rotation.x = (frontHeight - rearHeight) / WHEELBASE;
+    this.leaning.rotation.x = (frontHeight - rearHeight) / this.wheelbase;
     this.leaning.position.y = (frontHeight + rearHeight) / 2 +Math.abs(this.leftoverLean / FALLEN_LEAN) * 0.15;
 
     this.pitching.rotation.x = pose.wheelie;
+    this.root.userData.grounding.frontLift = this.wheelbase * Math.sin(Math.max(pose.wheelie, 0));
     this.fork.rotation.y = forkAngle(pose.steer, pose.speed);
     placeDashboard(this.dashboard.mesh, this.fit, this.fork.rotation.y);
     holdGrips(this.riderPose, this.fit, this.fork.rotation.y);
@@ -239,18 +300,26 @@ export class BikeView {
     this.controls.update(pose.isFallen ? HANDS_OFF : pose.controls ?? friendControls, seconds);
     this.riderPose.standing = pose.standing;
     this.riderPose.lean = pose.lean;
+    this.handsFree.update(pose, seconds);
+    this.riderPose.aim = this.handsFree.share;
     this.riderPose.look = lookIntoBend(road, pose.s, pose.heading, pose.speed);
     const { engineLoad, clutch, frontBrake, rearBrake } = pose.controls ?? friendControls;
+    const isPedalling = pose.controls ? engineLoad > 0 : !pose.isBraking;
+    this.pedals?.turn(pose.isFallen ? 0 : pose.speed, isPedalling, pose.engineSpeed, seconds);
+    this.pedals?.carryFeet(this.riderPose);
+    if (this.pedals && !this.isCockpit && !pose.isFallen) this.leaning.rotation.z += this.pedals.tip * pose.standing * SPRINT_ROCK;
     this.poise.update({
       speed: pose.speed, throttle: engineLoad, brake: Math.max(frontBrake, rearBrake * 0.5),
       jolt: Math.max(pose.frontJolt ?? 0, pose.rearJolt ?? 0),
       wheelie: pose.wheelie, windUp: clutch * engineLoad,
     }, seconds);
-    if (!this.thrown.update(pose, road, seconds)) this.rider.update(this.riderPose);
+    if (!this.thrown.update(pose, road, seconds, solids)) this.rider.update(this.riderPose);
     this.lights.update(pose.isFallen, seconds, camera);
     const isOwn = pose.engineSpeed !== undefined;
     if (isOwn) this.tank.burn(pose.s, pose.speed, engineLoad, seconds);
-    this.dashboard.show({
+    const distance = this.root.position.distanceTo(camera);
+    this.dashboard.mesh.visible = isOwn || distance < READABLE_DISTANCE;
+    if (this.dashboard.mesh.visible) this.dashboard.show({
       fuel: isOwn ? this.tank.level : undefined,
       isFuelLow: isOwn && this.tank.isLow,
       time: isOwn ? this.clock.read() : undefined,
@@ -264,14 +333,16 @@ export class BikeView {
       isHighBeam: this.lights.isPassing,
     });
 
-    const isNear = this.root.position.distanceTo(camera) < FAR_DISTANCE;
+    const isNear = distance < FAR_DISTANCE;
     this.near.visible = isNear;
     this.far.visible = !isNear;
     if (isNear) {
-      this.runningGear.roll((pose.speed * seconds) / this.fit.wheelRadius);
+      this.runningGear.roll(pose.speed * seconds);
       this.runningGear.move(travel, pose.wheelie);
     }
+    this.bodyShade?.update();
     this.brakeLight.emissiveIntensity = pose.isBraking ? 2.5 : 0.4;
+    for (const bloom of this.brakeBlooms) bloom.userData.glow.strength = pose.isBraking ? BRAKE_BLOOM : TAIL_BLOOM;
   }
 
   showFromCockpit(isCockpit: boolean): void {
@@ -298,12 +369,17 @@ export class BikeView {
     this.mirrorGlass.needsUpdate = true;
   }
 
+  /** Moves the eyes back for the cockpit view, by the metres that `stepBackToShow` gives for the right grip. */
+  moveEyesBack(stepBackToShow: (grip: THREE.Vector3) => number): void {
+    this.rider.eyesBack = stepBackToShow(this.rider.fromEyes(new THREE.Vector3(...this.fit.rightGrip)));
+  }
+
   eyePosition(target: THREE.Vector3): THREE.Vector3 {
     return this.rider.eyePosition(target);
   }
 
   rearWheelPosition(target: THREE.Vector3): THREE.Vector3 {
-    return target.set(0, 0, WHEELBASE / 2).applyMatrix4(this.root.matrixWorld);
+    return target.set(0, 0, this.wheelbase / 2).applyMatrix4(this.root.matrixWorld);
   }
 
   /** Where the bike and its rider rub over the road or the barrier. Call once a frame, after `update`. */

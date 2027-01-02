@@ -47,9 +47,11 @@ function noise(u: number, v: number, columns: number, rows: number, seed: number
 
 const ridge = (value: number) => (1 - Math.abs(2 * value - 1)) ** 2;
 
+/** A soft swell with a few long folds that climb around a limb and fade out. */
 function foldsAt(u: number, v: number): number {
-  const drift = 0.12 * noise(u, v, 3, 3, 11);
-  return 0.65 * ridge(noise(u, v + drift, 2, 5, 23)) + 0.35 * ridge(noise(u + drift, v, 4, 9, 47));
+  const drift = 0.2 * noise(u, v, 2, 2, 11);
+  const fold = ridge(noise(u, v + u + drift, 1, 4, 23)) * THREE.MathUtils.smoothstep(noise(u, v, 3, 3, 61), 0.35, 0.8);
+  return 0.45 * noise(u, v + drift, 2, 3, 47) + 0.55 * fold;
 }
 
 function textureOf(data: Uint8Array<ArrayBuffer>): THREE.DataTexture {
@@ -74,7 +76,7 @@ function weave(): { map: THREE.DataTexture; normalMap: THREE.DataTexture } {
       const isSeam = fromSeam < SEAM_WIDTH;
       const thread = ((x >> 1) + (y >> 1)) % 2;
       height[y * SIZE + x] = folds * 11 + thread * 0.22 - (isSeam ? 1.6 : 0);
-      const light = 255 * (0.74 + 0.26 * Math.min(folds * 1.6, 1)) * (isSeam ? 0.72 : 1) * (thread ? 1 : 0.95);
+      const light = 255 * (0.88 + 0.12 * Math.min(folds * 1.6, 1)) * (isSeam ? 0.72 : 1) * (thread ? 1 : 0.95);
       shade.set([light, light, light, 255], (y * SIZE + x) * 4);
     }
   }
@@ -92,10 +94,48 @@ function weave(): { map: THREE.DataTexture; normalMap: THREE.DataTexture } {
 }
 
 let shared: ReturnType<typeof weave> | undefined;
+let sharedSarong: ReturnType<typeof weave> | undefined;
+
+function bandColor(phase: number): [number, number, number] {
+  if (phase < 0.30) return [58, 33, 18];
+  if (phase > 0.44 && phase < 0.48) return [32, 17, 9];
+  if (phase > 0.56 && phase < 0.68) return [184, 138, 92];
+  if (phase > 0.78 && phase < 0.82) return [218, 195, 158];
+  return [136, 91, 56];
+}
+
+function sarongWeave(): { map: THREE.DataTexture; normalMap: THREE.DataTexture } {
+  const base = (shared ??= weave());
+  const shade = new Uint8Array(SIZE * SIZE * 4);
+  for (let y = 0; y < SIZE; y++) {
+    const weft = bandColor(((y * 2) % SIZE) / SIZE);
+    for (let x = 0; x < SIZE; x++) {
+      const warp = bandColor(((x * 2) % SIZE) / SIZE);
+      const isWarp = ((x >> 1) + (y >> 1)) % 2 === 0;
+      const folds = foldsAt(x / SIZE, y / SIZE);
+      const light = 0.76 + 0.24 * Math.min(folds * 1.6, 1);
+      const [r, g, b] = [0, 1, 2].map((channel) => {
+        const thread = isWarp ? warp[channel]! * 0.72 + weft[channel]! * 0.28 : weft[channel]! * 0.72 + warp[channel]! * 0.28;
+        return Math.min(255, Math.round(thread * light));
+      });
+      shade.set([r!, g!, b!, 255], (y * SIZE + x) * 4);
+    }
+  }
+  const map = textureOf(shade);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, normalMap: base.normalMap };
+}
 
 /** Folds, threads and seams for a material that is cloth. Every rider shares the two textures. */
 export function makeCloth(material: THREE.MeshStandardMaterial): void {
   shared ??= weave();
   material.map = shared.map;
   material.normalMap = shared.normalMap;
+}
+
+/** Woven brown checkered sarung cloth with folds and thread texture. */
+export function makeSarong(material: THREE.MeshStandardMaterial): void {
+  sharedSarong ??= sarongWeave();
+  material.map = sharedSarong.map;
+  material.normalMap = sharedSarong.normalMap;
 }

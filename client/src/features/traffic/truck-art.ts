@@ -1,11 +1,11 @@
 import * as THREE from "three";
 
-const CELL_WIDTH = 384;
-const CELL_HEIGHT = 192;
+const CELL_WIDTH = 512;
+const CELL_HEIGHT = 256;
 const COLUMNS = 2;
-const FRAME = 7;
-const INK = "#fff3cf";
-const OUTLINE = "#1b1716";
+const OUTLINE = "#17120f";
+export const BRUSH_FONT = "64px 'Kaushan Script'";
+const TILT = -0.07;
 /** The board on the back of a truck, in metres. */
 const BOARD_WIDTH = 1.72;
 const BOARD_HEIGHT = 0.86;
@@ -22,95 +22,159 @@ function shape(context: CanvasRenderingContext2D, color: string, trace: () => vo
   context.stroke();
 }
 
+const line = (context: CanvasRenderingContext2D, trace: () => void) => {
+  context.beginPath();
+  trace();
+  context.stroke();
+};
+const eye = (context: CanvasRenderingContext2D, x: number, y: number) => {
+  shape(context, "#ffffff", () => context.arc(x, y, 10, 0, Math.PI * 2));
+  shape(context, OUTLINE, () => context.arc(x, y, 3, 0, Math.PI * 2));
+};
+const face = (context: CanvasRenderingContext2D) => shape(context, "#ffc62e", () => context.arc(0, 0, 38, 0, Math.PI * 2));
+
+const wink: Doodle = (context) => {
+  face(context);
+  eye(context, 14, -10);
+  line(context, () => context.arc(-14, -6, 9, Math.PI * 1.1, Math.PI * 1.9));
+  shape(context, "#5a1713", () => context.arc(0, 7, 21, 0, Math.PI));
+  shape(context, "#ee4f64", () => context.roundRect(-4, 14, 18, 26, [2, 2, 9, 9]));
+};
+const shocked: Doodle = (context) => {
+  face(context);
+  eye(context, -14, -11);
+  eye(context, 14, -11);
+  shape(context, "#5a1713", () => context.ellipse(0, 17, 9, 12, 0, 0, Math.PI * 2));
+  for (const side of [-1, 1]) shape(context, "#ffad1f", () => context.ellipse(side * 32, 20, 9, 15, side * 0.5, 0, Math.PI * 2));
+};
+const inLove: Doodle = (context) => {
+  face(context);
+  for (const side of [-1, 1]) {
+    shape(context, "#e2383f", () => {
+      context.moveTo(side * 15, 4);
+      context.bezierCurveTo(side * 15 - 26, -14, side * 15 - 8, -28, side * 15, -13);
+      context.bezierCurveTo(side * 15 + 8, -28, side * 15 + 26, -14, side * 15, 4);
+    });
+  }
+  shape(context, "#5a1713", () => context.arc(0, 11, 17, 0, Math.PI));
+};
+const cup: Doodle = (context) => {
+  shape(context, "#f4f6f2", () => context.arc(28, 6, 13, 0, Math.PI * 2));
+  shape(context, "#f4f6f2", () => context.roundRect(-30, -12, 56, 46, [2, 2, 20, 20]));
+  shape(context, "#5a3422", () => context.ellipse(-2, -12, 28, 8, 0, 0, Math.PI * 2));
+  for (const x of [-12, 8]) line(context, () => {
+    context.moveTo(x, -24);
+    context.quadraticCurveTo(x + 9, -31, x, -38);
+  });
+};
+const tyre: Doodle = (context) => {
+  shape(context, "#34343a", () => context.arc(0, 0, 38, 0, Math.PI * 2));
+  shape(context, "#c9ccd0", () => context.arc(0, 0, 20, 0, Math.PI * 2));
+  shape(context, "#34343a", () => context.arc(0, 0, 6, 0, Math.PI * 2));
+};
 const snail: Doodle = (context) => {
   shape(context, "#e8c78a", () => {
-    context.moveTo(-34, 16);
-    context.quadraticCurveTo(10, 4, 24, -14);
-    context.quadraticCurveTo(40, -18, 38, 0);
-    context.quadraticCurveTo(32, 16, 14, 16);
+    context.moveTo(-44, 26);
+    context.quadraticCurveTo(12, 10, 28, -18);
+    context.quadraticCurveTo(48, -24, 46, 2);
+    context.quadraticCurveTo(40, 26, 18, 26);
     context.closePath();
   });
-  shape(context, "#c9552f", () => context.arc(-4, -4, 17, 0, Math.PI * 2));
-  shape(context, "#f0a04b", () => context.arc(-4, -4, 8, 0, Math.PI * 2));
-};
-const cloud: Doodle = (context) => shape(context, "#f4f6f2", () => {
-  context.moveTo(-34, 14);
-  context.arc(-24, 2, 12, Math.PI * 0.6, Math.PI * 1.5);
-  context.arc(-4, -8, 14, Math.PI, Math.PI * 1.9);
-  context.arc(20, 0, 14, Math.PI * 1.5, Math.PI * 0.5);
-  context.closePath();
-});
-const heart: Doodle = (context) => shape(context, "#e2383f", () => {
-  context.moveTo(0, 18);
-  context.bezierCurveTo(-44, -10, -16, -32, 0, -10);
-  context.bezierCurveTo(16, -32, 44, -10, 0, 18);
-  context.closePath();
-});
-const cup: Doodle = (context) => {
-  shape(context, "#f4f6f2", () => context.arc(18, 2, 9, 0, Math.PI * 2));
-  shape(context, "#f4f6f2", () => context.roundRect(-20, -12, 36, 28, [2, 2, 12, 12]));
-  shape(context, "#5a3422", () => context.ellipse(-2, -12, 18, 5, 0, 0, Math.PI * 2));
+  shape(context, "#c9552f", () => context.arc(-6, -4, 25, 0, Math.PI * 2));
+  shape(context, "#f0a04b", () => context.arc(-6, -4, 12, 0, Math.PI * 2));
 };
 
+interface Look {
+  ground: string;
+  /** Glows around the letters. */
+  halo: string;
+  splashes: readonly string[];
+  /** One colour for each line of text, in turn. */
+  inks: readonly string[];
+}
+
+const LOOKS = {
+  night: { ground: "#17171a", halo: "#d8481c", splashes: ["#e2571f", "#f1ede4"], inks: ["#f6f2e8", "#f6f2e8", "#ffbe22", "#ffbe22"] },
+  party: { ground: "#efe9dc", halo: "#e0247e", splashes: ["#e0247e", "#ffb71c", "#6a35b0"], inks: ["#ffffff", "#ffc52e", "#ff7fbd", "#ffffff"] },
+  yellow: { ground: "#eeb21f", halo: "#fff0b8", splashes: ["#d9861a", "#fbd25e"], inks: ["#fff8e2", "#ffffff", "#ffe27a", "#ffffff"] },
+  sea: { ground: "#0f5566", halo: "#35c4c0", splashes: ["#1d7f8c", "#ffbe22"], inks: ["#ffffff", "#ffd23c", "#ffffff", "#ffd23c"] },
+} satisfies Record<string, Look>;
+
 interface Sticker {
-  lines: readonly [string, string];
-  sky: string;
-  rays: string;
-  hills: string;
+  lines: readonly string[];
+  look: keyof typeof LOOKS;
   doodle: Doodle;
 }
 
+/** Cheeky, but it always turns out to be about the road, the truck or food. */
 export const STICKERS: readonly Sticker[] = [
-  { lines: ["SABAR YA,", "LAGI NANJAK"], sky: "#882e1d", rays: "#9e4c21", hills: "#193833", doodle: snail },
-  { lines: ["MUATAN BERAT,", "HATI RINGAN"], sky: "#154063", rays: "#215a7e", hills: "#102825", doodle: heart },
-  { lines: ["KABUT TURUN,", "KANGEN NAIK"], sky: "#3d2a5b", rays: "#543d75", hills: "#1d1838", doodle: cloud },
-  { lines: ["BUKAN LAMBAT,", "CUMA MENIKMATI"], sky: "#155234", rays: "#266a44", hills: "#0e2c27", doodle: snail },
-  { lines: ["NGOPI DULU,", "NGEBUT NANTI"], sky: "#72221f", rays: "#8b3527", hills: "#33151a", doodle: cup },
-  { lines: ["NYALIP BOLEH,", "SOMBONG JANGAN"], sky: "#0f4b55", rays: "#1b646c", hills: "#0c2a35", doodle: cloud },
-  { lines: ["SPION RETAK,", "CINTA UTUH"], sky: "#722345", rays: "#8d375b", hills: "#311633", doodle: heart },
-  { lines: ["DITUNGGU IBU,", "JANGAN NGEBUT"], sky: "#7d4413", rays: "#965f22", hills: "#352516", doodle: cup },
+  { lines: ["Bercandanya", "bikin sayang,", "sayangnya", "cuma bercanda"], look: "night", doodle: inLove },
+  { lines: ["Besar, keras,", "tahan lama:", "ban serepku"], look: "party", doodle: tyre },
+  { lines: ["Seberat-berat", "rindumu, masih", "berat muatanku"], look: "yellow", doodle: snail },
+  { lines: ["Pelan-pelan,", "Mas... masih", "sempit jalannya"], look: "night", doodle: shocked },
+  { lines: ["Jangan cuma", "lihat bodinya,", "rasakan dulu", "goyangannya"], look: "party", doodle: wink },
+  { lines: ["Lali rupane,", "eling rasane"], look: "yellow", doodle: cup },
+  { lines: ["Nyalip boleh,", "nyelip jangan"], look: "sea", doodle: wink },
+  { lines: ["Bikin nagih,", "minta nambah:", "nasi Padang"], look: "party", doodle: inLove },
+  { lines: ["Buka dikit,", "biar adem:", "kaca jendela"], look: "sea", doodle: shocked },
+  { lines: ["Sudah basah,", "licin pula:", "awas aspalnya"], look: "night", doodle: shocked },
+  { lines: ["Mantan lewat,", "rem mendadak"], look: "yellow", doodle: shocked },
+  { lines: ["Naik turun,", "keringetan:", "tanjakan Puncak"], look: "sea", doodle: wink },
 ];
 
 const ROWS = Math.ceil(STICKERS.length / COLUMNS);
 
-function paint(context: CanvasRenderingContext2D, { lines, sky, rays, hills, doodle }: Sticker): void {
-  const middle = CELL_WIDTH / 2;
-  context.fillStyle = sky;
-  context.fillRect(0, 0, CELL_WIDTH, CELL_HEIGHT);
-  context.fillStyle = rays;
-  for (let ray = 0; ray < 9; ray++) {
-    const angle = Math.PI + (ray * Math.PI) / 8;
+/** Dry brush strokes that point away from the middle. */
+function splash(context: CanvasRenderingContext2D, colors: readonly string[]): void {
+  for (let stroke = 0; stroke < 22; stroke++) {
+    const angle = (stroke / 22) * Math.PI * 2 + Math.sin(stroke * 7) * 0.09;
+    const [near, far] = [0.76 + 0.06 * Math.sin(stroke * 3), 1.02 + 0.1 * Math.sin(stroke * 5)];
+    const at = (reach: number, side: number): [number, number] =>
+      [CELL_WIDTH / 2 + Math.cos(angle + side) * reach * CELL_WIDTH * 0.52, CELL_HEIGHT / 2 + Math.sin(angle + side) * reach * CELL_HEIGHT * 0.54];
+    context.fillStyle = colors[stroke % colors.length]!;
     context.beginPath();
-    context.moveTo(middle, CELL_HEIGHT);
-    for (const side of [-0.09, 0.09]) context.lineTo(middle + Math.cos(angle + side) * CELL_WIDTH, CELL_HEIGHT + Math.sin(angle + side) * CELL_WIDTH);
+    context.moveTo(...at(near, 0));
+    context.lineTo(...at(far, -0.055));
+    context.lineTo(...at(far, 0.055));
     context.fill();
   }
-  context.fillStyle = hills;
-  context.beginPath();
-  for (const [x, y] of [[0, 192], [0, 160], [70, 132], [130, 164], [192, 150], [256, 164], [318, 130], [384, 162], [384, 192]] as const) context.lineTo(x, y);
-  context.fill();
+}
 
-  context.strokeStyle = OUTLINE;
-  context.lineJoin = "round";
-  context.lineWidth = 4;
+function paint(context: CanvasRenderingContext2D, { lines, look, doodle }: Sticker): void {
+  const { ground, halo, splashes, inks } = LOOKS[look];
+  context.fillStyle = ground;
+  context.fillRect(0, 0, CELL_WIDTH, CELL_HEIGHT);
+  splash(context, splashes);
+  context.lineJoin = context.lineCap = "round";
+
   context.save();
-  context.translate(middle, 163);
-  doodle(context);
-  context.restore();
-
+  context.translate(CELL_WIDTH / 2 - 34, CELL_HEIGHT / 2);
+  context.rotate(TILT);
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.font = "italic 800 74px 'Barlow Condensed', sans-serif";
-  context.fillStyle = INK;
-  context.lineWidth = 10;
-  lines.forEach((line, index) => {
-    const y = 46 + index * 62;
-    context.strokeText(line, middle, y, CELL_WIDTH - 32);
-    context.fillText(line, middle, y, CELL_WIDTH - 32);
+  const spacing = 206 / lines.length;
+  context.font = BRUSH_FONT.replace("64px", `${Math.min(spacing * 1.06, 76)}px`);
+  const widest = CELL_WIDTH - 128;
+  const each = (draw: (text: string, y: number, index: number) => void) =>
+    lines.forEach((text, index) => draw(text, (index - (lines.length - 1) / 2) * spacing, index));
+  for (const [color, width] of [[halo, 26], [OUTLINE, 17]] as const) {
+    context.strokeStyle = color;
+    context.lineWidth = width;
+    each((text, y) => context.strokeText(text, 0, y, widest));
+  }
+  each((text, y, index) => {
+    context.fillStyle = inks[index % inks.length]!;
+    context.fillText(text, 0, y, widest);
   });
-  context.strokeStyle = "#f2c230";
-  context.lineWidth = FRAME;
-  context.strokeRect(FRAME / 2, FRAME / 2, CELL_WIDTH - FRAME, CELL_HEIGHT - FRAME);
+  context.restore();
+
+  context.strokeStyle = OUTLINE;
+  context.lineWidth = 5;
+  context.save();
+  context.translate(CELL_WIDTH - 52, CELL_HEIGHT - 58);
+  context.rotate(0.12);
+  doodle(context);
+  context.restore();
 }
 
 /** Every sticker in one picture, so all trucks together need one draw call for them. */

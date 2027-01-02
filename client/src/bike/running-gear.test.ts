@@ -13,6 +13,10 @@ async function loadBike(url: string): Promise<THREE.Object3D> {
   return (await new GLTFLoader().parseAsync(bytes.buffer, "")).scene;
 }
 
+function isPartOf(node: THREE.Object3D | null, name: string): boolean {
+  return node !== null && (node.name === name || isPartOf(node.parent, name));
+}
+
 test.each(BIKES.all)("every tyre part of $id is flattened around its own axle", async ({ near, fit }) => {
   const bike = await loadBike(near);
   const { materials } = new RunningGear(bike, fit);
@@ -28,7 +32,18 @@ test.each(BIKES.all)("every tyre part of $id is flattened around its own axle", 
       const { y, z } = point.fromBufferAttribute(points, index).add(shader.uniforms.axleOffset!.value);
       farthest = Math.max(farthest, Math.hypot(y, z));
     }
-    expect(farthest, node.name).toBeGreaterThan(fit.wheelRadius - 0.03);
-    expect(farthest, node.name).toBeLessThan(fit.wheelRadius + 0.03);
+    const radius = isPartOf(node, "wheel_front") ? fit.frontWheelRadius ?? fit.wheelRadius : fit.wheelRadius;
+    expect(farthest, node.name).toBeGreaterThan(radius - 0.03);
+    expect(farthest, node.name).toBeLessThan(radius + 0.03);
   });
+});
+
+test.each(BIKES.all)("the wheels of $id turn once for every length of their own tyre", async ({ near, fit }) => {
+  const bike = await loadBike(near);
+  const gear = new RunningGear(bike, fit);
+  const front = bike.getObjectByName("wheel_front")!;
+  const rear = bike.getObjectByName("wheel_rear")!;
+  gear.roll(1);
+  expect(Math.abs(front.rotation.x * (gear.fork.position.y + front.position.y) - 1)).toBeLessThan(0.03);
+  expect(Math.abs(rear.rotation.x * rear.position.y - 1)).toBeLessThan(0.03);
 });

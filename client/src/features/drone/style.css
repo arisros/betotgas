@@ -1,7 +1,7 @@
 #tools > #drone { order: 2; padding: 0; }
 #tools > #drone[aria-pressed="true"], #drone-modes > button[aria-pressed="true"] {
-  background: var(--marking);
-  border-color: var(--marking);
+  background: var(--paper);
+  border-color: var(--paper);
   color: var(--asphalt);
 }
 body.is-droning #tools > #camera { display: none; }
@@ -46,8 +46,16 @@ body.is-flying[data-screen="ride"] #drone-pads { display: block; }
   touch-action: none;
 }
 #drone-pads > #drone-up { margin-bottom: 76px; }
-#drone-pads > button:active { background: var(--marking); border-color: var(--marking); color: var(--asphalt); }
+#drone-pads > button:active { background: var(--paper); border-color: var(--paper); color: var(--asphalt); }
 
 @media (hover: hover) and (pointer: fine) {
   #drone-pads span { display: none; }
 }
+/* On a phone on its side, left of the horn and the pass beam, which reach up to this row. */
+@media (max-height: 460px) and (min-width: 560px) {
+  #drone-modes { top: calc(var(--top) + 52px); right: calc(var(--right) + 120px); }
+}
+
+/* Minimal: the drone starts from the pause menu, and its button shows only to land it. */
+body.is-minimal:not(.is-droning) #tools > #drone { display: none; }
+body:not(.is-minimal) #drone-from-pause { display: none; }

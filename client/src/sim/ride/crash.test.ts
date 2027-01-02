@@ -10,7 +10,7 @@ const kmh = (value: number) => value / 3.6;
 
 function plainRoad({ curvature = 0, grade = 0, surface = "dry" as Surface, grip = 1 } = {}): Road {
   return {
-    ...realRoad, length: 100_000, bumpHeight: () => 0, gripAt: () => grip, steadyGripAt: () => grip, surfaceAt: () => surface,
+    ...realRoad, length: 100_000, bumpHeight: () => 0, edgeAt: () => BARRIER_OFFSET, isWalled: () => true, gripAt: () => grip, steadyGripAt: () => grip, surfaceAt: () => surface,
     at: () => ({ x: 0, y: 0, z: 0, heading: 0, curvature, grade }),
   };
 }
@@ -59,7 +59,7 @@ test("it slides on in the direction it was going, not along the bend", () => {
 
 test("the rider gets up after the bike has stopped, and never waits much over four seconds", () => {
   const secondsDown = (speed: number) => {
-    let state = step({ ...startingState(100, 0), speed, lean: 0.6, frontSlide: 1.2 }, { ...coast, frontBrake: 1 }, plainRoad(), matic);
+    let state = step({ ...startingState(100, 0), speed, lean: 0.6, frontSlide: 1.2, unsteadiness: 0.999 }, { ...coast, frontBrake: 1 }, plainRoad({ grip: 0.4 }), matic);
     expect(state.crashes).toBe(1);
     let seconds = 0;
     let lastSpeed = state.speed;
@@ -111,11 +111,11 @@ test("a sliding bike never gains speed from the barrier", () => {
   }
 });
 
-const sliding = (rearSlide: number, lean = 0.5): RideState => ({ ...startingState(100, 0), speed: kmh(50), lean, rearSlide });
+const sliding = (rearSlide: number, lean = 0.5, unsteadiness = 0): RideState => ({ ...startingState(100, 0), speed: kmh(50), lean, rearSlide, unsteadiness });
 
-test("shutting the throttle in a deep rear slide throws the bike over to the other side", () => {
+test("shutting the throttle late in a deep rear slide throws the bike over to the other side", () => {
   for (const side of [-1, 1]) {
-    const thrown = step(sliding(0.85, side * 0.5), { ...coast, steer: side * 0.6 }, plainRoad(), matic);
+    const thrown = step(sliding(0.85, side * 0.5, 0.8), { ...coast, steer: side * 0.6 }, plainRoad(), matic);
     expect(thrown).toMatchObject({ crashes: 1, fall: "highside" });
     expect(Math.sign(slideToRest(thrown).at(-1)!.lean)).toBe(-side);
   }
@@ -129,10 +129,40 @@ test("a shallow rear slide is saved by easing off", () => {
 });
 
 test("a lost tyre drops the bike on the side it leans to, and only a lost rear swings the tail far", () => {
-  const front = step({ ...sliding(0), frontSlide: 1.2 }, { ...coast, frontBrake: 1, steer: 0.6 }, plainRoad(), matic);
-  const rear = step(sliding(1.2), { ...coast, throttle: 1, steer: 0.6 }, plainRoad({ grip: 0.5 }), matic);
+  const front = step({ ...sliding(0, 0.5, 0.999), frontSlide: 1.2 }, { ...coast, frontBrake: 1, steer: 0.6 }, plainRoad({ grip: 0.4 }), matic);
+  const rear = step(sliding(1.2, 0.5, 0.999), { ...coast, throttle: 1, steer: 0.6 }, plainRoad({ grip: 0.5 }), matic);
   expect(front.fall).toBe("front");
   expect(rear.fall).toBe("rear");
   expect(slideToRest(front).at(-1)!.lean).toBeGreaterThan(1.2);
   expect(Math.abs(slideToRest(rear).at(-1)!.spin)).toBeGreaterThan(Math.abs(slideToRest(front).at(-1)!.spin));
+});
+
+/** Rides with a tyre that is already lost, and gives every state until the bike falls or the time is up. */
+function rideLost(lost: Partial<RideState>, inputAt: (seconds: number) => Partial<RideInput>, grip: number, seconds = 2): RideState[] {
+  const states: RideState[] = [{ ...sliding(0), ...lost }];
+  for (let time = 0; time < seconds && !states.at(-1)!.crashes; time += STEP_SECONDS) {
+    states.push(step(states.at(-1)!, { ...coast, steer: 0.9, ...inputAt(time) }, plainRoad({ grip }), matic));
+  }
+  return states;
+}
+
+test("a tyre that is barely lost makes the bike sway before it falls", () => {
+  for (const side of [-1, 1]) {
+    const states = rideLost({ rearSlide: 1, lean: side * 0.5 }, () => ({ throttle: 1, steer: side * 0.9 }), 0.5);
+    expect(states.at(-1)!.fall).toBe("rear");
+    expect(states.length * STEP_SECONDS).toBeGreaterThan(0.4);
+    const turns = states.slice(1).filter(({ leanRate }, index) => leanRate * states[index]!.leanRate < 0);
+    expect(turns.length).toBeGreaterThanOrEqual(2);
+  }
+});
+
+test("easing off early in the wobble saves the bike", () => {
+  const states = rideLost({ rearSlide: 1 }, (seconds) => (seconds < 0.2 ? { throttle: 1 } : { steer: 0.3 }), 0.5);
+  expect(states.at(-1)!).toMatchObject({ crashes: 0, unsteadiness: 0, swayPhase: 0 });
+});
+
+test("a locked front wheel in a bend drops the bike at once", () => {
+  const states = rideLost({ frontSlide: 1, frontLock: 1 }, () => ({ frontBrake: 1 }), 0.68);
+  expect(states.at(-1)!.fall).toBe("front");
+  expect(states.length * STEP_SECONDS).toBeLessThan(0.05);
 });

@@ -1,0 +1,24 @@
+/* Right of the names and below the points. */
+#bend-alert {
+  position: absolute;
+  top: calc(var(--top) + 108px);
+  left: 60%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 1rem/1 var(--display);
+  text-shadow: 0 1px 5px rgb(0 0 0 / 0.8);
+}
+#bend-alert svg { width: 34px; }
+#bend-alert.is-right svg { transform: scaleX(-1); }
+#bend-alert rect { fill: var(--marking); stroke: var(--asphalt); stroke-width: 2.5; }
+#bend-alert path { fill: none; stroke: var(--asphalt); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#bend-alert.is-too-fast rect { fill: #e2473d; stroke: var(--paper); }
+#bend-alert.is-too-fast path { stroke: var(--paper); }
+
+/* The camera choices of the drone stand here. */
+body.is-droning #bend-alert { display: none; }
+
+@media (max-height: 460px) {
+  #bend-alert { top: calc(var(--top) + 56px); left: 62%; }
+}

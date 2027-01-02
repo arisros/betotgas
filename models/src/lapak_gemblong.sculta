@@ -1,0 +1,48 @@
+# A seller of gemblong, sticky rice fritters in palm sugar, at a table under an umbrella.
+# Letters are 0.66 wide and 1 high, with the front at y 0
+_b = extrude2d([(0,0),(0.52,0),(0.66,0.13),(0.66,0.42),(0.57,0.51),(0.64,0.6),(0.64,0.88),(0.52,1),(0,1)],0,1,holes=[[(0.2,0.17),(0.42,0.17),(0.46,0.22),(0.46,0.38),(0.42,0.43),(0.2,0.43)],[(0.2,0.59),(0.41,0.59),(0.45,0.63),(0.45,0.79),(0.41,0.83),(0.2,0.83)]],plane="xz")
+_e = extrude2d([(0,0),(0.62,0),(0.62,0.18),(0.2,0.18),(0.2,0.41),(0.54,0.41),(0.54,0.59),(0.2,0.59),(0.2,0.82),(0.62,0.82),(0.62,1),(0,1)],0,1,plane="xz")
+_g = extrude2d([(0.16,0),(0.5,0),(0.66,0.16),(0.66,0.54),(0.34,0.54),(0.34,0.38),(0.46,0.38),(0.46,0.24),(0.4,0.18),(0.26,0.18),(0.2,0.24),(0.2,0.76),(0.26,0.82),(0.4,0.82),(0.46,0.76),(0.46,0.7),(0.66,0.7),(0.66,0.84),(0.5,1),(0.16,1),(0,0.84),(0,0.16)],0,1,plane="xz")
+_j = extrude2d([(0.16,0),(0.5,0),(0.66,0.16),(0.66,1),(0.46,1),(0.46,0.24),(0.4,0.18),(0.26,0.18),(0.2,0.24),(0.2,0.36),(0,0.36),(0,0.16)],0,1,plane="xz")
+_l = extrude2d([(0,0),(0.62,0),(0.62,0.18),(0.2,0.18),(0.2,1),(0,1)],0,1,plane="xz")
+_m = extrude2d([(0,0),(0.17,0),(0.17,0.62),(0.33,0.28),(0.49,0.62),(0.49,0),(0.66,0),(0.66,1),(0.5,1),(0.33,0.62),(0.16,1),(0,1)],0,1,plane="xz")
+_n = extrude2d([(0,0),(0.19,0),(0.19,0.6),(0.46,0),(0.66,0),(0.66,1),(0.47,1),(0.47,0.4),(0.2,1),(0,1)],0,1,plane="xz")
+_o = extrude2d([(0.16,0),(0.5,0),(0.66,0.16),(0.66,0.84),(0.5,1),(0.16,1),(0,0.84),(0,0.16)],0,1,holes=[[(0.26,0.18),(0.4,0.18),(0.46,0.24),(0.46,0.76),(0.4,0.82),(0.26,0.82),(0.2,0.76),(0.2,0.24)]],plane="xz")
+_u = extrude2d([(0,1),(0,0.16),(0.16,0),(0.5,0),(0.66,0.16),(0.66,1),(0.46,1),(0.46,0.24),(0.4,0.18),(0.26,0.18),(0.2,0.24),(0.2,1)],0,1,plane="xz")
+# The stall stands left of the road and turns towards the riders who come up it.
+def to_riders(m) = m | rot(0,0,-32)
+def skin(m) = m | mat("skin", color=(0.50,0.31,0.20), roughness=0.8)
+def hair(m) = m | mat("hair", color=(0.04,0.035,0.03), roughness=0.9)
+def limb(points, sizes) = sweep(ellipse2d(1.0,1.0,segs=6), points, scales=sizes, cap="flat") | smooth(60)
+def trunk(rows) = loft([(z,[(w*cos(k*pi/4),y+t*sin(k*pi/4)) for k in range(8)]) for (z,w,t,y) in rows]) | smooth(60)
+def wood(m) = m | mat("wood", color=(0.42,0.29,0.18), roughness=0.9)
+def cloth(m) = m | mat("cloth", color=(0.62,0.10,0.24), roughness=0.95)
+def cream(m) = m | mat("cream", color=(0.93,0.88,0.74), roughness=0.8)
+def leaf(m) = m | mat("leaf", color=(0.16,0.36,0.10), roughness=0.8)
+def sugar(m) = m | mat("sugar", color=(0.33,0.14,0.04), roughness=0.4)
+
+mat_ground = box(4.4,2.8,0.14,z0=0) | mat("concrete", color=(0.55,0.54,0.51), roughness=0.95) | to_riders()
+table = box(2.3,0.85,0.06,at=(0.35,-0.55,0.92)) | add(union([box(0.07,0.07,0.8,at=(x,y,0.5)) for x in [-0.70,1.40] for y in [-0.9,-0.2]])) | wood() | to_riders()
+skirt = box(2.34,0.03,0.55,at=(0.35,-0.99,0.66)) | cloth() | to_riders()
+trays = [cyl(0.33,0.05,segs=14,at=(x,-0.55,0.985)) for x in [-0.37,0.35,1.07]] | cream() | to_riders()
+leaves = [cyl(0.29,0.02,segs=8,at=(x,-0.55,1.02)) for x in [-0.37,0.35,1.07]] | leaf() | to_riders()
+gemblong = [ellipsoid(0.085,0.05,0.04,segs=6,rings=4) | rot(0,0,40*i) | move(x+0.16*cos(i*2*pi/6),-0.55+0.16*sin(i*2*pi/6),1.055) for x in [-0.37,0.35,1.07] for i in range(6)]+[ellipsoid(0.085,0.05,0.04,segs=6,rings=4) | rot(0,0,70*i) | move(x+0.06*cos(i*2.1),-0.55+0.06*sin(i*2.1),1.115) for x in [-0.37,0.35,1.07] for i in range(3)] | sugar() | to_riders()
+
+pole = cyl(0.03,2.9,segs=6,at=(0.35,0.35,1.55)) | wood() | to_riders()
+shade = cone(1.5,0.03,0.5,segs=10,at=(0.35,0.35,2.98)) | cloth() | to_riders()
+shade_edge = cyl(1.52,0.10,segs=10,at=(0.35,0.35,2.71)) | cream() | to_riders()
+
+sign = box(2.5,0.06,0.95,at=(0.45,-1.16,2.02)) | mat("sign", color=(0.95,0.78,0.16), roughness=0.6) | to_riders()
+sign_posts = [box(0.06,0.06,2.4,at=(x,-1.12,1.2)) for x in [-0.70,1.60]] | wood() | to_riders()
+sign_text = [(union([g | move(0.8*(i-3.5)-0.33,0,0) for (g,i) in [(_g,0),(_e,1),(_m,2),(_b,3),(_l,4),(_o,5),(_n,6),(_g,7)]]) | scale(0.36,0.03,0.36) | move(0.45,0,2.050)) | align(y,max,-1.185), (union([g | move(0.8*(i-3.0)-0.33,0,0) for (g,i) in [(_b,0),(_u,1),(_j,3),(_u,4),(_j,5),(_u,6)]]) | scale(0.3,0.03,0.3) | move(0.45,0,1.640)) | align(y,max,-1.185)] | cloth() | to_riders()
+
+# Bu Juju stands beside the table, where the sign does not hide her, and offers a tray to the road.
+def beside(m) = m | rot(0,0,-4) | move(-1.65,-0.55,0.14)
+skirt_long = trunk([(0.05,0.24,0.20,0.02),(0.50,0.20,0.17,0.02),(0.88,0.18,0.14,0.01)]) | beside() | mat("batik", color=(0.24,0.13,0.08), roughness=0.95) | to_riders()
+blouse = trunk([(0.84,0.20,0.16,0.01),(1.02,0.18,0.14,0),(1.24,0.20,0.13,0),(1.34,0.10,0.08,0)]) | beside() | leaf() | to_riders()
+sleeves = [limb([(s*0.19,0,1.25),(s*0.26,-0.10,1.04),(s*0.17,-0.32,1.04)],[0.062,0.055,0.042]) | beside() for s in [1,-1]] | leaf() | to_riders()
+hands = [ellipsoid(0.04,0.055,0.035,segs=6,rings=4) | move(s*0.16,-0.36,1.05) | beside() for s in [1,-1]] | skin() | to_riders()
+scarf = [ellipsoid(0.135,0.14,0.165,segs=10,rings=7) | move(0,0.015,1.49) | beside(), trunk([(1.10,0.20,0.17,0),(1.28,0.17,0.15,0),(1.40,0.10,0.10,0)]) | beside()] | cloth() | to_riders()
+face = ellipsoid(0.088,0.07,0.112,segs=9,rings=7) | move(0,-0.085,1.485) | beside() | skin() | to_riders()
+held = cyl(0.22,0.03,segs=12,at=(0,-0.46,1.08)) | beside() | cream() | to_riders()
+held_sugar = [ellipsoid(0.07,0.045,0.04,segs=6,rings=4) | move(0.11*cos(i*1.26),-0.46+0.11*sin(i*1.26),1.12) | beside() for i in range(5)] | sugar() | to_riders()

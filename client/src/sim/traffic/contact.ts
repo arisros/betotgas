@@ -1,5 +1,6 @@
 import type { RideState } from "../ride/bike";
 import { fallDown } from "../ride/crash";
+import type { Solid } from "../ride/ragdoll";
 import { BARRIER_OFFSET } from "../road/road";
 import { KINDS, type Vehicle } from "./fleet";
 
@@ -100,6 +101,14 @@ function crashInto(ride: RideState, touch: Touch, vehicle: Vehicle): RideState {
     spin: ride.heading - hit.heading,
     spinRate: Math.sign(vehicle.d - ride.d) * Math.min(closing * SPIN_PER_SPEED, FASTEST_SPIN),
   };
+}
+
+/** The vehicles on the road, as a thrown rider meets them. */
+export function solidsOf(vehicles: readonly Vehicle[], places: readonly number[]): Solid[] {
+  return vehicles.flatMap(({ kind, d, speed, direction, isOnRoad }, index) => {
+    const { length, width } = KINDS[kind];
+    return isOnRoad ? [{ s: places[index]!, d, length, width, speed: speed * direction }] : [];
+  });
 }
 
 /** Watches one bike from frame to frame and puts it down when it runs into a vehicle. */

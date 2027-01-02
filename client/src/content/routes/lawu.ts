@@ -1,5 +1,7 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/lawu";
+import { home } from "../homes";
+import { shop } from "../shops";
 
 export default {
   id: "lawu",
@@ -9,15 +11,33 @@ export default {
   ...shape,
   climate: "mountain",
   air: "morning",
+  skies: [
+    { s: 0, sky: "sunrise" }, { s: 1100, sky: "morning" }, { s: 1700, sky: "cloudy" }, { s: 2200, sky: "overcast" },
+    { s: 2680, sky: "overcast" }, { s: 3400, sky: "bright" },
+  ],
   mountain: { bearing: 0.12, rise: 0.3 },
   mist: [{ start: 1900, end: 3150 }],
   landmarks: [
     { s: 214, name: "Gondosuli" }, { s: 535, name: "Embun Lawu" }, { s: 3015, name: "Cemoro Kandang" },
     { s: 3218, name: "Batas Jateng-Jatim" }, { s: 3724, name: "Cemoro Sewu" },
   ],
-  buildings: [{
-    model: "gerbang_cemoro_sewu", s: 3724, d: -23.5, turn: -0.6, height: 0.6, radius: 7.5,
-  }],
+  buildings: [
+    { model: "gerbang_cemoro_sewu", s: 3724, d: -23.5, turn: -0.6, height: 0.6, radius: 7.5 },
+    // Homes in the villages along the way.
+    home(34, 22, 0, 2.5), home(50, -20, -0.2, -1.5), home(52, 21, 0, 2.5), home(76, -20, -0.1, -1.5),
+    home(138, 21, 0.2, 2.5), home(159, 22, 0.2, 2.5), home(238, -20, 0.2, -1.5), home(268, 21, 0, 2.5),
+    home(291, 22, -0.2, 2.5), home(312, -20, 0, -1.5), home(315, 20, -0.1, -1.5), home(331, -21, 0.1, -1.5),
+    home(351, -21, -0.2, -1.5), home(451, 21, 0.1, -1.5), home(995, 21, -0.1, -1.5), home(1070, -21, -0.2, 2.5),
+    home(2861, -20, 0, -1.5), home(2883, 20, 0, -1.5), home(2887, -21, 0.1, -1.5), home(2911, 20, -0.1, -1.5),
+    home(3078, 20, -0.2, -1.5), home(3097, -22, -0.1, 2.5), home(3145, 21, 0.1, -1.5), home(3155, -22, -0.2, 2.5),
+    home(3176, -21, -0.2, 2.5), home(3610, 20, 0, -1.5), home(3632, 20, 0.1, -1.5), home(3800, -21, 0.2, 2.5),
+    home(3826, 20, 0, -1.5), home(3845, 20, 0.1, -1.5),
+    // Shops of the roadside.
+    shop("pecel", 90, 1), shop("pecel", 411, -1), shop("indomart", 711, -1),
+    shop("mbg", 1011, -1), shop("pecel", 1311, -1), shop("padang", 1611, -1),
+    shop("indomart", 2124, -1), shop("mbg", 2478, -1), shop("pecel", 2778, 1),
+    shop("padang", 3135, -1), shop("indomart", 3477, -1),
+  ],
   speedBumps: [],
   gravel: [
     { s: 197, d: -2.6, length: 14, width: 1.2 }, { s: 541, d: -2.6, length: 14, width: 1.2 },

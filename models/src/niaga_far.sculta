@@ -1,0 +1,32 @@
+def dark(m) = m | mat("dark", color=(0.075,0.078,0.085), roughness=0.58)
+def paint(m) = m | mat("paint", color=(0.76,0.14,0.12), roughness=0.22)
+def metal(m) = m | mat("metal", color=(0.66,0.68,0.70), metallic=0.85, roughness=0.28)
+def melon_mat(m) = m | mat("melon", color=(0.35,0.72,0.25), roughness=0.34)
+def gallon_mat(m) = m | mat("gallon", color=(0.15,0.56,0.86), roughness=0.22)
+
+tyres = (
+  cyl(0.26,0.115,segs=14,axis=x,at=(0,-0.68,0.26))
+  | add(cyl(0.26,0.125,segs=14,axis=x,at=(-0.45,1.24,0.26)))
+  | add(cyl(0.26,0.125,segs=14,axis=x,at=(0.45,1.24,0.26)))
+) | mat("rubber", color=(0.045,0.045,0.048), roughness=0.92)
+
+tank = box(0.30,0.44,0.22,at=(0,-0.16,0.84)) | bevel(all,0.04) | paint()
+fender = box(0.16,0.42,0.06,at=(0,-0.68,0.53)) | paint()
+bed_outer = box(1.08,1.26,0.34,at=(0,1.14,0.72)) | cut(box(1.00,1.18,0.34,at=(0,1.14,0.75))) | paint()
+bed_inner = box(1.02,1.20,0.06,at=(0,1.14,0.56)) | add(box(1.04,0.04,0.24,at=(0,0.53,0.99))) | dark()
+seat_chassis = (
+  box(0.32,0.38,0.10,at=(0,0.25,0.77))
+  | add(box(0.28,0.48,0.34,at=(0,-0.02,0.48)))
+  | add(box(0.74,1.24,0.07,at=(0,1.12,0.48)))
+  | add(box(0.78,0.06,0.05,at=(0,-0.15,1.13)))
+  | add(box(1.04,0.06,0.06,at=(0,1.74,0.44)))
+) | dark()
+fork_axle = (
+  union([box(0.05,0.06,0.68,at=(s*0.11,-0.54,0.60),rot=(-22,0,0)) for s in [-1,1]])
+  | add(cyl(0.036,0.84,segs=8,axis=x,at=(0,1.24,0.26)))
+  | add(cyl(0.05,0.54,segs=8,axis=y,at=(-0.24,0.75,0.30)))
+) | metal()
+gas_melon = cyl(0.13,0.31,segs=10,at=(0.25,0.77,0.71)) | melon_mat()
+galon_air = cyl(0.135,0.48,segs=10,at=(-0.25,0.79,0.80)) | gallon_mat()
+headlamp = cyl(0.09,0.06,segs=10,axis=y,at=(0,-0.57,0.855)) | mat("lamp", color=(1.0,0.96,0.86), emissive=(1.0,0.93,0.75), emissive_strength=2.0)
+tail_lamps = union([box(0.14,0.03,0.05,at=(s*0.36,1.77,0.445)) for s in [-1,1]]) | mat("brake", color=(0.75,0.03,0.03), emissive=(0.8,0.02,0.02), emissive_strength=1.0)

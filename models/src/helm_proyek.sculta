@@ -1,0 +1,65 @@
+# Half-head hard-hat style helmet ("helm proyek" / cetok) in satin black.
+SIDE = nurbs([(0.102,0.114,-0.120),(0.116,0.130,-0.095),(0.125,0.138,-0.045),(0.128,0.141,0.008),(0.126,0.137,0.056),(0.112,0.120,0.098),(0.084,0.090,0.132),(0.044,0.047,0.150),(0.001,0.001,0.152)],segs=128)
+BACK = nurbs([(0.122,0,-0.120),(0.136,0,-0.095),(0.148,0,-0.045),(0.150,0,0.008),(0.145,0,0.056),(0.126,0,0.098),(0.094,0,0.132),(0.050,0,0.150),(0.001,0,0.151)],segs=128)
+def head(part) = part | rot(4,0,0) | move(0,0.135,1.575) | group("head", pivot=(0,0.135,1.575))
+def shell_mat(part) = part | mat("helmet", color=(0.028,0.030,0.034), roughness=0.34)
+def dark(part) = part | mat("dark", color=(0.05,0.05,0.055), roughness=0.72)
+
+def on_shell(rows) = [[(x*(1+g/0.15), y*(1+g/0.15), z*(1+g/0.15)) for (a,u,g) in row for i in [(u*1.28)//1] for t in [u*1.28-i] for (p,q,m,n) in [(SIDE[i],SIDE[min(i+1,128)],BACK[i],BACK[min(i+1,128)])] for (w,f,z,b,pinch) in [(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,m[0]+(n[0]-m[0])*t,m[1]+(n[1]-m[1])*t)] for (x,y) in [(w*sin(a)*(1-pinch*max(cos(a),0)**2), (-f if cos(a)>0 else -b)*cos(a))]] for row in rows]
+
+# Half-head rim sitting cleanly above the brow and ears, dipping slightly at the back.
+EDGE_LEFT = nurbs([(0,52),(0.45,52),(0.95,51),(1.40,48),(1.90,45),(2.50,42),(3.1416,40)],segs=10)
+EDGE = [EDGE_LEFT[i] for i in range(11)] + [(-EDGE_LEFT[10-i][0],EDGE_LEFT[10-i][1]) for i in range(1,10)]
+
+# Main hard-hat dome and crown cap.
+helmet = sheet(on_shell([[(a,u+(90-u)*t,0) for (a,u) in EDGE] for t in [0,0.22,0.48,0.74,1]]), t=0.0025, closed=true) | smooth(60) | shell_mat() | head()
+crown = loft([(r[0][2],[(p[0],p[1]) for p in r]) for r in on_shell([[(2*pi*i/16,u,0.0003) for i in range(16)] for u in [87,94,100]])]) | smooth(60) | shell_mat() | head()
+
+# Classic safety hard-hat center crown rib ("tulang helm proyek"): wide flat-topped ridge ~1cm proud of the dome.
+def rib_pt(s_along, off_x, lift) = [
+  (p[0] + off_x, p[1], p[2] + lift)
+  for (a, u) in [(0 if s_along <= 0 else 3.1416, 100 - abs(s_along))]
+  for p in [on_shell([[(a, u, 0)]])[0][0]]
+][0]
+def rib_row(s_along, h) = [
+  rib_pt(s_along, -0.028, -0.002),
+  rib_pt(s_along, -0.020, h),
+  rib_pt(s_along,  0.000, h + 0.002),
+  rib_pt(s_along,  0.020, h),
+  rib_pt(s_along,  0.028, -0.002),
+]
+crown_ridge = sheet([
+  rib_row(-44, 0.000),
+  rib_row(-34, 0.009),
+  rib_row(-16, 0.012),
+  rib_row(  0, 0.012),
+  rib_row( 18, 0.011),
+  rib_row( 36, 0.008),
+  rib_row( 50, 0.000),
+], t=0.003) | smooth(45) | shell_mat() | head()
+
+# Flared hard-hat brim around the whole shell, extending forward ~5cm as the front bill ("topi proyek").
+def brim_row(f) = [
+  (
+    p[0]*(1 + (0.085 + 0.04*max(cos(a),0))*f),
+    p[1] - (0.048*(max(cos(a),0)**1.55) + 0.013*(1-max(cos(a),0)))*f,
+    p[2] - (0.011*(max(cos(a),0)**1.4) + 0.005)*f + 0.003*f*f
+  )
+  for (a,u) in EDGE
+  for p in [on_shell([[(a,u,0)]])[0][0]]
+]
+brim = sheet([brim_row(0), brim_row(0.50), brim_row(1.0)], t=0.0032, closed=true) | smooth(60) | shell_mat() | head()
+
+# Clean side safety-helmet accent band (paint = rider color; turns black automatically when "Polos" is chosen).
+stripe = [
+  sheet(on_shell([[(side*(0.75+0.42*k), u, 0.0026) for k in [0,0.33,0.67,1]] for u in [57,62]]), t=0.0016) | smooth(50)
+  for side in [1,-1]
+] | mat("paint", color=(0.78,0.12,0.10), roughness=0.35) | head()
+
+# Inner suspension headband liner.
+liner = loft([(r[0][2],[(p[0],p[1]) for p in r]) for r in on_shell([[(2*pi*i/12,48+rise,g) for i in range(12)] for (rise,g) in [(0,-0.004),(12,-0.034)]])]) | smooth(60) | dark() | head()
+
+# Sleek tucked sun-visor strip just under the front brim (uses `visor` material for menu colour choice).
+visor = sheet(on_shell([[(0.95*c, 45+3*c*c+6.0*v*(1-0.45*c*c), -0.002) for i in range(9) for c in [sin(pi*(i/8-0.5))]] for v in [-1,1]]), t=0.0018) | smooth(60) | mat("visor", color=(0.10,0.16,0.28), metallic=0.7, roughness=0.12) | head()
+
+chin_strap = tube([(0.098,0.004,0.044),(0.088,-0.004,-0.035),(0.056,-0.030,-0.128),(0,-0.062,-0.150),(-0.056,-0.030,-0.128),(-0.088,-0.004,-0.035),(-0.098,0.004,0.044)],r=0.0042,segs=4) | smooth(60) | dark() | head()

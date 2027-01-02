@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { RiderView } from "../rider/rider-view";
 import type { Fall } from "../sim/ride/crash";
-import { Ragdoll, type Launch, type Obstacle, type Vector } from "../sim/ride/ragdoll";
+import { Ragdoll, type Launch, type Obstacle, type Solid, type Vector } from "../sim/ride/ragdoll";
 import type { Road } from "../sim/road/road";
 
 const TAIL = new THREE.Vector3(0, 0.5, 0.75);
@@ -45,7 +45,7 @@ export class Thrown {
   constructor(private readonly rider: RiderView, private readonly bike: THREE.Object3D) {}
 
   /** Returns whether the rider is off the bike. Call after the bike has moved. */
-  update(pose: FallenPose, road: Road, seconds: number): boolean {
+  update(pose: FallenPose, road: Road, seconds: number, solids: readonly Solid[]): boolean {
     if (!pose.isFallen) {
       if (this.ragdoll) this.rider.holdOn();
       this.ragdoll = null;
@@ -53,7 +53,7 @@ export class Thrown {
     }
     this.ragdoll ??= new Ragdoll(this.rider.letGo(), launchOf(pose, road), pose.s);
     const [x, , z] = this.ragdoll.point("pelvis");
-    this.ragdoll.advance(road, seconds, this.obstacle());
+    this.ragdoll.advance(road, seconds, this.obstacle(), solids);
     const [nextX, , nextZ] = this.ragdoll.point("pelvis");
     if (seconds > 0) {
       this.speed = Math.hypot(nextX - x, nextZ - z) / seconds;

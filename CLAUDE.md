@@ -22,7 +22,7 @@ One ticket changes one area. Each area is a folder, so people do not meet in the
 | `client/src/content` | Loaded models and data files | Hold hand-edited GLB files |
 | `client/src/features/<name>` | One feature: its logic, markup and styles | Import another feature |
 | `client/src/game` | The ride loop, events, slots and shared styles | Import a feature |
-| `server` | Rooms, relay, static files (Rust, axum) | Simulate bikes |
+| `server` | Rooms, relay, voices, static files, stored progress, the monitor (Rust, axum) | Simulate bikes |
 | `models` | `.sculta` sources and the GLB build into `client/src/content/models` | |
 
 ## Adding a feature
@@ -31,10 +31,13 @@ Create `client/src/features/<name>/index.ts` with a default export that has `mou
 
 - Add elements to a place in `slots` from `game/shell.ts`, and keep the styles in the feature's own `style.css`.
 - Read `game.ride`, `game.input` and `game.friends`. Listen with `game.events.on` and `game.onFrame`.
-- Add a camera with `game.cameraViews`, and a pause menu entry with `slots.settings`.
+- Read who is in the room from `game.roster`, who talks from `game.speaking` and who is connected to the voice from `game.inVoice`, and listen for `roster`, `speaking` and `inVoice`.
+- Use the colours of `game/shell.css`: `--tank` only for the start button, the open throttle and progress, `--paper` for text and what is chosen, `--board` for routes and places, `--marking` only for warnings.
+- Add a camera with `game.cameraViews`, a small button on the menu with `slots.corner`, a pause menu entry with `slots.pause`, a lobby entry with `slots.lobby`, a result after the finish with `slots.finish`, and a choice on the settings screen with `slots.settings` and `game/setting-rows.ts`.
 - Set `isOffByDefault: true` while it is unfinished, and open the game with `?with=<name>` to try it.
 - Keep a choice on the phone with `defineSetting` from `game/settings.ts`.
-- Change the route with `chooseRoute` from `game/chosen-route.ts`, or `visitRoute` to follow a room. Both load the page again. `game/route-map.ts` draws the shape of a road.
+- Change the route with `chooseRoute` from `game/chosen-route.ts`, or `visitRoute` to follow a room. Both load the page again. `game/route-map.ts` draws the shape of a road. The leader of a room takes everyone along with `game.changeRoomRoute`.
+- Put the rider on another bike with `game.switchBike`, once `game.models.looks` has it. The room hears about it by itself.
 - Keep what the rider earned or built with `game.progress`, under the feature's own name. It follows the rider to a new phone.
 - Talk to the same feature on the other phones with `game.roomMessages`.
 - If a feature needs something `Game` does not offer, change `Game` in its own pull request first.
@@ -42,10 +45,11 @@ Create `client/src/features/<name>/index.ts` with a default export that has `mou
 ## Contracts
 
 - `Game` in `client/src/game/game.ts` is what features build on.
-- Units are metres, seconds and radians. `s` is distance along the road, `d` is the offset from the centre line, positive to the right. The route runs from 0 to `road.length`, and the road itself from `road.start` (below 0) to `road.end`.
+- Units are metres, seconds and radians. `s` is distance along the road, `d` is the offset from the centre line, positive to the right. The route runs from 0 to `road.length`, and the road itself from `road.start` (below 0) to `road.end`. A place on a fork is a far larger `s`, so compare places with `road.progress(s)` and move with `road.advance`, never by adding to `s`.
 - Physics runs at a fixed 120 Hz.
 - `Telemetry` in `client/src/sim/ride/telemetry.ts` is what the bike is doing. Sound, effects and displays read it, and only physics changes it.
 - Bikes, routes and outfits are one file each in `client/src/content`, described by `client/src/content/catalog.ts` and `client/src/sim/road/route.ts`.
+- The voice of a room is `docs/INTERCOM.md`, and both sides test against `docs/voice-fixtures.json`.
 - The wire format is `docs/PROTOCOL.md`. Client and server both test against `docs/protocol-fixtures.json`.
 - Model names, axes and triangle budgets are in the `sculta-model` skill.
 
@@ -84,7 +88,7 @@ Build the client, then start the server and open <http://127.0.0.1:8080>:
 
 Run the checks for the area you changed. CI runs all of them.
 
-- `client`: `npm run check`, which also checks the area borders, and `npm run build && npm run size` for the 8 MB first load
+- `client`: `npm run check`, which also checks the area borders, and `npm run build && npm run size` for the 9.8 MB first load
 - A visual change: `npm run screenshots -- shots rain cockpit` in `client` for the scenes in `client/scripts/scenes.json`. CI takes all of them for every pull request.
 - `server`: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`
 - `models`: `npm run build`
@@ -93,4 +97,4 @@ A change to ride feel or frame rate needs a test on a real phone. A desktop or h
 
 ## Skills
 
-`sculta-model` for 3D models, `bike-model` for motorbikes, `rider-outfit` for clothes, helmets and the rider's body, `road-route` for real roads, landmarks and famous buildings, `road-atmosphere` for plants, tea, mist and light, `ride-feel` for physics and handling, `netcode` for multiplayer.
+`sculta-model` for 3D models, `bike-model` for motorbikes, `rider-outfit` for clothes, helmets and the rider's body, `road-route` for real roads, landmarks and famous buildings, `road-atmosphere` for plants, tea, mist and light, `threejs-graphics` for Three.js shaders, lighting, materials, textures, effects and rendering cost, `ride-feel` for physics and handling, `netcode` for multiplayer, `ui-design` for every screen, button, colour and text, `brand-logo` for the logo, app icons and loading pictures.

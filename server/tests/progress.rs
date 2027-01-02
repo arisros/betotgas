@@ -5,14 +5,19 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use betotgas_server::{ProgressApi, SharedRooms, app};
+use betotgas_server::{Monitor, ProgressApi, SharedRooms, app};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 fn server(folder: &Path) -> Router {
     let header = "x-test-ip".parse().unwrap();
     let progress = ProgressApi::open(folder, Some(header)).unwrap();
-    app(Path::new("missing"), SharedRooms::default(), progress)
+    app(
+        Path::new("missing"),
+        SharedRooms::default(),
+        progress,
+        Monitor::default(),
+    )
 }
 
 fn key(digit: char) -> String {
@@ -127,6 +132,7 @@ async fn the_game_runs_without_storage() {
         Path::new("missing"),
         SharedRooms::default(),
         ProgressApi::default(),
+        Monitor::default(),
     );
     let (status, _) = save(&server, &key('a'), 0, json!({})).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);

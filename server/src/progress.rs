@@ -1,5 +1,4 @@
 use std::{
-    net::{IpAddr, Ipv4Addr, SocketAddr},
     path::Path,
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -7,8 +6,8 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, State},
-    http::{HeaderMap, HeaderName, StatusCode, header, request::Parts},
+    extract::{DefaultBodyLimit, FromRequestParts, State},
+    http::{HeaderName, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -17,6 +16,7 @@ use serde_json::{Map, Value, json};
 use tokio::{task::spawn_blocking, time::interval};
 
 use crate::{
+    caller::{client_address, peer_of},
     limits::{Action, Caller, Limits},
     store::{KeyHash, Progress, SaveOutcome, Store, StoreResult, TRANSFER_SECONDS, hash},
 };
@@ -86,14 +86,10 @@ impl FromRequestParts<ProgressApi> for Rider {
         if !api.is_storing() {
             return Err(ApiError::StorageOff);
         }
-        let peer = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map_or(Ipv4Addr::UNSPECIFIED.into(), |ConnectInfo(peer)| peer.ip());
         let address = Caller::at(client_address(
             &parts.headers,
             api.client_ip_header.as_ref(),
-            peer,
+            peer_of(parts),
         ));
         api.limit(Action::Request, address)?;
         let key = parts
@@ -238,31 +234,4 @@ fn progress_json(progress: Progress) -> Result<Json<Value>, ApiError> {
     Ok(Json(
         json!({ "revision": progress.revision, "progress": saved }),
     ))
-}
-
-/// A proxy adds the address it saw at the end of a list, and anything before that came from the caller.
-fn client_address(headers: &HeaderMap, name: Option<&HeaderName>, peer: IpAddr) -> IpAddr {
-    name.and_then(|name| headers.get_all(name).iter().next_back())
-        .and_then(|value| value.to_str().ok()?.rsplit(',').next()?.trim().parse().ok())
-        .unwrap_or(peer)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_caller_cannot_choose_its_own_address() {
-        let name = HeaderName::from_static("x-forwarded-for");
-        let peer: IpAddr = "10.0.0.1".parse().unwrap();
-        let mut headers = HeaderMap::new();
-        headers.insert(&name, "1.1.1.1, 203.0.113.7".parse().unwrap());
-        assert_eq!(client_address(&headers, None, peer), peer);
-        assert_eq!(
-            client_address(&headers, Some(&name), peer),
-            "203.0.113.7".parse::<IpAddr>().unwrap()
-        );
-        headers.insert(&name, "nonsense".parse().unwrap());
-        assert_eq!(client_address(&headers, Some(&name), peer), peer);
-    }
 }

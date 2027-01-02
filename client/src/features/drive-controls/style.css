@@ -11,16 +11,17 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
+  border-color: var(--rim);
   border-radius: 50%;
+  background: var(--glass);
   font: 600 0.88rem/1 var(--display);
   touch-action: none;
 }
 #controls > button.held, #stand[aria-pressed="true"] {
-  background: var(--marking);
-  border-color: var(--marking);
+  background: var(--paper);
+  border-color: var(--paper);
   color: var(--asphalt);
 }
-#controls > :is(#front-brake, #rear-brake).held { background: #e2473d; border-color: #e2473d; color: var(--paper); }
 #controls > #throttle { --size: 104px; right: var(--right); font: italic 800 1.5rem/0.9 var(--display); }
 #throttle .icon { width: 1.7em; height: 1.7em; stroke-width: 2.6; }
 /* The held throttle is a slider under the thumb, 88px from shut to full. */
@@ -33,15 +34,15 @@
   border-radius: 30px;
   box-shadow: inset 0 0 0 1.5px var(--rim);
   background:
-    linear-gradient(to top, rgb(255 194 26 / 0.55) calc(var(--throttle) * 88px + 26px), transparent 0),
-    rgb(23 28 31 / 0.7);
+    linear-gradient(to top, rgb(228 54 31 / 0.6) calc(var(--throttle) * 88px + 26px), transparent 0),
+    rgb(28 20 22 / 0.7);
 }
 #throttle.held::after {
   top: calc(var(--shut) - var(--throttle) * 88px - 26px);
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: var(--marking);
+  background: var(--tank);
 }
 #front-brake { right: calc(var(--right) + 116px); }
 #rear-brake { left: var(--left); }
@@ -51,15 +52,18 @@
 #controls > :is(#stand, #back-up) { --size: 64px; left: calc(var(--left) + 88px); }
 /* The left thumb pulls the clutch while the right one holds the throttle. */
 #controls > #clutch { --size: 72px; left: calc(var(--left) + 164px); }
-#clutch::before {
+#clutch::before,
+#stand.sprints::before {
   content: "";
   position: absolute;
   inset: -7px;
   border-radius: 50%;
-  background: conic-gradient(from 180deg, var(--marking) calc(var(--revs, 0) * 70%), #e2473d 70% calc(var(--revs, 0) * 100%), transparent 0);
+  background: conic-gradient(from 180deg, var(--paper) calc(var(--revs, 0) * 70%), #e2473d 70% calc(var(--revs, 0) * 100%), transparent 0);
   mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
   pointer-events: none;
 }
+/* The breath that is left for a sprint. */
+#stand.sprints::before { background: conic-gradient(var(--paper) calc(var(--breath, 1) * 100%), transparent 0); }
 
 #steer-pad { position: absolute; left: 0; bottom: 0; width: 48%; height: 62%; touch-action: none; }
 #steer-pad span, #steer-pad.held::before {
@@ -83,12 +87,12 @@
   left: 24px;
   width: 14px;
   height: 14px;
-  border: solid var(--marking);
+  border: solid var(--paper);
   border-width: 3.5px 0 0 3.5px;
   transform: rotate(-45deg);
 }
 #steer-pad span::after { left: auto; right: 24px; transform: rotate(135deg); }
-#steer-pad.held span { visibility: hidden; }
+#steer-pad:is(.held, .is-learned) span { visibility: hidden; }
 #steer-pad.held::before { content: ""; top: calc(var(--height) - 30px); left: calc(var(--origin) - 96px); }
 #steer-pad.held::after {
   content: "";
@@ -98,7 +102,7 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: var(--marking);
+  background: var(--paper);
 }
 
 /* Upright: the pedals and grips stand in two rows below the handlebar, and the rest above the instruments. */
@@ -106,8 +110,8 @@
   #controls > :is(#stand, #back-up) { left: var(--left); margin-bottom: 84px; }
   #controls > #clutch { left: calc(var(--left) + 74px); margin-bottom: 84px; }
   #controls > #lift { right: calc(var(--right) + 122px); margin-bottom: 84px; }
-  #controls > #horn { right: var(--right); bottom: 56vh; margin-bottom: 0; }
-  #steer-pad span { width: 128px; height: 40px; bottom: calc(51vh + 54px); line-height: 37px; }
+  #controls > #horn { right: var(--right); bottom: 56vh; bottom: 56dvh; margin-bottom: 0; }
+  #steer-pad span { width: 128px; height: 40px; bottom: calc(51vh + 54px); bottom: calc(51dvh + 54px); line-height: 37px; }
   #steer-pad span::before, #steer-pad span::after { top: 13px; left: 16px; width: 11px; height: 11px; }
   #steer-pad span::after { left: auto; right: 16px; }
 }
@@ -131,7 +135,28 @@
 @media (max-height: 460px) and (min-width: 800px) {
   #controls > :is(#stand, #back-up) { top: auto; bottom: var(--bottom); left: calc(var(--left) + 84px); }
   #controls > #clutch { left: calc(var(--left) + 132px); }
+  /* Clear of the names, which stand at the left edge. */
+  #steer-pad span { top: calc(var(--top) + 180px); bottom: auto; left: calc(var(--left) + 132px); }
 }
 @media (hover: hover) and (pointer: fine) {
   #steer-pad span { display: none; }
+}
+
+/* Minimal: gas, the two brakes and the clutch of a bike that has one, faint and without words. A bicycle keeps its sprint. */
+body.is-minimal #controls > :is(#horn, #lift, #stand:not(.sprints)) { display: none; }
+body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #clutch, #back-up) { font-size: 0; }
+body.is-minimal #controls > :is(#front-brake, #rear-brake, #clutch) { --size: 66px; }
+body.is-minimal #controls > #back-up { --size: 52px; }
+body.is-minimal #controls > #throttle { --size: 96px; }
+body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #clutch, #back-up):not(.held) {
+  background: rgb(28 20 22 / 0.3);
+  border-color: rgb(255 233 207 / 0.26);
+  color: rgb(255 233 207 / 0.9);
+}
+body.is-minimal #controls > :is(#front-brake, #rear-brake, #clutch) .icon { width: 30px; height: 30px; }
+body.is-minimal #controls > #back-up .icon { width: 24px; height: 24px; }
+body.is-minimal #controls > #throttle .icon { width: 42px; height: 42px; }
+/* Right above the rear brake, where the left thumb already is. */
+@media (max-height: 460px) and (min-width: 560px) {
+  body.is-minimal #controls > #clutch { top: auto; bottom: var(--bottom); left: var(--left); margin-bottom: 84px; }
 }

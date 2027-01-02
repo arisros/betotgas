@@ -1,8 +1,12 @@
 import { MathUtils } from "three";
 import "./style.css";
 import type { Feature } from "../../game/feature";
+import { settingRow } from "../../game/setting-rows";
+import { defineSetting } from "../../game/settings";
 import { build, find, icon, showNotice, slots } from "../../game/shell";
 import { Drone, type FilmedBike, type Sticks } from "./drone";
+
+const visibility = defineSetting("drone-button", ["shown", "hidden"]);
 
 const MODES = ["follow", "orbit", "free"] as const;
 type Mode = (typeof MODES)[number];
@@ -75,6 +79,8 @@ export default {
     slots.hud.prepend(pads);
     slots.hud.append(modes);
     slots.tools.append(button);
+    const fromPause = build(`<button type="button" id="drone-from-pause">Kamera drone</button>`);
+    slots.pause.append(fromPause);
 
     const bike = (): FilmedBike => ({ ...game.ride, position: game.bike.root.position });
 
@@ -97,8 +103,17 @@ export default {
       updateAutopilot();
     };
     show(null);
+    slots.settings.view.append(settingRow("Tombol drone", visibility, [["shown", "Tampil"], ["hidden", "Sembunyi"]]));
+    visibility.watch((value) => {
+      button.hidden = fromPause.hidden = value === "hidden";
+      if (button.hidden) show(null);
+    });
 
     button.addEventListener("click", () => show(mode ? null : lastMode));
+    fromPause.addEventListener("click", () => {
+      game.show("ride");
+      show(lastMode);
+    });
     game.onKey("KeyV", () => show(mode ? null : lastMode));
     game.onKey("KeyB", () => {
       if (mode) show(MODES[(MODES.indexOf(mode) + 1) % MODES.length]!);

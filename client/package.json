@@ -12,12 +12,16 @@
     "screenshots": "node scripts/screenshots.mjs",
     "bike-studio": "node scripts/bike-studio.mjs",
     "outfit-studio": "node scripts/outfit-studio.mjs",
+    "hand-studio": "node scripts/hand-studio.mjs",
     "menu-pictures": "node scripts/menu-pictures.mjs",
-    "import-route": "node scripts/import-route.mjs"
+    "import-route": "node scripts/import-route.mjs",
+    "import-circuit": "node scripts/import-circuit.mjs",
+    "smooth": "node scripts/smooth.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "6.0.1",
     "@fontsource/barlow-condensed": "6.0.1",
+    "@fontsource/kaushan-script": "6.0.0",
     "three": "0.188.0"
   },
   "devDependencies": {

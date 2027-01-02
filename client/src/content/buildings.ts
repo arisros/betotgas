@@ -1,4 +1,4 @@
-const files = import.meta.glob<string>("./models/{masjid,gerbang,huruf,tugu,pos_polisi,resto,bukit}*.glb", {
+const files = import.meta.glob<string>("./models/{masjid,gerbang,huruf,tugu,pos_polisi,resto,bukit,jembatan,warpat,rumah,toko}*.glb", {
   eager: true, query: "?url", import: "default",
 });
 

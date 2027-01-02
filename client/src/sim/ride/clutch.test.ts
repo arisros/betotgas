@@ -146,3 +146,12 @@ test("the finish puts the front down, also when the clutch is still in", () => {
 test("a scooter has no clutch to pull", () => {
   expect(rideFor(2, rolling(20), { throttle: 1, isClutchIn: true }, scooter)).toEqual(rideFor(2, rolling(20), { throttle: 1 }, scooter));
 });
+
+test("a bicycle changes gear without a clutch, and only lifts its front when asked", () => {
+  const bicycle = BIKES.get("sepeda").tuning;
+  const ridden = rideFor(12, startingState(), { throttle: 1 }, bicycle);
+  const pulled = rideFor(12, startingState(), { throttle: 1, isClutchIn: true }, bicycle);
+  expect(ridden.gear).toBeGreaterThan(2);
+  expect(pulled).toEqual(ridden);
+  expect(ridden).toMatchObject({ isClutchIn: false, clutch: 0, wheelie: 0 });
+});

@@ -94,10 +94,12 @@ const pictures = await page.evaluate(async () => {
     return { figure: rider.root, neck: position.head.y };
   };
 
-  for (const { id } of BIKES.all) {
-    const bike = new BikeView(models, { ...profile, bike: id }, false);
+  for (const { id, color = PAINT } of BIKES.all) {
+    const bike = new BikeView(models, { ...profile, bike: id, color }, false);
     bike.update(parked, flatRoad, 0.016, new THREE.Vector3(1, 1, 1));
     bike.rider.root.visible = false;
+    // The glow of a lamp is added to what is behind it, and turns into a black square on a clear background.
+    bike.root.traverse((node) => { if (node.isSprite) node.visible = false; });
     draw(`bike-${id}`, bike.root, { from: [4.4, 1.35, -3.1], at: [0, 0.6, 0], fov: 17.5 });
   }
   for (const { id } of HELMETS) {

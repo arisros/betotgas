@@ -1,4 +1,5 @@
 def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
+def nail(part) = part | mat("nail", color=(0.66,0.46,0.37), roughness=0.45)
 def left(part) = part | group("hand_left", pivot=(0.315,-0.245,1.095))
 def right(part) = part | group("hand_right", pivot=(-0.315,-0.245,1.095))
 def left_fingers(part) = part | group("hand_left/fingers_left", pivot=(0.295,-0.312,1.106))
@@ -9,28 +10,35 @@ grip_z = 1.069
 def grip_y(x) = -0.289+0.40*(x-0.318)
 def around(s, x, angle, r) = (s*x, grip_y(x)-r*sin(rad(angle)), grip_z+r*cos(rad(angle)))
 # Where each finger sits on the grip, how thick it is, how long next to the middle one, and how high its knuckle is.
-index = (0.2850,0.0102,0.90,0.0385)
-middle = (0.3070,0.0105,1.00,0.0415)
-ring = (0.3290,0.0099,0.93,0.0390)
-little = (0.3490,0.0085,0.75,0.0340)
-def finger(s, f) = sweep(circle2d(f[1],segs=8), [around(s,f[0],-22,f[3]-0.005),around(s,f[0],8*f[2],f[3]),around(s,f[0],36*f[2],f[3]+0.0035*f[2]),around(s,f[0],64*f[2],f[3]+0.0050*f[2]),around(s,f[0],92*f[2],f[3]+0.0005),around(s,f[0],122*f[2],0.0215+f[1]*1.35),around(s,f[0],156*f[2],0.0215+f[1]*1.1),around(s,f[0],190*f[2],0.0215+f[1]*0.95),around(s,f[0],207*f[2],0.0215+f[1]*0.9)], scales=[0.95,1.10,1.0,1.10,1.0,1.04,0.94,0.88,0.45], cap="flat") | smooth(80) | skin()
+index = (0.2855,0.0098,0.90,0.0378)
+middle = (0.3070,0.0101,1.00,0.0405)
+ring = (0.3280,0.0096,0.93,0.0383)
+little = (0.3475,0.0082,0.75,0.0335)
+def finger(s, f) = sweep(circle2d(f[1],segs=16), nurbs([around(s,f[0],-24,f[3]-0.006),around(s,f[0],6*f[2],f[3]),around(s,f[0],34*f[2],f[3]+0.0030*f[2]),around(s,f[0],63*f[2],f[3]+0.0052*f[2]),around(s,f[0],92*f[2],f[3]+0.0002),around(s,f[0],122*f[2],0.0215+f[1]*1.35),around(s,f[0],156*f[2],0.0215+f[1]*1.08),around(s,f[0],186*f[2],0.0215+f[1]*0.92),around(s,f[0],198*f[2],0.0215+f[1]*0.88)],degree=2,segs=18), scales=[0.95,1.10,0.96,1.10,0.93,1.02,0.90,0.82,0.42], cap="flat")
+def on_nail_bed(part, s, x, angle, r) = part | rot(angle,0,0) | move(around(s,x,angle,r)[0],around(s,x,angle,r)[1],around(s,x,angle,r)[2]) | smooth(80) | nail()
+def fingernail(s, f) = on_nail_bed(ellipsoid(f[1]*0.62,0.0055,0.0018,segs=6,rings=3), s, f[0], 180*f[2], 0.0215+f[1]*1.72)
 
-palm_ring = [(-1,-0.10),(-0.90,0.48),(-0.58,0.88),(0,1.0),(0.58,0.86),(0.90,0.42),(1,-0.12),(0.84,-0.72),(0.40,-1),(-0.40,-1),(-0.84,-0.76)]
-def back_of_hand(s) = loft([(front,[(s*(0.318+shift)+w*x,z+h*y) for (x,y) in palm_ring]) for (front,shift,z,w,h) in [(0.232,0,1.094,0.027,0.0185),(0.248,0,1.0945,0.0315,0.0195),(0.264,-0.001,1.0955,0.0385,0.0195),(0.280,-0.002,1.0965,0.0425,0.0180),(0.294,-0.005,1.0965,0.0405,0.0150),(0.304,-0.010,1.0955,0.0330,0.0105)]]) | rot(90,0,0) | smooth(80) | skin()
-def wrist(s) = sweep(ellipse2d(1.0,0.80,segs=12), [(s*0.316,-0.226,1.098),(s*0.3165,-0.238,1.097),(s*0.317,-0.250,1.096)], scales=[0.031,0.030,0.030], cap="flat") | smooth(70) | skin()
-def thumb(s) = sweep(circle2d(0.0128,segs=8), [(s*0.296,-0.252,1.092),(s*0.279,-0.264,1.082),(s*0.268,-0.281,1.064),(s*0.2655,-0.300,1.047),(s*0.270,-0.320,1.038),(s*0.277,-0.337,1.036),(s*0.280,-0.344,1.036)], scales=[1.15,1.18,1.0,1.06,0.96,0.80,0.42], cap="flat") | smooth(80) | skin()
+# From the forearm to the knuckles: how far forward, how far to the side, the middle, half the width, and the height above and below it.
+# The game bends the wrist, so the skin runs on into the forearm.
+hand_rows = [(0.164,0.0025,1.1045,0.0270,0.0235,0.0235),(0.172,0.0020,1.1035,0.0295,0.0256,0.0256),(0.188,0.0008,1.1018,0.0302,0.0264,0.0262),(0.205,-0.001,1.0998,0.0296,0.0255,0.0255),(0.224,-0.002,1.0978,0.0292,0.0242,0.0245),(0.238,-0.002,1.0968,0.0302,0.0226,0.0236),(0.252,-0.001,1.0962,0.0340,0.0214,0.0235),(0.266,-0.001,1.0960,0.0382,0.0205,0.0222),(0.278,-0.002,1.0962,0.0402,0.0188,0.0195),(0.290,-0.005,1.0965,0.0385,0.0162,0.0165),(0.300,-0.012,1.0955,0.0305,0.0124,0.0135),(0.307,-0.018,1.0940,0.0215,0.0080,0.0095)]
+def hand(s) = loft([(front,[(s*(0.318+shift)+w*cos(2*pi*i/28),z+(up if i<=14 else down)*sin(2*pi*i/28)) for i in range(28)]) for (front,shift,z,w,up,down) in hand_rows]) | rot(90,0,0)
+def thumb(s) = sweep(circle2d(0.0102,segs=16), nurbs([(s*0.302,-0.246,1.092),(s*0.287,-0.260,1.086),around(s,0.2758,-66,0.0368),around(s,0.2690,-84,0.0350),around(s,0.2630,-101,0.0345),around(s,0.2570,-117,0.0335),around(s,0.2510,-132,0.0325),around(s,0.2480,-139,0.0318)],degree=2,segs=11), scales=[1.80,1.52,1.16,0.96,1.12,1.02,0.84,0.45], cap="flat")
+# It faces the rider more than the grip does, so it can be seen from the cockpit.
+def thumbnail(s) = ellipsoid(0.0068,0.0066,0.0020,segs=8,rings=3) | rot(-84,0,0) | move(around(s,0.2545,-122,0.0332)[0],around(s,0.2545,-122,0.0332)[1]+0.0098,around(s,0.2545,-122,0.0332)[2]+0.0010) | smooth(80) | nail()
 
-index_left = finger(1,index) | left_fingers()
-middle_left = finger(1,middle) | left_fingers()
-ring_left = finger(1,ring) | left_fingers()
-little_left = finger(1,little) | left_fingers()
-palm_left = back_of_hand(1) | left()
-thumb_left = thumb(1) | left()
-index_right = finger(-1,index) | right_fingers()
-middle_right = finger(-1,middle) | right_fingers()
-ring_right = finger(-1,ring) | right_fingers()
-little_right = finger(-1,little) | right_fingers()
-palm_right = back_of_hand(-1) | right()
-thumb_right = thumb(-1) | right()
-wrist_left = wrist(1) | left()
-wrist_right = wrist(-1) | right()
+
+
+# What lies under the skin: the cords to the knuckles, the muscle between thumb and index finger, the ball of the thumb and the bone of the wrist.
+def cord(s, f, lift) = sweep(circle2d(0.0024,segs=8), [(s*(0.3165+0.10*(f[0]-0.318)),-0.236,1.1168),(s*(0.318+0.55*(f[0]-0.318)),-0.257,1.1163+lift),(s*(0.318+0.85*(f[0]-0.318)),-0.274,1.1150+lift),(s*f[0],-0.286+0.25*(f[0]-0.307),1.1120+lift)], scales=[0.5,1.0,1.1,0.8], cap="flat")
+def knuckle(s, f, z) = ellipsoid(0.0088,0.0095,0.0070,segs=12,rings=8) | move(s*f[0],grip_y(f[0])+0.004,z)
+def under_skin(s) = union([cord(s,index,-0.0008),cord(s,middle,0.0008),cord(s,ring,0.0002),cord(s,little,-0.0030),knuckle(s,index,1.1080),knuckle(s,middle,1.1110),knuckle(s,ring,1.1085),knuckle(s,little,1.1035)])
+def muscles(s) = union([ellipsoid(0.0115,0.0230,0.0115,segs=14,rings=10) | rot(0,0,s*-18) | move(s*0.2860,-0.271,1.0960), ellipsoid(0.0130,0.0220,0.0125,segs=14,rings=10) | rot(0,0,s*-25) | move(s*0.2950,-0.258,1.0850), ellipsoid(0.0075,0.0085,0.0070,segs=12,rings=8) | move(s*0.3400,-0.234,1.1100)])
+# One skin over everything. Fused shapes have far too many triangles, so they are thinned out twice.
+def bare_hand(s) = hand(s) | smooth_add(thumb(s), 0.008, voxel_size=0.0015) | smooth_add(muscles(s), 0.007, voxel_size=0.0015) | smooth_add(under_skin(s), 0.0035, voxel_size=0.0012) | smooth_add(union([finger(s,index),finger(s,middle),finger(s,ring),finger(s,little)]), 0.004, voxel_size=0.0012) | decimate(0.05) | decimate(0.54) | smooth(80) | skin()
+
+skin_left = bare_hand(1) | left()
+thumbnail_left = thumbnail(1) | left()
+nails_left = union([fingernail(1,index),fingernail(1,middle),fingernail(1,ring),fingernail(1,little)]) | left_fingers()
+skin_right = bare_hand(-1) | right()
+thumbnail_right = thumbnail(-1) | right()
+nails_right = union([fingernail(-1,index),fingernail(-1,middle),fingernail(-1,ring),fingernail(-1,little)]) | right_fingers()

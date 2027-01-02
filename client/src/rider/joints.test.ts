@@ -124,10 +124,132 @@ test("a seated rider hangs into the bend and opens the inner knee", () => {
   }
 });
 
+const calm = { tuck: 0, sway: 0, lift: 0, hang: 0, nod: 0 };
+/** Metres a joint is above the road beside a bike that leans to the right. */
+const aboveRoad = ({ x, y }: THREE.Vector3, lean: number) => y * Math.cos(lean) - x * Math.sin(lean);
+
+test("the lower the bike, the further the rider hangs off, with the knee and the elbow close to the road but never in it", () => {
+  const joints = new Joints(REST);
+  const hips: number[] = [];
+  for (const lean of [0.3, 0.6, 0.75, 1]) {
+    joints.solve({ ...poseAt(0, 0, lean), posture: calm });
+    const { torso, shin_right: knee, lower_arm_right: elbow } = joints.position;
+    hips.push(torso.x);
+    expect(aboveRoad(knee, lean)).toBeGreaterThan(0.06);
+    expect(aboveRoad(elbow, lean)).toBeGreaterThan(0.05);
+  }
+  expect(hips[1]).toBeGreaterThan(hips[0]! + 0.02);
+  // From here on the outer arm is straight.
+  expect(Math.min(...hips.slice(2))).toBeGreaterThan(0.11);
+  expect(aboveRoad(joints.position.shin_right, 1)).toBeLessThan(0.3);
+});
+
+test("leaning over moves every joint in small steps, also with a loose leg", () => {
+  const joints = new Joints(REST);
+  for (const legOut of [0, 1]) {
+    let last: RestJoints | null = null;
+    for (let lean = -1; lean <= 1; lean += 0.01) {
+      joints.solve({ ...lowBars(lean), posture: { ...calm, legOut } });
+      const now = Object.fromEntries(Object.entries(joints.position).map(([name, place]) => [name, place.clone()])) as RestJoints;
+      if (last) for (const name of Object.keys(now) as (keyof RestJoints)[]) expect(now[name].distanceTo(last[name]), name).toBeLessThan(0.05);
+      last = now;
+    }
+  }
+});
+
+/** The low grips of a sport bike. */
+function lowBars(lean: number): RiderPose {
+  const pose = poseAt(0, 0, lean);
+  pose.leftHand.y = pose.rightHand.y = 0.95;
+  return pose;
+}
+
+test("on low bars a racer lies beside the tank, with the outer arm over it and the inner knee out", () => {
+  const joints = new Joints(REST);
+  const headAt = (lean: number) => {
+    joints.solve({ ...lowBars(lean), posture: calm });
+    return joints.position.head.y;
+  };
+  const upright = headAt(0);
+  for (const lean of [0.95, -0.95]) {
+    expect(headAt(lean)).toBeLessThan(upright - 0.15);
+    const { position } = joints;
+    const [inner, outer, inside] = lean > 0 ? (["right", "left", 1] as const) : (["left", "right", -1] as const);
+    expect(position[`shin_${inner}`].x * inside).toBeGreaterThan(position[`foot_${inner}`].x * inside + 0.08);
+    expect(position[`lower_arm_${outer}`].y).toBeGreaterThan(position[`hand_${outer}`].y + 0.05);
+    expect(position.head.x * inside).toBeLessThan(0.55);
+    expect(Math.abs(position[`shin_${outer}`].x)).toBeLessThan(Math.abs(position[`foot_${outer}`].x) + 0.02);
+  }
+});
+
+test("a racer's wrists stay nearly straight while hanging off, also with the throttle open", () => {
+  const joints = new Joints(REST);
+  for (const lean of [-0.95, -0.7, 0.7, 0.95]) for (const throttle of [0, 1]) {
+    joints.solve({ ...lowBars(lean), leansAhead: 0.42, posture: calm, hold: { ...resting, throttle } });
+    for (const side of SIDES) {
+      const forearm = joints.position[`hand_${side}`].clone().sub(joints.position[`lower_arm_${side}`]);
+      const hand = at(0, 0, -1).applyQuaternion(joints.turn[`hand_${side}`]);
+      expect(THREE.MathUtils.radToDeg(hand.angleTo(forearm)), `${side} at ${lean}, throttle ${throttle}`).toBeLessThan(40);
+    }
+  }
+});
+
+test("braking into a bend takes the inner foot off its rest on low bars only, and puts it back once the bike is low", () => {
+  const joints = new Joints(REST);
+  const footAt = (pose: RiderPose, side: "left" | "right") => {
+    joints.solve({ ...pose, posture: { ...calm, legOut: 1 } });
+    return Math.abs(joints.position[`foot_${side}`].x);
+  };
+  expect(footAt(lowBars(0.25), "right")).toBeGreaterThan(0.4);
+  expect(footAt(lowBars(0.25), "left")).toBeCloseTo(0.19);
+  expect(footAt(lowBars(-0.25), "left")).toBeGreaterThan(0.4);
+  expect(footAt(lowBars(0), "right")).toBeCloseTo(0.19);
+  expect(footAt(lowBars(0.6), "right")).toBeCloseTo(0.19);
+  expect(footAt({ ...poseAt(0, 0, 0.25), leftHand: at(-0.32, 1.13, -0.21), rightHand: at(0.32, 1.13, -0.21) }, "right")).toBeCloseTo(0.19);
+});
+
 test("a standing rider stays upright while the bike leans under them", () => {
   const joints = new Joints(REST);
   joints.solve(poseAt(1, 0, 0.7));
   expect(joints.position.head.x).toBeLessThan(-0.08);
+});
+
+test("on a flat floor the rider stands up straight and aims along the road, the left hand and foot ahead", () => {
+  const joints = new Joints(REST);
+  const leg = REST.thigh_left.distanceTo(REST.shin_left) + REST.shin_left.distanceTo(REST.foot_left);
+  joints.solve({ ...poseAt(1), standsUpright: true, aim: 1 });
+  const { chest, foot_left: ahead, foot_right: behind, head, hand_left: front, hand_right: back, upper_arm_right: shoulder, thigh_left: hip, torso } = joints.position;
+  expect(hip.distanceTo(ahead)).toBeGreaterThan(leg * 0.93);
+  expect(behind.z - ahead.z).toBeGreaterThan(0.15);
+  expect(back.z - front.z).toBeGreaterThan(0.2);
+  expect(Math.abs(front.x - back.x)).toBeLessThan(0.08);
+  for (const hand of [front, back]) expect(Math.abs(hand.y - shoulder.y)).toBeLessThan(0.12);
+  expect(Math.abs(Math.atan2(torso.z - chest.z, chest.y - torso.y))).toBeLessThan(0.4);
+  expect(head.y - ahead.y).toBeGreaterThan(leg + 0.6);
+});
+
+test("on a flat floor the hands stay on the grips until the rider aims", () => {
+  const joints = new Joints(REST);
+  const pose = poseAt(1);
+  joints.solve(pose);
+  const held = joints.position.hand_left.clone();
+  joints.solve({ ...pose, standsUpright: true, aim: 0 });
+  expect(joints.position.hand_left.distanceTo(held)).toBeLessThan(1e-6);
+  joints.solve({ ...pose, standsUpright: true, aim: 1 });
+  expect(joints.position.hand_left.distanceTo(held)).toBeGreaterThan(0.2);
+});
+
+test("getting up on a flat floor moves every joint in small steps", () => {
+  const joints = new Joints(REST);
+  const before = new THREE.Vector3();
+  for (const name of ["head", "hand_left", "hand_right", "shin_right"] as const) {
+    joints.solve({ ...poseAt(0), standsUpright: true, aim: 1 });
+    for (let step = 1; step <= 100; step++) {
+      before.copy(joints.position[name]);
+      joints.solve({ ...poseAt(step / 100), standsUpright: true, aim: 1 });
+      expect(joints.position[name].distanceTo(before), `${name} step ${step}`).toBeLessThan(0.025);
+    }
+  }
 });
 
 test("the head turns towards the bend and stays closer to level than the bike", () => {
@@ -140,6 +262,29 @@ test("the head turns towards the bend and stays closer to level than the bike", 
   expect(headInWorld.x).toBeLessThan(upward(bikeRoll).x * 0.6);
 });
 
+test("a low seat takes the hips down and leaves the hands, the feet and a standing rider where they are", () => {
+  const [usual, low] = [new Joints(REST), new Joints(REST)];
+  usual.solve(poseAt(0));
+  low.solve({ ...poseAt(0), seatDrop: 0.1 });
+  expect(low.position.torso.y).toBeCloseTo(usual.position.torso.y - 0.1);
+  for (const name of ["hand_left", "hand_right", "foot_left", "foot_right"] as const) expect(low.position[name]).toEqual(usual.position[name]);
+
+  usual.solve(poseAt(1));
+  low.solve({ ...poseAt(1), seatDrop: 0.1 });
+  expect(low.position.torso).toEqual(usual.position.torso);
+});
+
+test("on a low seat the hips come forward to high bars, and never past the tank", () => {
+  const joints = new Joints(REST);
+  const pose = { ...poseAt(0, 0.35), seatDrop: 0.13 };
+  joints.solve(pose);
+  const near = joints.position.torso.z;
+  for (const hand of [pose.leftHand, pose.rightHand]) hand.add(at(0, 0.2, -0.25));
+  joints.solve(pose);
+  expect(joints.position.torso.z).toBeLessThan(near - 0.02);
+  expect(joints.position.torso.z).toBeGreaterThanOrEqual(REST.torso.z - 0.14 - 1e-9);
+});
+
 test("both sides mirror each other when riding straight", () => {
   const joints = new Joints(REST);
   joints.solve(poseAt(0.4));
@@ -150,6 +295,18 @@ test("both sides mirror each other when riding straight", () => {
 const gesturing = (footDown: number, wave = 0, waveSwing = 0, standing = 0, lean = 0): RiderPose =>
   ({ ...poseAt(standing, 0, lean), posture: { tuck: 0, sway: 0, lift: 0, hang: 0, nod: 0, gesture: { footDown, stride: 0, strideLift: 0, wave, waveSwing } } });
 const BALL_OF_LEFT_FOOT = at(-0.165, 0.38, -0.22);
+
+test("a seated rider keeps the elbows bent, not locked out", () => {
+  const joints = new Joints(REST);
+  for (const lean of [0, 0.5]) {
+    joints.solve(gesturing(0, 0, 0, 0, lean));
+    for (const side of SIDES) {
+      const elbow = joints.position[`lower_arm_${side}`];
+      const bend = joints.position[`upper_arm_${side}`].clone().sub(elbow).angleTo(joints.position[`hand_${side}`].clone().sub(elbow));
+      expect(THREE.MathUtils.radToDeg(bend), `${side} lean ${lean}`).toBeLessThan(120);
+    }
+  }
+});
 
 test("the left foot stands on the road at a stop, also on a leaning bike, and the right one stays on its rest", () => {
   const joints = new Joints(REST);

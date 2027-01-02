@@ -1,0 +1,195 @@
+# A long V-twin chopper: 40 degrees of rake, a tall front wheel, a tank that slopes to a very low seat, and a straight frame line down to the rear axle.
+wheel_y = 0.830
+wheel_r = 0.335
+front_r = 0.360
+steer_axis = (0,-0.40,0.95)
+front_hub = (0,-wheel_y,front_r)
+rear_hub = (0,wheel_y,wheel_r)
+rake = 40
+
+def dark(m) = m | mat("dark", color=(0.030,0.031,0.034), roughness=0.38)
+def paint(m) = m | mat("paint", color=(0.62,0.03,0.04), roughness=0.18)
+def metal(m) = m | mat("metal", color=(0.82,0.83,0.85), metallic=0.95, roughness=0.14)
+def trim(m) = m | mat("trim", color=(0.46,0.47,0.48), metallic=0.65, roughness=0.42)
+def gold(m) = m | mat("gold", color=(0.70,0.52,0.22), metallic=0.85, roughness=0.34)
+def stripe(m) = m | mat("stripe", color=(0.88,0.80,0.58), roughness=0.30)
+def rubber(m) = m | mat("rubber", color=(0.042,0.042,0.045), roughness=0.92)
+def lamp(m) = m | mat("lamp", color=(1.0,0.96,0.88), emissive=(1.0,0.93,0.78), emissive_strength=2.0)
+def curve(a, b, c, d, t) = 0.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t)
+def row(rows, k) = rows[min(max(k,0),len(rows)-1)]
+def blend(rows, k, t) = (curve(row(rows,k-1)[0],row(rows,k)[0],row(rows,k+1)[0],row(rows,k+2)[0],t), [(curve(row(rows,k-1)[1][p][0],row(rows,k)[1][p][0],row(rows,k+1)[1][p][0],row(rows,k+2)[1][p][0],t), curve(row(rows,k-1)[1][p][1],row(rows,k)[1][p][1],row(rows,k+1)[1][p][1],row(rows,k+2)[1][p][1],t)) for p in range(len(rows[0][1]))])
+def finer(rows, n) = [blend(rows,k,i/n) for k in range(len(rows)-1) for i in range(n)] + [rows[len(rows)-1]]
+def outline(front, half) = (front, [half[i] for i in range(len(half))] + [(-half[len(half)-1-i][0], half[len(half)-1-i][1]) for i in range(1,len(half)-1)])
+def body(rows) = loft([outline(r[0], r[1]) for r in rows]) | rot(90,0,0)
+def half_height(r) = (r[1][0][1]+r[1][len(r[1])-1][1])/2
+def grown(rows, by) = body([(r[0]*(1+by/0.7), [(p[0]*(1+by/0.15), half_height(r)+(p[1]-half_height(r))*(1+by/0.13)) for p in r[1]]) for r in rows])
+def on_sides(rows, by, shape) = grown(rows, by) | intersect(extrude2d(shape,-0.4,0.4,plane="yz"))
+def outer(m, inside) = m | cut(box(2*inside,2.0,1.2,at=(0,0,0.6)))
+def button(x, z, w, h) = box(w,0.0055,h,at=(x,0.0255,z)) | bevel(all,0.0014)
+def round_button(x, z, r) = cyl(r,0.007,segs=10,axis="y",at=(x,0.0255,z))
+def lever(s) = sweep(ellipse2d(0.0046,0.0068,segs=8),bezier([(s*0.218,-0.1390,1.1330),(s*0.252,-0.1510,1.1270),(s*0.300,-0.1450,1.1190),(s*0.354,-0.0990,1.1070)],segs=6),scales=[1.12,1.0,0.88,0.82],cap="flat") | add(sphere(0.0076,segs=8,rings=4,at=(s*0.355,-0.0980,1.1070))) | smooth(80) | metal()
+# A point beside the fork line at height z. `back` is how far it sits behind the axle's line.
+def on_fork(x, z, back) = (x, -wheel_y+back+0.8391*(z-front_r), z)
+def tank_row(front, w, low, high) = (front,[(0,low),(w*0.60,low+0.004),(w*0.93,low+(high-low)*0.20),(w,low+(high-low)*0.50),(w*0.84,low+(high-low)*0.82),(w*0.45,high-0.006),(0,high)])
+def seat_row(front, w, low, high) = (front,[(0,low),(w*0.86,low),(w,low+(high-low)*0.45),(w*0.90,high-0.016),(w*0.55,high-0.003),(0,high-0.004)])
+
+# The peanut tank is tall at the neck and runs to a point at the seat.
+tank_rows = finer([tank_row(0.285,0.058,0.838,0.915),tank_row(0.262,0.096,0.808,0.962),tank_row(0.190,0.128,0.776,1.004),tank_row(0.110,0.134,0.752,0.996),tank_row(0.020,0.120,0.730,0.950),tank_row(-0.070,0.090,0.708,0.876),tank_row(-0.145,0.058,0.692,0.788),tank_row(-0.205,0.030,0.682,0.722)],2)
+tank = body(tank_rows) | smooth(50) | paint()
+tank_lines = [on_sides(tank_rows,0.0025,p) | outer(0.028) for p in [[(-0.235,0.918),(-0.070,0.890),(0.135,0.756),(0.129,0.750),(-0.073,0.882),(-0.235,0.910)],[(-0.235,0.866),(-0.060,0.818),(0.125,0.734),(0.118,0.729),(-0.063,0.810),(-0.235,0.858)]]] | smooth(42) | stripe()
+tank_cap = [cyl(0.034,0.018,segs=18,at=(0,-0.140,1.004)),cyl(0.024,0.008,segs=12,at=(0,-0.140,1.015))] | smooth(40) | metal()
+
+# A stepped seat of sewn rolls that climbs over the rear mudguard.
+seat_rows = finer([seat_row(-0.140,0.040,0.690,0.722),seat_row(-0.200,0.086,0.652,0.694),seat_row(-0.260,0.130,0.604,0.650),seat_row(-0.330,0.144,0.578,0.632),seat_row(-0.405,0.138,0.584,0.646),seat_row(-0.480,0.118,0.612,0.690),seat_row(-0.560,0.102,0.672,0.742),seat_row(-0.660,0.096,0.722,0.778),seat_row(-0.760,0.090,0.744,0.792),seat_row(-0.830,0.070,0.748,0.786)],2)
+seat = body(seat_rows) | smooth(50) | dark()
+SEAMS = [(0.200,0.077,0.694),(0.253,0.116,0.652),(0.306,0.126,0.637),(0.359,0.128,0.637),(0.412,0.124,0.647),(0.465,0.108,0.685),(0.518,0.100,0.714),(0.571,0.092,0.743),(0.624,0.088,0.767),(0.677,0.086,0.779),(0.730,0.082,0.789),(0.783,0.076,0.790)]
+seat_rolls = [tube([(-s[1],s[0],s[2]-0.026),(-s[1]*0.62,s[0],s[2]-0.001),(s[1]*0.62,s[0],s[2]-0.001),(s[1],s[0],s[2]-0.026)],r=0.0052,segs=4) for s in SEAMS] | rubber()
+seat_edge = [tube([(s*0.044,0.150,0.701),(s*0.090,0.210,0.666),(s*0.132,0.270,0.622),(s*0.145,0.340,0.601),(s*0.139,0.410,0.610),(s*0.119,0.480,0.645),(s*0.103,0.560,0.701),(s*0.097,0.660,0.746),(s*0.091,0.760,0.764),(s*0.072,0.820,0.764)],r=0.0042,segs=5) for s in [-1,1]] | smooth(60) | metal()
+def coil(s, i) = torus(0.0185,0.0046,segs=7,rings=3) | move(s*0.098,0.405,0.556+0.0170*i)
+seat_springs = [coil(s,i) for s in [-1,1] for i in range(3)] | smooth(80) | metal()
+seat_posts = [cyl(0.009,0.080,segs=6,at=(s*0.098,0.405,0.570)) for s in [-1,1]] | dark()
+
+# Rear mudguard close to the fat tyre, with the lamp on its end.
+def guard_edge(a, b) = [(0.370,-a),(0.382,-b),(0.394,-b*0.62),(0.399,0),(0.394,b*0.62),(0.382,b),(0.370,a),(0.378,b*0.90),(0.389,b*0.55),(0.393,0),(0.389,-b*0.55),(0.378,-b*0.90),(0.370,-a)]
+rear_guard = revolve(guard_edge(0.088,0.090),segs=36) | rot(0,90,0) | move(0,wheel_y,wheel_r) | intersect(extrude2d([(0.420,0.470),(0.830,0.420),(1.120,0.440),(1.300,0.440),(1.300,0.80),(0.420,0.80)],-0.2,0.2,plane="yz")) | smooth(50) | paint()
+tail_light = cyl(0.034,0.040,segs=14,axis="y",at=(0,1.198,0.600)) | mat("brake", color=(0.75,0.03,0.03), emissive=(0.8,0.02,0.02), emissive_strength=1.0)
+tail_shell = [cyl(0.039,0.056,segs=14,axis="y",at=(0,1.160,0.600)),box(0.026,0.070,0.036,at=(0,1.130,0.578))] | smooth(40) | metal()
+plate_arm = [tube([(0,1.140,0.560),(0,1.215,0.545),(0,1.222,0.500)],r=0.009,segs=6),box(0.245,0.008,0.107,at=(0,1.222,0.475),rot=(28,0,0)),tube([(-0.150,1.125,0.540),(0.150,1.125,0.540)],r=0.007,segs=6)] | dark()
+
+# Two bars rise from the axle and meet in an arch behind the seat.
+sissy_bar = [tube([(-0.116,0.845,0.350),(-0.114,0.858,0.620),(-0.098,0.876,0.860),(-0.076,0.900,1.060),(-0.060,0.915,1.170),(-0.034,0.922,1.215),(0,0.924,1.228),(0.034,0.922,1.215),(0.060,0.915,1.170),(0.076,0.900,1.060),(0.098,0.876,0.860),(0.114,0.858,0.620),(0.116,0.845,0.350)],r=0.0100,segs=7),tube([(-0.096,0.880,0.880),(0.096,0.880,0.880)],r=0.007,segs=5),tube([(-0.082,0.894,1.020),(0.082,0.894,1.020)],r=0.007,segs=5)] | smooth(60) | metal()
+backrest = box(0.170,0.050,0.290,at=(0,0.862,0.960),rot=(-6,0,0)) | bevel(all,0.018) | smooth(50) | dark()
+backrest_rolls = [box(0.150,0.010,0.034,at=(0,0.834+0.0055*i,0.855+0.0520*i),rot=(-6,0,0)) for i in range(5)] | rubber()
+
+# Single loop frame. The rear triangle is a part of its own, because the game moves it with the wheel.
+frame = [tube([(0,-0.330,0.872),(0,-0.120,0.800),(0,0.080,0.728),(0,0.200,0.672)],r=0.020,segs=8),tube([(0,-0.345,0.835),(0,-0.180,0.772),(0,-0.040,0.752)],r=0.012,segs=6),cyl(0.030,0.165,segs=10,at=(0,-0.330,0.868),rot=(-rake,0,0))]+[tube([(s*0.018,-0.352,0.822),(s*0.050,-0.325,0.600),(s*0.080,-0.305,0.330),(s*0.086,-0.265,0.165),(s*0.088,-0.200,0.128),(s*0.090,0.150,0.128),(s*0.092,0.300,0.156)],r=0.0155,segs=7) for s in [-1,1]]+[tube([(s*0.030,0.150,0.690),(s*0.080,0.180,0.460),(s*0.090,0.215,0.140)],r=0.0135,segs=6) for s in [-1,1]] | smooth(50) | dark()
+hardtail = [tube([(s*0.026,0.120,0.708),(s*0.082,0.260,0.634),(s*0.104,0.480,0.517),(s*0.112,0.830,0.352)],r=0.0145,segs=7) for s in [-1,1]]+[tube([(s*0.090,0.225,0.136),(s*0.102,0.480,0.212),(s*0.112,0.830,0.322)],r=0.0145,segs=7) for s in [-1,1]]+[extrude2d(fillet2d([(0.768,0.298,0.015),(0.782,0.380,0.015),(0.892,0.364,0.018),(0.892,0.304,0.018)],segs=1),0.108,0.120,plane="yz"),extrude2d(fillet2d([(0.768,0.298,0.015),(0.782,0.380,0.015),(0.892,0.364,0.018),(0.892,0.304,0.018)],segs=1),-0.120,-0.108,plane="yz")] | smooth(50) | dark()
+axle_nuts = cyl(0.017,0.250,segs=6,axis="x",at=rear_hub) | add(cyl(0.024,0.234,segs=14,axis="x",at=rear_hub)) | metal()
+
+# V-twin: two finned cylinders 45 degrees apart on one crankcase.
+def on_twin(part, way) = part | scale(0.98,0.95,0.95) | rot(way*22.5,0,0) | move(0,-0.045,0.292)
+crankcase = extrude2d(fillet2d([(-0.185,0.250,0.050),(-0.190,0.390,0.050),(-0.130,0.460,0.030),(0.060,0.460,0.030),(0.125,0.385,0.050),(0.120,0.240,0.050),(-0.040,0.195,0.060)],segs=2),-0.070,0.070,plane="yz") | bevel(all,0.010) | smooth(40) | move(0,0,-0.045) | trim()
+gearbox = extrude2d(fillet2d([(0.130,0.235,0.030),(0.130,0.430,0.030),(0.220,0.462,0.030),(0.335,0.420,0.040),(0.335,0.250,0.040)],segs=2),-0.080,0.072,plane="yz") | bevel(all,0.009) | smooth(40) | move(0,0,-0.045) | trim()
+barrels = [revolve([(0,0.105),(0.060,0.105)]+[p for i in range(6) for p in [(0.054,0.118+0.0225*i),(0.076,0.1235+0.0225*i),(0.076,0.1265+0.0225*i)]]+[(0.054,0.252),(0,0.252)],segs=12) | on_twin(way) for way in [-1,1]] | dark()
+heads = [revolve([(0,0.250),(0.060,0.250)]+[p for i in range(3) for p in [(0.060,0.256+0.0240*i),(0.080,0.2625+0.0240*i),(0.080,0.2655+0.0240*i)]]+[(0.060,0.328),(0,0.328)],segs=12) | on_twin(way) for way in [-1,1]] | trim()
+rocker_covers = union([box(0.118,0.098,0.042,at=(0,0,0.347)) | bevel(all,0.014) | add(box(0.072,0.060,0.020,at=(0,0,0.374)) | bevel(all,0.006)) | on_twin(way) for way in [-1,1]]) | smooth(40) | metal()
+rocker_bolts = [cyl(0.0060,0.010,segs=5,at=(x,y,0.371)) | on_twin(way) for way in [-1,1] for (x,y) in [(-0.046,-0.036),(0.046,0.036)]] | dark()
+push_rods = [tube([(-0.074,-0.035-way*(0.030+0.022*k),0.400),(-0.066,-0.035-way*(0.118+0.024*k),0.642)],r=0.0088,segs=7) for way in [-1,1] for k in [0,1]] | smooth(60) | move(0,0,-0.045) | metal()
+cam_cover = extrude2d(fillet2d([(-0.155,0.265,0.050),(-0.140,0.365,0.050),(-0.035,0.418,0.040),(0.085,0.370,0.050),(0.095,0.270,0.050),(-0.030,0.225,0.050)],segs=2),-0.100,-0.066,plane="yz") | bevel(all,0.009) | add(cone(0.050,0.032,0.030,segs=14) | rot(0,-90,0) | move(-0.098,-0.060,0.320)) | smooth(35) | move(0,0,-0.045) | metal()
+cam_bolts = cyl(0.0052,0.008,segs=6,axis="x",at=[(-0.103,y,z) for (y,z) in [(-0.130,0.290),(-0.122,0.352),(-0.035,0.400),(0.068,0.358),(0.076,0.282),(-0.030,0.243)]]) | move(0,0,-0.045) | dark()
+air_cleaner = [cyl(0.072,0.036,segs=24,axis="x",at=(-0.130,-0.040,0.528)) | bevel(all,0.009),cyl(0.044,0.010,segs=14,axis="x",at=(-0.152,-0.040,0.528)),cyl(0.022,0.090,segs=8,axis="x",at=(-0.070,-0.040,0.525))] | smooth(50) | metal()
+carburettor = box(0.050,0.052,0.070,at=(-0.075,-0.040,0.520)) | bevel(all,0.010) | trim()
+plug_wires = union([tube([(0.066,-0.035-way*0.112,0.612),(0.096,-0.035-way*0.085,0.630),(0.080,-0.035-way*0.030,0.690),(0.030,-0.035,0.730)],r=0.0042,segs=6) | add(cyl(0.008,0.034,segs=8,axis="x",at=(0.072,-0.035-way*0.112,0.612))) for way in [-1,1]]) | smooth(60) | move(0,0,-0.045) | rubber()
+
+# The open belt between crank and clutch on the left, as on a stripped bike.
+def belt_path(g) = [(-0.035+(0.058+g)*cos(a*pi/180),0.300+(0.058+g)*sin(a*pi/180)) for a in [94,122,150,180,210,238,266]]+[(0.215+(0.088+g)*cos(a*pi/180),0.305+(0.088+g)*sin(a*pi/180)) for a in [-94,-65,-35,-5,25,55,86]]
+belt = extrude2d(belt_path(0),0.094,0.132,holes=[belt_path(-0.007)],plane="yz") | move(0,0,-0.045) | rubber()
+belt_teeth = union([box(0.034,0.005,0.0035,at=(0.113,0.022+0.022*i,0.3595+0.0028*i),rot=(7,0,0)) for i in range(7)]) | move(0,0,-0.045) | rubber()
+primary_plate = extrude2d(belt_path(-0.018),0.074,0.082,plane="yz") | move(0,0,-0.045) | dark()
+front_pulley = [cyl(0.050,0.040,segs=20,axis="x",at=(0.113,-0.035,0.300)),cyl(0.030,0.012,segs=12,axis="x",at=(0.136,-0.035,0.300)),cyl(0.013,0.014,segs=6,axis="x",at=(0.146,-0.035,0.300))] | smooth(35) | move(0,0,-0.045) | trim()
+clutch = [cyl(0.080,0.040,segs=22,axis="x",at=(0.113,0.215,0.305)),cyl(0.066,0.010,segs=18,axis="x",at=(0.136,0.215,0.305))] | smooth(35) | move(0,0,-0.045) | trim()
+clutch_hub = [cyl(0.036,0.018,segs=14,axis="x",at=(0.144,0.215,0.305))]+[cyl(0.0060,0.010,segs=5,axis="x",at=(0.144,0.215+0.052*cos(2*pi*i/6),0.305+0.052*sin(2*pi*i/6))) for i in range(6)] | move(0,0,-0.045) | gold()
+clutch_nut = cyl(0.012,0.012,segs=6,axis="x",at=(0.157,0.215,0.305)) | move(0,0,-0.045) | metal()
+
+# Oil tank under the seat, and the battery box behind the gearbox.
+oil_tank = [cyl(0.086,0.212,segs=22,axis="x",at=(0,0.292,0.462)) | bevel(all,0.010)] | smooth(40) | dark()
+oil_cap = [cyl(0.089,0.012,segs=22,axis="x",at=(x,0.292,0.462)) for x in [-0.062,0.062]]+[cyl(0.018,0.014,segs=10,axis="x",at=(s*0.112,0.292,0.505)) for s in [-1,1]] | smooth(40) | metal()
+oil_lines = [tube([(-0.050,0.220,0.420),(-0.086,0.165,0.385),(-0.082,0.100,0.310)],r=0.0060,segs=6)] | smooth(60) | rubber()
+kick_starter = tube([(-0.080,0.275,0.360),(-0.128,0.275,0.362),(-0.140,0.315,0.450),(-0.136,0.330,0.535)],r=0.0085,segs=8) | add(cyl(0.011,0.075,segs=10,axis="x",at=(-0.168,0.330,0.538))) | smooth(60) | move(0,0,-0.045) | metal()
+
+# Two straight drag pipes on the right.
+header_front = tube([(-0.030,-0.190,0.530),(-0.060,-0.248,0.515),(-0.106,-0.290,0.445),(-0.144,-0.285,0.335),(-0.160,-0.225,0.232),(-0.162,-0.110,0.186),(-0.162,0.060,0.178),(-0.162,0.900,0.206)],r=0.0215,segs=10) | smooth(60) | metal()
+header_rear = tube([(-0.040,0.125,0.530),(-0.106,0.158,0.505),(-0.150,0.160,0.420),(-0.162,0.180,0.325),(-0.162,0.260,0.264),(-0.162,0.380,0.254),(-0.162,0.900,0.280)],r=0.0215,segs=10) | smooth(60) | metal()
+mufflers = [cyl(0.0310,0.440,segs=14,axis="y",at=(0,0,0)) | rot(1.8,0,0) | move(-0.162,0.690,0.1985),cyl(0.0310,0.380,segs=14,axis="y",at=(0,0,0)) | rot(2.9,0,0) | move(-0.162,0.720,0.2710)] | smooth(50) | metal()
+pipe_ends = [cyl(0.0235,0.004,segs=10,axis="y",at=(-0.162,y,z)) for (y,z) in [(0.9110,0.2054),(0.9110,0.2806)]] | rubber()
+pipe_bracket = box(0.012,0.030,0.110,at=(-0.134,0.600,0.232)) | dark()
+
+chain = [box(0.010,0.500,0.012,at=(0.086,0.580,0.374),rot=(12.5,0,0)),box(0.010,0.500,0.012,at=(0.086,0.580,0.243),rot=(0.5,0,0))] | trim()
+fork_sprocket = cyl(0.040,0.008,segs=18,axis="x",at=(0.086,0.330,0.280)) | trim()
+
+# Mid-forward pegs on brackets from the front of the frame.
+peg_bar = cyl(0.010,0.330,segs=8,axis="x",at=(0,-0.160,0.300)) | add(box(0.030,0.034,0.180,at=[(s*0.092,-0.160,0.212) for s in [-1,1]])) | dark()
+pegs = cyl(0.0170,0.095,segs=12,axis="x",at=[(s*0.205,-0.160,0.300) for s in [-1,1]]) | rubber()
+peg_ends = cyl(0.0185,0.008,segs=12,axis="x",at=[(s*0.256,-0.160,0.300) for s in [-1,1]]) | metal()
+stand = tube([(0.092,-0.080,0.135),(0.140,0.010,0.108),(0.160,0.140,0.104)],r=0.010,segs=8) | metal()
+
+# Turn signals: one group per side, so front and rear light together.
+def signal_housing(s, x, y, z, way) = revolve([(0,-0.030),(0.010,-0.026),(0.019,-0.008),(0.021,0.012),(0,0.012)],segs=12) | rot(-way*90,0,0) | move(s*x,y,z)
+def signal_lens(s, x, y, z, way) = cyl(0.0185,0.010,segs=12,axis="y",at=(s*x,y+way*0.015,z)) | lamp()
+signal_housings = union([signal_housing(s,0.155,1.125,0.540,1) for s in [-1,1]]) | smooth(50) | metal()
+fork_signals = [signal_housing(s,0.165,-0.455,0.800,-1) for s in [-1,1]]+[tube([(s*0.060,-0.440,0.800),(s*0.155,-0.448,0.800)],r=0.007,segs=5) for s in [-1,1]] | smooth(50) | metal() | group("fork", pivot=steer_axis)
+signals_left = signal_lens(1,0.155,1.125,0.540,1) | add(signal_lens(1,0.165,-0.455,0.800,-1)) | group("signal_left")
+signals_right = signal_lens(-1,0.155,1.125,0.540,1) | add(signal_lens(-1,0.165,-0.455,0.800,-1)) | group("signal_right")
+
+# A tall narrow front tyre and a short fat rear one, both on chrome rims with wire spokes.
+def tyre(w, r, deep) = revolve([(r-deep,-w*0.36),(r-deep*0.62,-w*0.5),(r-deep*0.28,-w*0.46),(r-0.004,-w*0.24),(r-0.004,w*0.24),(r-deep*0.28,w*0.46),(r-deep*0.62,w*0.5),(r-deep,w*0.36),(r-deep,-w*0.36)], segs=28) | rot(0,90,0) | smooth(35)
+def tread(w, r, drop) = union([box(w*0.20,0.030,0.0022) | rot(0,s*12,s*30) | move(s*w*0.16,0,r-drop) | rot(360*(i+0.25*s)/8,0,0) for s in [-1,1] for i in range(8)])
+def rim(w, r) = revolve([(r-0.024,-w*0.30),(r-0.006,-w*0.50),(r+0.004,-w*0.46),(r-0.013,0),(r+0.004,w*0.46),(r-0.006,w*0.50),(r-0.024,w*0.30),(r-0.024,-w*0.30)],segs=28) | rot(0,90,0) | smooth(40)
+def spoke(s, k, r, tilt) = cyl(0.0021,r-0.026,segs=3,at=(0,0,-(r-0.026)/2)) | rot(k*9,-s*(tilt+2*k),0) | move(0,0,r-0.018)
+def spokes(r, tilt) = union([spoke(s,k,r,tilt) | rot(20*i+10*(s+1)/2+5*(k+1),0,0) for i in range(18) for s in [-1,1] for k in [1-2*(i%2)]])
+
+tyre_f = tyre(0.084,0.359,0.056) | move(0,-wheel_y,front_r) | rubber() | group("fork/wheel_front", pivot=front_hub)
+tread_f = tread(0.084,0.359,0.0040) | move(0,-wheel_y,front_r) | rubber() | group("fork/wheel_front", pivot=front_hub)
+rim_f = rim(0.054,0.306) | move(0,-wheel_y,front_r) | metal() | group("fork/wheel_front", pivot=front_hub)
+spokes_f = spokes(0.306,7) | move(0,-wheel_y,front_r) | metal() | group("fork/wheel_front", pivot=front_hub)
+hub_f = [cyl(0.030,0.100,segs=12,axis="x",at=front_hub)]+[cyl(0.044,0.008,segs=12,axis="x",at=(x,-wheel_y,wheel_r)) for x in [-0.036,0.040]] | smooth(40) | metal() | group("fork/wheel_front", pivot=front_hub)
+disc_f = extrude2d(circle2d(0.125,segs=24),-0.0022,0.0022,holes=[circle2d(0.080,segs=12)]+[circle2d(0.009,at=(0.104*cos(2*pi*i/5),0.104*sin(2*pi*i/5)),segs=5) for i in range(5)]) | rot(0,90,0) | move(-0.054,-wheel_y,front_r) | trim() | group("fork/wheel_front", pivot=front_hub)
+disc_carrier_f = cyl(0.084,0.006,segs=18,axis="x",at=(-0.049,0,0)) | move(0,-wheel_y,front_r) | dark() | group("fork/wheel_front", pivot=front_hub)
+tyre_r = tyre(0.156,0.338,0.112) | move(0,wheel_y,wheel_r) | rubber() | group("wheel_rear", pivot=rear_hub)
+tread_r = tread(0.156,0.338,0.0050) | move(0,wheel_y,wheel_r) | rubber() | group("wheel_rear", pivot=rear_hub)
+rim_r = rim(0.104,0.230) | move(0,wheel_y,wheel_r) | metal() | group("wheel_rear", pivot=rear_hub)
+spokes_r = spokes(0.230,13) | move(0,wheel_y,wheel_r) | metal() | group("wheel_rear", pivot=rear_hub)
+drum_r = [cyl(0.092,0.030,segs=18,axis="x",at=(-0.062,wheel_y,wheel_r)),cyl(0.036,0.150,segs=12,axis="x",at=rear_hub)] | smooth(35) | trim() | group("wheel_rear", pivot=rear_hub)
+sprocket = extrude2d(circle2d(0.090,segs=24),-0.003,0.003,holes=[circle2d(0.014,at=(0.058*cos(2*pi*i/5),0.058*sin(2*pi*i/5)),segs=6) for i in range(5)]) | rot(0,90,0) | move(0.086,wheel_y,wheel_r) | dark() | group("wheel_rear", pivot=rear_hub)
+
+# Springer fork. The rear legs are rigid, and the front legs carry the rockers and press on the springs.
+fork_rigid = [tube([on_fork(x,0.318,0.070),on_fork(x,0.600,0.064),on_fork(x*0.90,0.925,0.054)],r=0.0190,segs=9) for x in [-0.096,0.096]]+[tube([on_fork(-0.09,0.690,0.062),on_fork(0.09,0.690,0.062)],r=0.012,segs=6)] | smooth(50) | metal() | group("fork", pivot=steer_axis)
+fork_legs = [tube([on_fork(x,0.325,0.010),on_fork(x,0.520,0.010),on_fork(x*0.78,0.730,0.010),on_fork(x*0.62,0.815,0.008)],r=0.0130,segs=8) for x in [-0.096,0.096]]+[extrude2d(fillet2d([(-0.874,0.352,0.012),(-0.860,0.382,0.012),(-0.776,0.342,0.012),(-0.784,0.306,0.012)],segs=1),x-0.012,x+0.012,plane="yz") for x in [-0.096,0.096]]+[cyl(0.010,0.216,segs=8,axis="x",at=front_hub)] | smooth(45) | metal() | group("fork", pivot=steer_axis)
+rocker_nuts = cyl(0.013,0.226,segs=6,axis="x",at=front_hub) | metal() | group("fork/wheel_front", pivot=front_hub)
+def on_spring(part, x, z) = part | rot(-rake,0,0) | move(x,-wheel_y+0.008+0.8391*(z-front_r),z)
+springs = [torus(0.0215,0.0058,segs=7,rings=3) | on_spring(s*0.057,0.815+0.0190*i) for s in [-1,1] for i in range(10)] | smooth(80) | metal() | group("fork", pivot=steer_axis)
+spring_rods = [cyl(0.0095,0.270,segs=6) | on_spring(s*0.057,0.905) for s in [-1,1]]+[revolve([(0,-0.005),(0.025,-0.005),(0.025,0.005),(0.013,0.010),(0.011,0.026),(0,0.030)],segs=8) | on_spring(s*0.057,1.010) for s in [-1,1]] | smooth(50) | metal() | group("fork", pivot=steer_axis)
+fork_clamps = [box(0.206,0.096,0.026,at=on_fork(0,z,0.034),rot=(-rake,0,0)) | bevel(all,0.009) for z in [0.795,0.925]] | smooth(40) | metal() | group("fork", pivot=steer_axis)
+caliper = [box(0.040,0.050,0.086,at=(-0.068,-0.728,0.402),rot=(-rake,0,0)) | bevel(all,0.009),cyl(0.014,0.050,segs=8,axis="x",at=(-0.072,-0.744,0.386)),cyl(0.014,0.050,segs=8,axis="x",at=(-0.072,-0.716,0.420))] | trim() | group("fork", pivot=steer_axis)
+
+# A chrome bullet headlamp low in front of the springs.
+def on_head(part) = part | scale(0.90,0.90,0.95) | rot(90,0,0) | move(0,-0.485,0.900)
+head_shell = revolve([(0,-0.104),(0.024,-0.100),(0.050,-0.082),(0.070,-0.050),(0.081,-0.010),(0.084,0.024),(0.078,0.026),(0,0.020)],segs=20) | on_head() | smooth(45) | metal() | group("fork", pivot=steer_axis)
+head_bracket = tube([(0,-0.480,0.832),(0,-0.450,0.806),(0,-0.400,0.800)],r=0.012,segs=6) | dark() | group("fork", pivot=steer_axis)
+head_ring = pipe(0.089,0.077,0.018,segs=20) | move(0,0,0.026) | on_head() | smooth(40) | metal() | group("fork", pivot=steer_axis)
+head_light = revolve([(0,0.040),(0.040,0.036),(0.078,0.026),(0.078,0.018),(0,0.018)],segs=20) | on_head() | smooth(50) | lamp() | group("fork", pivot=steer_axis)
+
+# One round speedometer over the risers.
+def on_dash(part) = part | rot(-50,0,0) | move(0,-0.300,1.062)
+dash = revolve([(0,-0.050),(0.030,-0.048),(0.054,-0.030),(0.065,-0.004),(0.067,0.008),(0.0605,0.008),(0.0600,0),(0,0)],segs=20) | on_dash() | add(tube([(0,-0.288,1.030),(0,-0.285,0.960)],r=0.013,segs=8)) | smooth(45) | metal() | group("fork", pivot=steer_axis)
+
+# Mini ape bar on tall risers. It climbs beside the lamp and comes back to the rider.
+bar = [tube([(-0.366,-0.0326,1.114),(-0.228,-0.097,1.129),(-0.200,-0.118,1.146),(-0.178,-0.15,1.152),(-0.160,-0.182,1.128),(-0.128,-0.262,1.03),(-0.106,-0.29,0.996),(-0.070,-0.292,0.988),(0.070,-0.292,0.988),(0.106,-0.29,0.996),(0.128,-0.262,1.03),(0.160,-0.182,1.128),(0.178,-0.15,1.152),(0.200,-0.118,1.146),(0.228,-0.097,1.129),(0.366,-0.0326,1.114)],r=0.0130,segs=9)]+[cyl(0.018,0.064,segs=10,at=(s*0.042,-0.292,0.958)) for s in [-1,1]] | smooth(55) | metal() | group("fork", pivot=steer_axis)
+grips = union([tube([(s*0.255,-0.0844,1.1260),(s*0.360,-0.0354,1.1150)],r=0.0178,segs=10) | add(tube([(s*0.252,-0.0858,1.1265),(s*0.259,-0.0825,1.1257)],r=0.024,segs=10)) for s in [-1,1]]) | smooth(40) | rubber() | group("fork", pivot=steer_axis)
+grip_ends = union([tube([(s*0.359,-0.0359,1.1151),(s*0.367,-0.0321,1.1143)],r=0.0190,segs=12) for s in [-1,1]]) | metal() | group("fork", pivot=steer_axis)
+def on_bar(part, s) = part | rot(0,0,s*25) | move(s*0.228,-0.0970,1.1290)
+def to_rider(part, s) = part | rot(36,0,0) | rot(0,0,s*25) | move(s*0.228,-0.0970,1.1290)
+switch_housings = union([extrude2d(rect2d(0.044,0.046,r=0.013,segs=2),-0.025,0.025,plane="yz") | bevel(all,0.003) | add(cyl(0.018,0.010,segs=12,axis="x",at=(-s*0.028,0,0))) | on_bar(s) for s in [-1,1]]) | smooth(40) | dark() | group("fork", pivot=steer_axis)
+switches_left = button(-0.004,0.012,0.020,0.0075) | add(button(0,0.0005,0.030,0.009)) | add(round_button(0.004,-0.013,0.0068)) | to_rider(1) | trim() | group("fork", pivot=steer_axis)
+switches_right = button(0.002,0.010,0.024,0.011) | add(button(0.005,-0.004,0.016,0.0075)) | to_rider(-1) | trim() | group("fork", pivot=steer_axis)
+signal_knob = round_button(0,0.0005,0.0038) | move(0,0.0035,0) | to_rider(1) | metal() | group("fork", pivot=steer_axis)
+starter = round_button(0.004,-0.015,0.0062) | to_rider(-1) | gold() | group("fork", pivot=steer_axis)
+reservoir = box(0.046,0.034,0.022,at=(0.010,-0.038,0.026)) | bevel(all,0.006,segs=2) | add(box(0.024,0.034,0.020,at=(0.005,-0.028,0.007)) | bevel(all,0.004)) | on_bar(-1) | smooth(40) | metal() | group("fork", pivot=steer_axis)
+reservoir_lid = box(0.040,0.028,0.0045,at=(0.010,-0.038,0.0385)) | bevel(vertical,0.005) | on_bar(-1) | trim() | group("fork", pivot=steer_axis)
+reservoir_screws = cyl(0.003,0.003,segs=6,at=[(-0.004,-0.038,0.0415),(0.024,-0.038,0.0415)]) | on_bar(-1) | metal() | group("fork", pivot=steer_axis)
+lever_perch = box(0.024,0.034,0.020,at=(-0.005,-0.028,0.004)) | bevel(all,0.004) | on_bar(1) | metal() | group("fork", pivot=steer_axis)
+lever_left_part = lever(1) | group("fork/lever_left", pivot=(0.218,-0.1390,1.1330))
+lever_right_part = lever(-1) | group("fork/lever_right", pivot=(-0.218,-0.1390,1.1330))
+gear_pedal_part = tube([(0.112,-0.150,0.262),(0.150,-0.215,0.275),(0.166,-0.262,0.318)],r=0.0065,segs=6) | add(cyl(0.012,0.024,segs=8,axis="x",at=(0.112,-0.150,0.262))) | add(cyl(0.0100,0.055,segs=10,axis="x",at=(0.186,-0.262,0.322))) | metal() | group("gear_pedal", pivot=(0.112,-0.150,0.262))
+brake_pedal_part = tube([(-0.120,-0.150,0.255),(-0.178,-0.200,0.262),(-0.186,-0.262,0.282)],r=0.0070,segs=6) | add(cyl(0.012,0.030,segs=8,axis="x",at=(-0.120,-0.150,0.255))) | add(box(0.052,0.040,0.010,at=(-0.196,-0.268,0.290),rot=(20,0,0)) | bevel(all,0.003)) | metal() | group("brake_pedal", pivot=(-0.120,-0.150,0.255))
+cables = [tube(bezier([(s*0.212,-0.121,1.140),(s*0.196,-0.230,1.165),(s*0.135,-0.335,1.060),(s*0.050,-0.330,0.930)],segs=6),r=0.0045,segs=5) for s in [-1,1]]+[tube(bezier([(-0.080,-0.440,0.800),(-0.135,-0.530,0.690),(-0.126,-0.640,0.550),(-0.074,-0.712,0.445)],segs=5),r=0.0045,segs=5)] | smooth(60) | rubber() | group("fork", pivot=steer_axis)
+
+# Small round mirrors.
+mirror_shells = tube(bezier([(0.205,-0.1200,1.1400),(0.222,-0.1510,1.1850),(0.262,-0.1530,1.2150),(0.300,-0.1450,1.2280)],segs=4),r=0.0050,segs=6) | add(revolve([(0,-0.024),(0.026,-0.018),(0.044,-0.004),(0.047,0.008),(0,0.008)],segs=14) | rot(-90,0,0) | move(0.318,-0.1390,1.2660)) | smooth(50) | mirror("x") | metal() | group("fork", pivot=steer_axis)
+mirror_faces = cyl(0.043,0.002,segs=14,axis="y",at=(0.318,-0.1295,1.2660)) | mirror("x") | mat("mirror", color=(0.80,0.84,0.86), metallic=1.0, roughness=0.03) | group("fork", pivot=steer_axis)
+
+# Bolt-on driving lamps. Hidden by the client unless fitted.
+def spot(part, s) = part | rot(0,0,s*3) | move(s*0.138,-0.520,0.745)
+spot_bodies = union([revolve([(0,-0.020),(0.025,-0.020),(0.025,-0.008),(0.020,-0.005),(0.020,0.002),(0.024,0.003),(0.024,0.006),(0.020,0.007),(0.010,0.022),(0,0.023)],segs=8) | rot(-90,0,0) | add(box(0.011,0.011,0.028,at=(0,0.006,-0.028))) | spot(s) for s in [-1,1]]) | smooth(35) | dark() | group("fork/spot_lamps", pivot=steer_axis)
+spot_rings = union([cyl(0.026,0.0035,segs=10,axis="y") | move(0,-0.021,0) | spot(s) for s in [-1,1]]) | metal() | group("fork/spot_lamps", pivot=steer_axis)
+spot_lenses = union([ellipsoid(0.021,0.006,0.021,segs=8,rings=4) | move(0,-0.022,0) | spot(s) for s in [-1,1]]) | smooth(80) | lamp() | group("fork/spot_lamps", pivot=steer_axis)

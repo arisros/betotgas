@@ -1,7 +1,9 @@
 import * as THREE from "three";
 
 const SIZE = 64;
-const IN_FRONT_OF_LENS = 0.04;
+const IN_FRONT_OF_LENS = 0.02;
+/** How much wider the soft bloom is than the bright halo. */
+const BLOOM_SPREAD = 2.8;
 
 let sharedTexture: THREE.DataTexture | undefined;
 
@@ -60,6 +62,8 @@ export class Halo {
       const sprite = new THREE.Sprite(this.material);
       sprite.position.copy(place);
       sprite.visible = false;
+      const ahead = this.hasReflector ? 1 : 0;
+      sprite.userData.glow = { points: [0, 0, 0, 0, 0, ahead], color: this.material.color.getHex(), width: BLOOM_SPREAD, height: BLOOM_SPREAD };
       mesh.add(sprite);
       this.sprites.push(sprite);
     }

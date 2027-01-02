@@ -1,4 +1,4 @@
-def hair(part) = part | smooth(70) | mat("hair", color=(0.17,0.085,0.045), roughness=0.55) | group("head", pivot=(0,0.135,1.575))
+def hair(part) = part | smooth(70) | mat("hair", color=(0.29,0.22,0.185), roughness=0.45) | group("head", pivot=(0,0.135,1.575))
 def lock(points, scales) = sweep(ellipse2d(1.0,0.72,segs=8), points, scales=scales, cap="flat")
 
 nape = lock([(0,0.190,1.480),(0,0.255,1.462),(0,0.318,1.452)],[0.070,0.058,0.024]) | hair()

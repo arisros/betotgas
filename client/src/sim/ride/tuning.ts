@@ -11,6 +11,12 @@ export interface BikeTuning {
   gearSpeeds: readonly number[];
   /** A scooter gearbox slides between its shortest and longest gear instead of shifting. */
   hasSteplessGearbox: boolean;
+  /** Set on a bicycle, which has gears but no clutch. */
+  isPedalled?: true;
+  /** Set on a bike with an electric motor, which turns with the wheel. Its one gear is the road speed at which the motor is spent. */
+  isElectric?: true;
+  /** Share of extra push from a rider who stands on the pedals, until they are out of breath. */
+  sprint?: number;
   /** Idle divided by the limiter, which ties engine speed to road speed in a gear. */
   idleShare: number;
   /** Below this road speed the clutch opens. */
@@ -18,6 +24,10 @@ export interface BikeTuning {
   /** Metres per second squared at full lever. */
   frontBrake: number;
   rearBrake: number;
+  /** How many times more heat the brakes take than those of a road bike, as carbon ones do. 1 without it. */
+  brakeHeatRoom?: number;
+  /** Set on a race bike whose engine eases off in a dry bend, before the rear tyre slides. */
+  hasTractionControl?: true;
   tyreGrip: number;
   maxLean: number;
   /** Radians per second, how fast the bike answers the bars. */

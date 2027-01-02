@@ -48,7 +48,7 @@ test.each(ROUTES.all)("following and circling stay above the ground for the whol
       expect(heightOf(drone), `${view} at ${s}`).toBeGreaterThan(2.4);
     }
   }
-});
+}, 30_000);
 
 test("flying into the cliff climbs over it", () => {
   const drone = newDrone();

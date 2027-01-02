@@ -17,7 +17,7 @@ class FakeNode {
 }
 
 beforeEach(() => {
-  for (const node of ["GainNode", "OscillatorNode", "BiquadFilterNode", "AudioBufferSourceNode"]) vi.stubGlobal(node, FakeNode);
+  for (const node of ["GainNode", "OscillatorNode", "BiquadFilterNode", "AudioBufferSourceNode", "WaveShaperNode"]) vi.stubGlobal(node, FakeNode);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,14 +39,16 @@ function filtersPassed(bikeId: string): number[] {
   return frequencies;
 }
 
-test("a recording without a tone reaches the speaker as it was recorded", () => {
-  expect(filtersPassed("matic")).toEqual([]);
+test("a recording without a tone only passes the body of the engine", () => {
+  // The two are the chest and the harsh filter of a four stroke body. A two stroke has none.
+  expect(filtersPassed("matic")).toHaveLength(2);
+  expect(filtersPassed("tawon")).toHaveLength(BIKES.get("tawon").sound.tone.length);
 });
 
 test("a recording passes every part of the bike's tone", () => {
   const { tone } = BIKES.get("matic-sport").sound;
   expect(tone.length).toBeGreaterThan(0);
-  expect(filtersPassed("matic-sport")).toEqual(tone.map(({ hertz }) => hertz));
+  expect(filtersPassed("matic-sport").slice(0, tone.length)).toEqual(tone.map(({ hertz }) => hertz));
 });
 
 test("a shut, a half open and a full throttle sound clearly apart at the same engine speed", () => {

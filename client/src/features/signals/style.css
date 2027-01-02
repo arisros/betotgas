@@ -4,10 +4,12 @@
 #controls > .signal[aria-pressed="true"] { background: #2fbf5a; border-color: #2fbf5a; color: var(--paper); }
 
 @media (max-width: 480px) {
-  #controls > .signal { bottom: 51vh; margin-bottom: 0; }
+  #controls > .signal { bottom: 51vh; bottom: 51dvh; margin-bottom: 0; }
 }
 @media (max-height: 460px) and (min-width: 560px) {
   #controls > .signal { top: calc(var(--top) + 48px); bottom: auto; }
   #controls > #signal-left { left: calc(var(--left) + 132px); }
   #controls > #signal-right { left: calc(var(--left) + 186px); }
 }
+
+body.is-minimal #controls > .signal { display: none; }

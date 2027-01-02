@@ -5,11 +5,11 @@ const REJOIN_KEY = "betotgas-rejoin";
 
 export type RouteCheck = "same" | "follow" | "moved" | "unknown";
 
-/** What to do with the route of the room. A room that emptied during a lost connection can come back on another one. */
-export function checkRoute(roomRoute: string | undefined, open: RouteSpec, isReconnect: boolean): RouteCheck {
+/** What to do with the route of the room. It can change during a lost connection, and then a ride is not replaced. */
+export function checkRoute(roomRoute: string | undefined, open: RouteSpec, isBackOnTheRoad: boolean): RouteCheck {
   if (!roomRoute || roomRoute === open.id) return "same";
   if (!ROUTES.all.some(({ id }) => id === roomRoute)) return "unknown";
-  return isReconnect ? "moved" : "follow";
+  return isBackOnTheRoad ? "moved" : "follow";
 }
 
 /** Joins this room again by itself once the page has loaded. */

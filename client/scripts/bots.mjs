@@ -11,6 +11,7 @@ const { autopilotInput } = await vite.ssrLoadModule("/src/sim/ride/autopilot.ts"
 const { BIKES, ROUTES } = await vite.ssrLoadModule("/src/content/catalog.ts");
 const { encodeRideState, decodeSnapshot, PROTOCOL_VERSION } = await vite.ssrLoadModule("/src/net/codec.ts");
 const { telemetryOf } = await vite.ssrLoadModule("/src/sim/ride/telemetry.ts");
+const STEPS_PER_SEND = Math.round(SEND_INTERVAL_MS / 1000 / STEP_SECONDS);
 const route = ROUTES.get(undefined);
 const road = createRoad(route);
 const { id: bike, tuning } = BIKES.get(undefined);
@@ -40,7 +41,7 @@ function startBot(index) {
   };
   const timer = setInterval(() => {
     const input = autopilotInput(ride, road, tuning, 10 + index * 0.4);
-    for (let time = 0; time < SEND_INTERVAL_MS / 1000; time += STEP_SECONDS) ride = step(ride, input, road, tuning);
+    for (let count = 0; count < STEPS_PER_SEND; count++) ride = step(ride, input, road, tuning);
     if (ride.finished) ride = startingState();
     if (report.joined && socket.readyState === WebSocket.OPEN) {
       socket.send(encodeRideState({

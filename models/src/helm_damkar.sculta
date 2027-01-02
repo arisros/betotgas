@@ -1,7 +1,6 @@
 def head(part) = part | rot(4,0,0) | move(0,0.135,1.575) | group("head", pivot=(0,0.135,1.575))
 def white(part) = part | mat("helmet", color=(0.93,0.92,0.88), roughness=0.25)
 def dark(part) = part | mat("dark", color=(0.07,0.07,0.08), roughness=0.7)
-def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
 def paint(part) = part | mat("paint", color=(0.78,0.12,0.10), roughness=0.35)
 def yellow(part) = part | mat("hivis", color=(0.74,0.86,0.08), roughness=0.5)
 # The dome, from the brim up: (height, half width, front, back).
@@ -10,11 +9,6 @@ DOME = nurbs([(0.112,0.130,0.010),(0.112,0.130,0.045),(0.106,0.122,0.090),(0.086
 def on_dome(rows) = [[((p[0]+g)*sin(a), -((p[1]+g) if cos(a)>0 else (p[1]*1.13+g))*cos(a), p[2]+g*u/100) for (a,u,g) in row for p in [DOME[min((u*0.64)//1,64)]]] for row in rows]
 def loop(u, g, n=40) = [(2*pi*i/n,u,g) for i in range(n)]
 
-face = loft([(z,[(rx*cos(2*pi*i/18), y+ry*sin(2*pi*i/18)) for i in range(18)]) for (z,rx,ry,y) in [(-0.185,0.056,0.056,0.024),(-0.152,0.057,0.066,0.010),(-0.136,0.044,0.086,-0.016),(-0.122,0.058,0.096,-0.018),(-0.095,0.069,0.101,-0.017),(-0.060,0.076,0.102,-0.015),(-0.020,0.078,0.100,-0.012),(0.060,0.078,0.098,-0.008)]]) | smooth(60) | skin() | head()
-nose = loft([(z,[(w*cos(2*pi*i/8), -0.106-(d*max(-sin(2*pi*i/8),0))+0.008*max(sin(2*pi*i/8),0)) for i in range(8)]) for (z,w,d) in [(-0.060,0.012,0.012),(-0.052,0.018,0.028),(-0.040,0.014,0.030),(-0.015,0.009,0.018),(0.005,0.008,0.010)]]) | smooth(60) | skin() | head()
-eyes = [ellipsoid(0.0135,0.0050,0.0052,segs=8,rings=4) | rot(0,side*-6,side*22) | move(side*0.032,-0.1025,-0.008) for side in [1,-1]] | smooth(60) | dark() | head()
-brows = [tube([(side*0.014,-0.1115,0.010),(side*0.032,-0.1060,0.0155),(side*0.050,-0.0895,0.010)],r=0.0032,segs=4) for side in [1,-1]] | dark() | head()
-mouth = sheet([[(0.024*c,-0.1165+8*(0.024*c)**2-0.002*(1-c*c)*(1-v*v),-0.084+0.0055*v*(1-0.8*c*c)+0.002*c*c) for c in [-1,-0.6,-0.2,0.2,0.6,1]] for v in [-1,0,1]], t=0.002) | smooth(60) | mat("lips", color=(0.36,0.17,0.13), roughness=0.7) | head()
 helmet = loft([(r[0][2],[(p[0],p[1]) for p in r]) for r in on_dome([loop(u,0) for u in [0,15,30,45,58,70,80,90,100]])]) | smooth(60) | white() | head()
 # Ribs run from the brim to the crown, with the tallest one in the middle.
 ribs = [tube(on_dome([[(a,u,-r*0.35) for u in [20,32,44,56,68,80,92]]])[0],r=r,segs=8) | smooth(60) for (a,r) in [(0,0.012),(pi,0.012),(0.95,0.007),(-0.95,0.007),(2.15,0.007),(-2.15,0.007)]] | white() | head()

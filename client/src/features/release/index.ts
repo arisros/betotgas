@@ -14,6 +14,6 @@ export default {
       return line;
     };
     find(slots.menu, "h1").after(createLine());
-    slots.settings.append(createLine());
+    slots.pause.append(createLine());
   },
 } satisfies Feature;

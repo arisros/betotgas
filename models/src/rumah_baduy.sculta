@@ -1,0 +1,30 @@
+# A house on posts with its long low roof, and two rice barns. No nails, paint or glass, as in the villages of Baduy Luar.
+def bamboo(m) = m | mat("bamboo", color=(0.47,0.36,0.21), roughness=0.9)
+def weave(m) = m | mat("weave", color=(0.50,0.34,0.19), roughness=0.95)
+def timber(m) = m | mat("timber", color=(0.25,0.18,0.12), roughness=0.95)
+def thatch(m) = m | mat("thatch", color=(0.21,0.17,0.13), roughness=1)
+def thatch_old(m) = m | mat("thatch_old", color=(0.29,0.245,0.19), roughness=1)
+_barns = [(7.6,-1.2),(8.4,4.2)]
+
+yard = cyl(11.5,3,segs=28,z0=-3) | mat("soil", color=(0.33,0.24,0.16), roughness=1)
+stones = union([box(0.55,0.45,0.35,at=(x,y,0.05)) for x in [-3.6,-1.2,1.2,3.6] for y in [-3.9,-2.2,0.2,2.6]]) | mat("stone", color=(0.36,0.35,0.32), roughness=0.95)
+posts = union([box(0.18,0.18,0.75,at=(x,y,0.45)) for x in [-3.6,-1.2,1.2,3.6] for y in [-3.9,-2.2,0.2,2.6]]) | add(union([box(0.14,0.14,1.7,at=(x,-3.9,1.5)) for x in [-3.6,-1.2,1.2,3.6]])) | timber()
+floor = box(7.8,7,0.14,at=(0,-0.65,0.85)) | bamboo()
+floor_edge = union([cyl(0.08,8,segs=6,axis=x,at=(0,y,0.76)) for y in [-4.1,-2.2,2.8]]) | timber()
+walls = box(7.4,4.9,1.9,at=(0,0.25,1.85)) | add(extrude2d([(-2.2,2.7),(2.7,2.7),(1.9,3.35),(0.25,5.35),(-1.4,3.35)],-3.5,3.5,plane="yz")) | weave()
+slats = union([box(0.07,0.06,1.9,at=(-3.65+i*0.73,-2.22,1.85)) for i in range(11)]) | bamboo()
+side_slats = union([box(0.06,0.07,1.9,at=(x,-2.1+i*0.78,1.85)) for x in [-3.72,3.72] for i in range(7)]) | bamboo()
+door = box(0.95,0.08,1.7,at=(0.7,-2.25,1.78)) | timber()
+steps = union([box(1.2,0.35,0.12,at=(0.7,-4.4-i*0.32,0.62-i*0.24)) for i in range(3)]) | timber()
+
+roof = extrude2d([(-4.9,2.18),(-1.75,3.3),(0.25,5.75),(2.25,3.3),(3.9,2.45),(3.9,2.65),(2.3,3.55),(0.25,6.05),(-1.8,3.55),(-4.9,2.4)],-4.4,4.4,plane="yz") | thatch()
+courses = union([extrude2d([(y,z),(y+0.55*dy,z+0.55*dz),(y+0.55*dy,z+0.55*dz+0.05),(y,z+0.13)],-4.45,4.45,plane="yz") for (y,z,dy,dz) in [(-4.95,2.36,0.94,0.35),(-3.9,2.75,0.94,0.35),(-2.85,3.14,0.94,0.35),(-1.75,3.6,0.64,0.77),(-1.05,4.45,0.64,0.77)]]) | thatch_old()
+ridge = cyl(0.13,9,segs=6,axis=x,at=(0,0.25,6.03)) | thatch()
+horns = union([tube([(x,0.25-d*0.3,5.75),(x,0.25+d*0.32,6.6)],r=0.05) for x in [-4.4,4.4] for d in [-1,1]]) | bamboo()
+battens = union([tube([(x,-4.95,2.5),(x,-1.8,3.65),(x,0.2,6.12)],r=0.05) for x in [-4.3,4.3]]) | bamboo()
+
+barn_posts = union([box(0.15,0.15,3,at=(x+dx,y+dy,1.5)) for (x,y) in _barns for dx in [-0.85,0.85] for dy in [-1,1]]) | timber()
+barn_walls = union([loft([(0.7,[(-0.8,-1),(0.8,-1),(0.8,1),(-0.8,1)]),(2.9,[(-1.05,-1.1),(1.05,-1.1),(1.05,1.1),(-1.05,1.1)])]) | add(extrude2d([(-1.05,2.85),(1.05,2.85),(0,4.4)],-1.1,1.1,plane="xz")) | move(x,y,0) for (x,y) in _barns]) | weave()
+barn_beams = union([box(2.0,0.08,0.1,at=(x,y-1.09,z)) for (x,y) in _barns for z in [0.85,1.4,1.95,2.5,2.95]]) | timber()
+barn_doors = union([box(0.6,0.1,0.8,at=(x,y-1.12,3.42)) for (x,y) in _barns]) | timber()
+barn_roofs = union([extrude2d([(-1.75,2.35),(0,4.45),(1.75,2.35),(1.85,2.5),(0,4.8),(-1.85,2.5)],-1.6,1.6,plane="xz") | move(x,y,0) for (x,y) in _barns]) | thatch()

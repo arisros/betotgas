@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Road } from "../sim/road/road";
+import { riverLand } from "./river-land";
 
 const POLE_SPACING = 38;
 /** Keeps the poles clear of the stops along the routes. */
@@ -17,6 +18,8 @@ export function createPowerLine(road: Road): THREE.Group {
   for (let s = first; s < road.end; s += POLE_SPACING) {
     const base = road.toWorld(s, POLE_OFFSET);
     const turn = -road.at(s).heading;
+    // The wire spans the river and needs no pole in it.
+    if ((riverLand(road)?.outside(base.x, base.z) ?? Infinity) < 4) continue;
     poles.push(
       new THREE.CylinderGeometry(0.1, 0.15, 7.4, 7).translate(base.x, base.y + 3.4, base.z),
       new THREE.BoxGeometry(1.7, 0.12, 0.12).toNonIndexed().rotateY(turn).translate(base.x, base.y + WIRE_HEIGHT, base.z),

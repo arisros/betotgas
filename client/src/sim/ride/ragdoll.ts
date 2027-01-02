@@ -67,11 +67,39 @@ const LEG_UP = 0.6;
 const ARM_ACROSS = 0.4;
 const BIKE_PUSH = 0.25;
 const BIKE_PUSH_SECONDS = 0.4;
+/** Metres past the end of a solid within which a part of the body can touch it. */
+const BODY_REACH = 3;
+/** Metres in one round. A body that starts leaning into a solid is eased out of it. */
+const DEEPEST_PUSH = 0.004;
+const SOLID_FRICTION = 0.02;
 
 interface Link { a: number; b: number; shortest: number; longest: number }
 
 /** The bike on the ground, as a rounded bar that the body cannot lie inside. */
 export interface Obstacle { from: Vector; to: Vector; radius: number }
+
+/** Something on the road that no body passes through, as tall as it needs to be. */
+export interface Solid {
+  s: number;
+  d: number;
+  length: number;
+  width: number;
+  /** Metres per second along the road, below zero when it comes towards the riders. */
+  speed: number;
+}
+
+/** A solid seen from the body, with the way out of it on the side of the hips. */
+interface Wall {
+  middle: Vector;
+  ahead: Vector;
+  right: Vector;
+  halfLength: number;
+  halfWidth: number;
+  outAhead: number;
+  outRight: number;
+  /** Metres it drives in one step. */
+  step: number;
+}
 
 /** The bike at the moment it goes down, in the world. */
 export interface Launch {
@@ -166,17 +194,20 @@ export class Ragdoll {
     return { s: this.s, d: this.along(this.frame.right, 0) };
   }
 
-  advance(road: Road, seconds: number, bike?: Obstacle): void {
+  /** `solids` are where they were at the end of the last call. */
+  advance(road: Road, seconds: number, bike?: Obstacle, solids: readonly Solid[] = []): void {
     if (bike) this.followBike(bike, seconds);
+    let solidSeconds = -this.leftover;
     this.leftover += seconds;
     while (this.leftover >= STEP) {
       this.leftover -= STEP;
       this.age += STEP;
-      this.step(road, bike);
+      solidSeconds += STEP;
+      this.step(road, bike, this.wallsOf(solids, road, solidSeconds));
     }
   }
 
-  private step(road: Road, bike?: Obstacle): void {
+  private step(road: Road, bike: Obstacle | undefined, walls: readonly Wall[]): void {
     const { positions, before } = this;
     this.followRoad(road);
     for (const [end, joint] of SPINE) this.calm(at(end) * 3, at(joint) * 3, BACK_DAMPING);
@@ -192,6 +223,7 @@ export class Ragdoll {
       for (const link of this.links) this.holdLink(link);
       this.holdJoints();
       if (bike) this.pushOffBike(bike);
+      for (const wall of walls) this.pushOutOfWall(wall);
       for (let point = 0; point < BODY_POINTS.length; point++) this.touchRoad(point);
     }
     this.stopBounce(this.rise() - Math.max(rising, 0));
@@ -234,8 +266,7 @@ export class Ragdoll {
     };
     place();
     const across = this.along(right, 0);
-    this.s += this.along(forward, 0) / Math.max(1 - across * road.at(this.s).curvature, 0.2);
-    this.s = Math.min(Math.max(this.s, road.start), road.end - 1);
+    this.s = road.advance(this.s, this.along(forward, 0) / Math.max(1 - across * road.at(this.s).curvature, 0.2), across);
     place();
     this.edges = [road.edgeAt(this.s, -1), road.edgeAt(this.s, 1)];
   }
@@ -323,6 +354,47 @@ export class Ragdoll {
         const shift = away[axis]! * (reach - gap) * push;
         positions[index + axis] = positions[index + axis]! + shift;
         before[index + axis] = before[index + axis]! + shift + away[axis]! * Math.min(parting, 0) * push;
+      }
+    });
+  }
+
+  private wallsOf(solids: readonly Solid[], road: Road, seconds: number): Wall[] {
+    const { positions } = this;
+    return solids.filter(({ s, length }) => Math.abs(s - this.s) < length / 2 + BODY_REACH).map(({ s, d, length, width, speed }) => {
+      const { heading } = road.at(s + speed * seconds);
+      const { x, y, z } = road.toWorld(s + speed * seconds, d);
+      const ahead: Vector = [Math.sin(heading), 0, -Math.cos(heading)];
+      const right: Vector = [Math.cos(heading), 0, Math.sin(heading)];
+      const [hipsX, hipsZ] = [positions[0]! - x, positions[2]! - z];
+      return {
+        middle: [x, y, z], ahead, right, halfLength: length / 2, halfWidth: width / 2, step: speed * STEP,
+        outAhead: hipsX * ahead[0] + hipsZ * ahead[2] < 0 ? -1 : 1,
+        outRight: hipsX * right[0] + hipsZ * right[2] < 0 ? -1 : 1,
+      };
+    });
+  }
+
+  private pushOutOfWall({ middle, ahead, right, halfLength, halfWidth, outAhead, outRight, step }: Wall): void {
+    const { positions, before } = this;
+    BODY_POINTS.forEach((name, point) => {
+      const index = point * 3;
+      const [x, z] = [positions[index]! - middle[0], positions[index + 2]! - middle[2]];
+      const { radius } = BODY[name];
+      const along = x * ahead[0] + z * ahead[2];
+      const across = x * right[0] + z * right[2];
+      if (Math.abs(along) >= halfLength + radius || Math.abs(across) >= halfWidth + radius) return;
+      const depthAhead = halfLength + radius - along * outAhead;
+      const depthRight = halfWidth + radius - across * outRight;
+      const isEnd = depthAhead < depthRight;
+      const [out, sign, depth] = isEnd ? [ahead, outAhead, depthAhead] : [right, outRight, depthRight];
+      const shift = Math.min(depth, DEEPEST_PUSH) * sign;
+      let parting = 0;
+      for (const axis of [0, 2]) parting += (positions[index + axis]! - before[index + axis]! - ahead[axis]! * step) * out[axis]! * sign;
+      for (let axis = 0; axis < 3; axis++) {
+        const slip = positions[index + axis]! - before[index + axis]! - ahead[axis]! * step - out[axis]! * sign * parting;
+        // Both places move, so the push adds no speed, and only the speed into the solid is taken away.
+        positions[index + axis] = positions[index + axis]! + out[axis]! * shift;
+        before[index + axis] = before[index + axis]! + out[axis]! * (shift + sign * Math.min(parting, 0)) + slip * SOLID_FRICTION;
       }
     });
   }

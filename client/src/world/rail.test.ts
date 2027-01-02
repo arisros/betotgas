@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "../content/catalog";
 import { lonelyStops, places } from "../sim/road/roadside";
-import { BARRIER_OFFSET, createRoad, FORECOURT_OFFSET, RAIL_POST_SPACING } from "../sim/road/road";
+import { createRoad, FORECOURT_OFFSET, RAIL_BEND, RAIL_LEAD, RAIL_POST_SPACING } from "../sim/road/road";
 import { bankAt, railStretches } from "./terrain";
 import { waterLand } from "./water-land";
 
@@ -21,7 +21,33 @@ describe.each(ROUTES.all)("the rail on $id", (route) => {
     for (const { s, d } of route.buildings ?? []) {
       const side = Math.sign(d);
       const lowest = Math.min(...[6, 8, 10, 12].map((distance) => bankAt(road, s, side * distance)));
-      expect(hasRail(s, side), `${s} m, ${lowest} m`).toBe(lowest < -0.5);
+      expect(hasRail(s, side), `${s} m, ${lowest} m`).toBe(lowest < -0.5 && road.rails(side).some((rail) => s > rail.start && s < rail.end));
+    }
+  });
+
+  it("stands only on a bend above a drop, or along a bridge or a dam", () => {
+    const walls = [...(route.bridges ?? []), ...(route.water?.dam ? [route.water.dam] : [])];
+    for (const side of [-1, 1]) {
+      for (const { start, end } of road.rails(side)) {
+        for (let s = start; s <= end; s++) {
+          if (walls.some((wall) => s >= wall.start - RAIL_POST_SPACING && s <= wall.end + RAIL_POST_SPACING)) continue;
+          expect(road.cliffShareAt(s, side), `${s} m, side ${side}`).toBeLessThan(0.5);
+          expect(road.flatShareAt(s, side), `${s} m, side ${side}`).toBeLessThan(0.5);
+          const reach = RAIL_LEAD + RAIL_POST_SPACING;
+          const near = Array.from({ length: reach * 2 + 1 }, (_, index) => Math.abs(road.at(s - reach + index).curvature));
+          expect(Math.max(...near), `${s} m, side ${side}`).toBeGreaterThanOrEqual(RAIL_BEND);
+        }
+      }
+    }
+  });
+
+  it("holds a bike without a wall where there is no rail", () => {
+    const edge = route.circuit ? road.edgeAt(road.length / 2, 1) : FORECOURT_OFFSET;
+    for (const side of [-1, 1]) {
+      for (let s = 0; s < road.length; s += 7) {
+        const isFar = [...road.rails(side), ...road.openings(side)].every(({ start, end }) => s < start - 3 || s > end + 3);
+        if (isFar) expect([road.isWalled(s, side), road.edgeAt(s, side)]).toEqual([false, edge]);
+      }
     }
   });
 
@@ -42,8 +68,6 @@ describe.each(ROUTES.all)("the rail on $id", (route) => {
     for (const side of [-1, 1]) {
       for (const { start, end } of road.openings(side)) {
         expect(Math.abs(start % RAIL_POST_SPACING) + Math.abs(end % RAIL_POST_SPACING)).toBe(0);
-        expect(road.edgeAt(start, side)).toBe(BARRIER_OFFSET);
-        expect(road.edgeAt(end, side)).toBe(BARRIER_OFFSET);
         for (let s = start; s < end; s += 0.1) {
           expect(Math.abs(road.edgeAt(s + 0.1, side) - road.edgeAt(s, side))).toBeLessThan(0.04);
         }
@@ -52,7 +76,9 @@ describe.each(ROUTES.all)("the rail on $id", (route) => {
   });
 });
 
-it("keeps the rail along rice and tea, which are not buildings", () => {
+it("leaves rice and tea unopened, since they are not buildings", () => {
   const road = createRoad(ROUTES.get("bukit-kopi"));
-  for (const side of [-1, 1]) for (const s of [250, 600]) expect(road.edgeAt(s, side)).toBe(BARRIER_OFFSET);
+  for (const side of [-1, 1]) for (const s of [250, 600]) {
+    expect(road.openings(side).some(({ start, end }) => s > start && s < end)).toBe(false);
+  }
 });

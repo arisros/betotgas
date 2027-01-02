@@ -21,20 +21,20 @@ export interface Proportions {
   torso: readonly { height: number; width: number; depth: number }[];
 }
 
-/** The clothes are drawn on a big body. These are typical Indonesian builds, about 1.65 and 1.54 m tall. */
+/** The clothes are drawn on a big body. These are adults in riding gear, about 1.65 and 1.54 m tall. */
 const PROPORTIONS: Record<OutfitSpec["body"], Proportions> = {
   male: {
-    shoulderShift: -0.038,
-    hipShift: -0.006,
+    shoulderShift: -0.024,
+    hipShift: -0.002,
     head: 0.91,
     torsoLength: 0.94,
     length: { upper_arm: 0.97, lower_arm: 0.93, thigh: 1, shin: 1 },
-    girth: { upper_arm: 0.73, lower_arm: 0.77, hand: 0.9, thigh: 0.83, shin: 0.85, foot: 0.94 },
+    girth: { upper_arm: 0.86, lower_arm: 0.87, hand: 0.92, thigh: 0.95, shin: 0.96, foot: 0.96 },
     torso: [
-      { height: 0, width: 0.86, depth: 0.85 },
-      { height: 0.16, width: 0.84, depth: 0.85 },
-      { height: 0.38, width: 0.79, depth: 0.88 },
-      { height: 0.56, width: 0.84, depth: 0.92 },
+      { height: 0, width: 0.93, depth: 0.94 },
+      { height: 0.16, width: 0.92, depth: 0.96 },
+      { height: 0.38, width: 0.88, depth: 0.96 },
+      { height: 0.56, width: 0.9, depth: 0.95 },
     ],
   },
   female: {

@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
-import { BIKES } from "../content/catalog";
+import { BIKES, type EngineSound } from "../content/catalog";
 import { engineLoop, firingRate } from "./engine-loop";
+import { loadRecording } from "./engine-recording";
 import { layerGains } from "./engine-voice";
 
 const SAMPLE_RATE = 24_000;
 const { sound } = BIKES.get("matic");
+const twoStroke: EngineSound = { ...sound, strokes: 2 };
 const levelOf = (samples: Float32Array) => Math.sqrt(samples.reduce((sum, sample) => sum + sample ** 2, 0) / samples.length);
 /** How fast the wave moves compared with its size, which rises with the share of high tones. */
 const brightnessOf = (samples: Float32Array) =>
@@ -21,7 +23,7 @@ function strengthAt(samples: Float32Array, hertz: number): number {
   return Math.hypot(real, imaginary) / samples.length;
 }
 
-test("every loop is loud enough, never clips and repeats without a click", () => {
+test.each([["four", sound], ["two", twoStroke]])("every loop of a %s stroke is loud enough, never clips and repeats without a click", (_strokes, sound) => {
   for (const rpm of [sound.idleRpm, 4500, sound.limiterRpm]) {
     for (const isPulling of [true, false]) {
       const loop = engineLoop(sound, rpm, isPulling, SAMPLE_RATE);
@@ -36,10 +38,28 @@ test("every loop is loud enough, never clips and repeats without a click", () =>
 test("the engine is heard at its firing rate", () => {
   const rpm = 6000;
   const loop = engineLoop(sound, rpm, true, SAMPLE_RATE);
-  const rate = firingRate(rpm, sound.cylinders);
+  const rate = firingRate(rpm, sound);
   expect(rate).toBe(50);
   const harmonics = (base: number) => [4, 5, 6, 7, 8].reduce((sum, multiple) => sum + strengthAt(loop, base * multiple), 0);
   expect(harmonics(rate)).toBeGreaterThan(harmonics(rate * 1.07) * 4);
+});
+
+test("a two stroke fires on every turn", () => {
+  expect(firingRate(6000, twoStroke)).toBe(100);
+  const loop = engineLoop(twoStroke, 6000, true, SAMPLE_RATE);
+  const harmonics = (base: number) => [2, 3, 4, 5].reduce((sum, multiple) => sum + strengthAt(loop, base * multiple), 0);
+  expect(harmonics(100)).toBeGreaterThan(harmonics(107) * 4);
+});
+
+test("the uneven firings of a V-twin are heard at half the firing rate", () => {
+  const { sound: vTwin } = BIKES.get("chopper");
+  const halfRate = firingRate(3000, vTwin) / 2;
+  const limp = (twin: EngineSound) => [3, 5, 7].reduce((sum, multiple) => sum + strengthAt(engineLoop(twin, 3000, true, SAMPLE_RATE), halfRate * multiple), 0);
+  expect(limp(vTwin)).toBeGreaterThan(limp({ ...vTwin, secondFiringDegrees: 360 }) * 4);
+});
+
+test("a two stroke keeps its own sound instead of the four stroke recording", async () => {
+  expect(await loadRecording({} as BaseAudioContext, twoStroke)).toBeNull();
 });
 
 test("pulling is louder and brighter than a closed throttle", () => {

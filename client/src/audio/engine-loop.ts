@@ -1,6 +1,6 @@
 import type { EngineSound } from "../content/catalog";
 
-const FIRINGS_PER_LOOP = 24;
+const TURNS_PER_LOOP = 48;
 const LOAD_LEVEL = 0.2;
 const COAST_LEVEL = 0.13;
 
@@ -8,16 +8,26 @@ function seededNoise(seed: number): () => number {
   return () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
 }
 
-/** Hertz at which a four stroke engine fires. */
-export const firingRate = (rpm: number, cylinders: number) => (rpm / 120) * cylinders;
+/** Hertz at which the engine fires: on every turn as a two stroke, and on every other one as a four stroke. */
+export const firingRate = (rpm: number, { cylinders, strokes = 4 }: Pick<EngineSound, "cylinders" | "strokes">) => (rpm / (30 * strokes)) * cylinders;
+
+/** How hard one firing hits while the throttle is shut. */
+function coastingStrength(noise: () => number, strokes: EngineSound["strokes"]): number {
+  // Burnt gas stays behind in a two stroke, so it often misses a turn and then fires hard, which is heard as ring-ding.
+  if (strokes === 2) return noise() > 0 ? 0.12 : 0.85 + noise() * 0.15;
+  // An engine that is held back by its own compression burns unevenly, which is heard as burble.
+  return 0.55 + noise() * 0.4;
+}
 
 /**
  * One loop of an engine held at a steady speed. Each firing rings the exhaust, and whatever still rings at the end of
  * the loop is added to its start, so it repeats without a click.
  */
 export function engineLoop(sound: EngineSound, rpm: number, isPulling: boolean, sampleRate: number): Float32Array<ArrayBuffer> {
-  const interval = sampleRate / firingRate(rpm, sound.cylinders);
-  const loop = new Float32Array(Math.round(interval * FIRINGS_PER_LOOP));
+  const interval = sampleRate / firingRate(rpm, sound);
+  const firings = (TURNS_PER_LOOP * 2 * sound.cylinders) / (sound.strokes ?? 4);
+  const secondFiringShift = (sound.secondFiringDegrees ?? 360) / 360 - 1;
+  const loop = new Float32Array(Math.round(interval * firings));
   const noise = seededNoise(Math.round(rpm) * 2 + Number(isPulling) + 1);
   const record = (seconds: number, sampleAt: (time: number) => number) =>
     Float32Array.from({ length: Math.min(Math.round(seconds * sampleRate), loop.length) }, (_, index) => sampleAt(index / sampleRate));
@@ -36,10 +46,9 @@ export function engineLoop(sound: EngineSound, rpm: number, isPulling: boolean, 
   });
   const valves = record(0.008, (time) => Math.sin(2 * Math.PI * 3100 * time) * Math.exp(-time / 0.0012) * sound.valves);
 
-  for (let firing = 0; firing < FIRINGS_PER_LOOP; firing++) {
-    const start = firing * interval;
-    // An engine that is held back by its own compression burns unevenly, which is heard as burble.
-    const strength = isPulling ? 1 + noise() * 0.08 : 0.55 + noise() * 0.4;
+  for (let firing = 0; firing < firings; firing++) {
+    const start = (firing + (firing % 2) * secondFiringShift) * interval;
+    const strength = isPulling ? 1 + noise() * 0.08 : coastingStrength(noise, sound.strokes);
     for (const tone of exhaust) add(start, tone, strength);
     add(start, record(0.03, (time) => noise() * Math.exp(-time / 0.004) * sound.crackle), strength);
     if (isPulling) add(start + interval * 0.5, record(0.02, (time) => noise() * Math.sin((time / 0.02) * Math.PI) * sound.intake), 1);

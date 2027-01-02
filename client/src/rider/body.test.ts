@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { OutfitSpec } from "../content/catalog";
 import type { Models } from "../content/models";
 import { bodyPlanOf } from "./body";
-import { wrapInCloth } from "./cloth";
+import { makeSarong, wrapInCloth } from "./cloth";
 import { BONES, LIMBS, type JointName } from "./joints";
 
 /** As drawn: the front is +Z, so the rider's left is +X. */
@@ -120,4 +120,36 @@ test.each(["male", "female"] as const)("the waist of a %s body stays at the same
 
 test("clothes that do not exist are named in the error", () => {
   expect(() => bodyPlanOf(models, { ...outfit, jacket: "missing" })).toThrow("no jacket called missing");
+});
+
+test("sarong cloth builds a shared woven checkered map and normal map", () => {
+  const first = new THREE.MeshStandardMaterial({ name: "sarong" });
+  const second = new THREE.MeshStandardMaterial({ name: "sarong" });
+  makeSarong(first);
+  makeSarong(second);
+  expect(first.map).toBeInstanceOf(THREE.DataTexture);
+  expect(first.normalMap).toBeInstanceOf(THREE.DataTexture);
+  expect(second.map).toBe(first.map);
+  expect(second.normalMap).toBe(first.normalMap);
+});
+
+test("a hand bends at the wrist and the knuckles instead of coming apart", () => {
+  const withFingers = piece(limbs("hand"), "skin");
+  for (const side of ["left", "right"] as const) {
+    const fingers = new THREE.Group();
+    fingers.name = `fingers_${side}`;
+    fingers.position.set(side === "left" ? -0.02 : 0.02, 0.011, 0.067);
+    withFingers.getObjectByName(`hand_${side}`)!.add(fingers);
+  }
+  const gloves = new Map([["bare", withFingers]]);
+  const { limbs: layers, rest } = bodyPlanOf({ ...models, wardrobe: { ...models.wardrobe, gloves } }, { ...outfit, gloves: "bare" });
+  const { geometry } = layers.find(({ material }) => material === "skin")!;
+  const [position, bones, weights] = ["position", "skinIndex", "skinWeight"].map((name) => geometry.getAttribute(name));
+  for (let vertex = 0; vertex < position!.count; vertex++) {
+    const side = position!.getX(vertex) < 0 ? "left" : "right";
+    const shares: Record<string, number> = Object.fromEntries([0, 1, 2].map((slot) => [BONES[bones!.getComponent(vertex, slot)], weights!.getComponent(vertex, slot)]));
+    expect(Object.values(shares).reduce((sum, share) => sum + share)).toBeCloseTo(1);
+    const isBehindWrist = position!.getZ(vertex) > rest[`hand_${side}`].z;
+    expect(shares[`lower_arm_${side}`]).toBe(isBehindWrist ? 1 : 0);
+  }
 });

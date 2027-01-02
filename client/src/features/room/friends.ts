@@ -12,6 +12,7 @@ interface Friend {
   profile: RosterEntry;
   /** Null until their bike and clothes are on this phone. */
   view: BikeView | null;
+  /** The view is not their own look, or no longer, and waits for that to arrive. */
   isStandIn: boolean;
   motion: FriendMotion | null;
   wheelie: number;
@@ -28,8 +29,13 @@ export class Friends {
     const present = new Map(players.map((player) => [player.id, player]));
     for (const id of [...this.friends.keys()]) if (!present.has(id)) this.remove(id);
     for (const [id, player] of present) {
-      const known = this.friends.get(id)?.profile;
-      if (known && JSON.stringify(known) === JSON.stringify(player)) continue;
+      const known = this.friends.get(id);
+      if (known && JSON.stringify(known.profile) === JSON.stringify(player)) continue;
+      if (known?.profile.name === player.name) {
+        known.profile = player;
+        known.isStandIn = true;
+        continue;
+      }
       this.remove(id);
       this.friends.set(id, { profile: player, view: null, isStandIn: false, motion: null, wheelie: 0, standing: 0 });
     }
@@ -51,12 +57,16 @@ export class Friends {
   }
 
   receive(states: PlayerState[]): void {
+    const { road } = this.game;
     const now = performance.now();
-    for (const state of states) {
-      const friend = this.friends.get(state.id);
+    for (const sent of states) {
+      const friend = this.friends.get(sent.id);
       if (!friend) continue;
+      // A game without this fork keeps the friend on the road, at the matching place.
+      const isOnFork = Boolean(sent.flags & RideFlag.fork) && road.route.fork !== undefined;
+      const state = isOnFork ? { ...sent, s: road.forkPlace(sent.s) } : { ...sent, flags: sent.flags & ~RideFlag.fork };
       if (friend.motion) friend.motion.receive(state, now);
-      else friend.motion = new FriendMotion(state, now, this.game.road.end);
+      else friend.motion = new FriendMotion(state, now, road.end);
     }
   }
 
@@ -79,7 +89,7 @@ export class Friends {
         rearHeight: road.bumpHeight(pose.s - HALF_WHEELBASE, pose.d),
         isBraking: Boolean(pose.flags & RideFlag.brake),
         isFallen: Boolean(pose.flags & RideFlag.crashed),
-      }, road, seconds, stage.camera.position);
+      }, road, seconds, stage.camera.position, this.game.solids);
     }
   }
 

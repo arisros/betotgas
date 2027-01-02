@@ -10,7 +10,7 @@ interface Tab {
 
 /** One group of cards at a time, so everything fits on a phone held sideways. */
 export function createTabs(tabs: readonly Tab[]): Choices {
-  const element = build(`<div id="garage"><div role="tablist" aria-label="Pilihan rute, motor dan rider"></div></div>`);
+  const element = build(`<div id="garage"><div role="tablist" aria-label="Pilihan rider"></div></div>`);
   const list = find(element, "[role=tablist]");
   const pages = tabs.map(({ id, name, iconPaths, rows }) => {
     const button = build<HTMLButtonElement>(`<button type="button" role="tab">${icon(iconPaths)}<span></span></button>`);

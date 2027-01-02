@@ -19,7 +19,7 @@ export default {
     let isLooking = false;
     let panelTimer: ReturnType<typeof setTimeout> | undefined;
 
-    slots.settings.append(build(`<p id="look-hint">Geser layar buat lihat motor</p>`));
+    slots.pause.append(build(`<p id="look-hint">Geser layar buat lihat motor</p>`));
 
     const heading = () => game.road.at(game.ride.s).heading + game.ride.heading;
     const aim = () => target.copy(game.bike.root.position).setY(game.bike.root.position.y + BIKE_MIDDLE);

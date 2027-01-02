@@ -1,25 +1,36 @@
 import { expect, test } from "vitest";
 import { BIKES } from "../content/catalog";
-import { SINGLE_CYLINDER, cutLoop } from "./engine-recording";
+import {
+  COMMUTER_SINGLE, INLINE_FOUR, SCOOTER_TWO_STROKE, SINGLE_CYLINDER, SPORT_SINGLE, SPORT_TWO_STROKE, TRAIL_SINGLE, V_TWIN, cutLoop,
+} from "./engine-recording";
 import { PopTrigger, popSamples } from "./exhaust-pops";
 
 const { sound } = BIKES.get("matic");
-const spans = [...SINGLE_CYLINDER.pulling, ...SINGLE_CYLINDER.coasting];
+const RECORDINGS = [
+  { name: "four stroke", strokes: 4, spans: [...SINGLE_CYLINDER.pulling, ...SINGLE_CYLINDER.coasting] },
+  { name: "two stroke", strokes: 2, spans: [...SCOOTER_TWO_STROKE.pulling, ...SCOOTER_TWO_STROKE.coasting] },
+  { name: "sport two stroke", strokes: 2, spans: [...SPORT_TWO_STROKE.pulling, ...SPORT_TWO_STROKE.coasting] },
+  { name: "sport single", strokes: 4, spans: [...SPORT_SINGLE.pulling, ...SPORT_SINGLE.coasting] },
+  { name: "commuter single", strokes: 4, spans: [...COMMUTER_SINGLE.pulling, ...COMMUTER_SINGLE.coasting] },
+  { name: "trail single", strokes: 4, spans: [...TRAIL_SINGLE.pulling, ...TRAIL_SINGLE.coasting] },
+  { name: "inline four", strokes: 4, spans: [...INLINE_FOUR.pulling, ...INLINE_FOUR.coasting] },
+  { name: "V-twin", strokes: 4, spans: [...V_TWIN.pulling, ...V_TWIN.coasting] },
+];
 
-test("recorded loops hold whole samples and whole firings, so they repeat without a click", () => {
+test.each(RECORDINGS)("recorded $name loops hold whole samples and whole firings, so they repeat without a click", ({ strokes, spans }) => {
   for (const sampleRate of [44_100, 48_000]) {
-    const samples = new Float32Array(15 * sampleRate);
+    const samples = new Float32Array(25 * sampleRate);
     for (const span of spans) {
       const exactLength = span.seconds * sampleRate;
       expect(Math.abs(exactLength - Math.round(exactLength))).toBeLessThan(1e-6);
       expect(cutLoop(samples, sampleRate, span)).toHaveLength(Math.round(exactLength));
-      const firings = (span.rpm / 120) * span.seconds;
+      const firings = (span.rpm / (30 * strokes)) * span.seconds;
       expect(Math.abs(firings - Math.round(firings))).toBeLessThan(0.01);
     }
   }
 });
 
-test("recorded loops never overlap in the file", () => {
+test.each(RECORDINGS)("recorded $name loops never overlap in the file", ({ spans }) => {
   spans.slice(1).forEach((span, index) => {
     const previous = spans[index]!;
     expect(span.start - 0.1).toBeGreaterThanOrEqual(previous.start + previous.seconds + 0.1 - 1e-9);

@@ -1,8 +1,43 @@
-# Betot Gas
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="client/public/logo.svg">
+    <img src="docs/images/logo-on-light.svg" alt="Betot Gas" width="420">
+  </picture>
+</h1>
 
-A motorbike touring game for phone browsers. Ride misty mountain roads, such as parts of the real ones over Puncak and Gunung Lawu, in a room of up to 10 riders joined by a code. No install and no login.
+<p align="center">
+  A motorbike touring game for phone browsers.<br>
+  Ride misty Indonesian roads with friends, up to 10 in a room. No install and no login.
+</p>
 
-Play it at <https://betotgas.arisjirat.com>.
+<p align="center">
+  <a href="https://betotgas.arisjirat.com"><b>Play now</b></a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
+<p align="center">
+  <a href="https://betotgas.arisjirat.com"><img src="docs/images/puncak-hairpin.webp" alt="A rider in a red jacket leans into a bend between the tea fields of Puncak" width="844"></a>
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/images/batu-gate.webp" alt="The welcome gate of Batu over the road" width="410"><br>Into Batu</td>
+    <td align="center"><img src="docs/images/puncak-tea-estate.webp" alt="The road past the Gunung Mas tea estate" width="410"><br>Gunung Mas, Puncak</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/cockpit.webp" alt="The road seen over the handlebar, with a dial and two mirrors" width="410"><br>Cockpit camera</td>
+    <td align="center"><img src="docs/images/rain.webp" alt="Low sun on a wet road in the rain" width="410"><br>Rain on Bukit Kopi</td>
+  </tr>
+</table>
+
+## What you can do
+
+- **Tour together.** Share a room code and up to 10 riders are on the same road.
+- **Ride seven routes.** Puncak, Gunung Lawu, Baduy, Pujon to Batu, Pujon to Coban Rondo and Ngantang to Selorejo follow parts of real roads. Bukit Kopi is made up.
+- **Pick from nine rides.** Scooters, clutch bikes, a chopper and even a bicycle, with your own rider and outfit.
+- **Mind the road.** Potholes, gravel, rain and traffic are waiting, and the brakes fade on a long way down.
 
 ## Controls
 
@@ -18,6 +53,7 @@ Play it at <https://betotgas.arisjirat.com>.
 | Push backwards with the feet | Stop, then hold Mundur | Stop, then hold R |
 | Cockpit camera | Handlebar icon | C |
 | Horn | Horn icon | H |
+| Talk to the room, or mute | Microphone icon | T |
 
 The front brake stops you fastest, but a full squeeze while leaning in the rain puts you on the ground.
 
@@ -48,6 +84,10 @@ flowchart TB
 - `models`: the bike, rider and buildings, written in [Sculta](https://github.com/wrong-nebula/sculta) and built to GLB without a GPU.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to help, [docs/PLAN.md](docs/PLAN.md) for what is next and [docs/PROTOCOL.md](docs/PROTOCOL.md) for the wire format.
+
+## Privacy
+
+The server keeps your rider name, IP address, game errors and how well each voice call connected for 14 days, and a random visitor number, device, city, country and rides for 400 days. Addresses that probe for security holes are kept for 90 days after the last try.
 
 ## Licence
 

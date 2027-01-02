@@ -1,0 +1,24 @@
+# The arrival gate at the city limit of Batu, with an apple on each pillar. It spans the road: the route places
+# its origin 18 m right of the road, so the road centre is at y -18 and riders see the faces towards +X.
+road = -18
+half = 7.2
+
+def stone(m) = m | mat("stone", color=(0.62,0.58,0.50), roughness=0.95)
+def trim(m) = m | mat("trim", color=(0.90,0.89,0.84), roughness=0.8)
+def green(m) = m | mat("green", color=(0.04,0.24,0.12), roughness=0.75)
+def red(m) = m | mat("red", color=(0.70,0.04,0.04), roughness=0.4)
+def lime(m) = m | mat("lime", color=(0.45,0.66,0.08), roughness=0.5)
+def wood(m) = m | mat("wood", color=(0.34,0.20,0.10), roughness=0.85)
+
+pillars = union([box(1.2,1.2,10.0,at=(0,road+s*half,2.0)) for s in [-1,1]]) | stone()
+collars = union([box(1.45,1.45,0.3,at=(0,road+s*half,z)) for s in [-1,1] for z in [1.0,5.6,7.1]]) | trim()
+beam = box(0.5,2*half,1.5,at=(0,road,6.35)) | green()
+edges = union([box(0.62,2*half,0.16,at=(0,road,z)) for z in [5.55,7.15]]) | trim()
+crest = extrude2d([(road-3.4,7.2),(road+3.4,7.2),(road,8.5)],-0.2,0.2,plane="yz") | green()
+apples = union([sphere(0.78,segs=12,rings=8,at=(0,road+s*half,7.95)) for s in [-1,1]]) | red()
+crest_apple = sphere(0.55,segs=10,rings=7,at=(0,road,8.9)) | lime()
+stalks = union([box(0.1,0.1,0.5,at=(0,road+s*half,8.85),rot=(s*12,0,0)) for s in [-1,1]]) | wood()
+leaves = union([ellipsoid(0.15,0.36,0.06,segs=8,rings=4,at=(0,road+s*half-s*0.3,8.85),rot=(-s*22,0,0)) for s in [-1,1]]) | lime()
+greeting = text3d("SELAMAT DATANG",height=0.46,depth=0.05) | rot(90,0,90) | align(y,center,road) | align(z,center,6.72) | align(x,min,0.25) | trim()
+city = text3d("KOTA WISATA BATU",height=0.56,depth=0.05) | rot(90,0,90) | align(y,center,road) | align(z,center,6.02) | align(x,min,0.25) | trim()
+thanks = text3d("MATUR NUWUN",height=0.56,depth=0.05) | rot(90,0,-90) | align(y,center,road) | align(z,center,6.35) | align(x,max,-0.25) | trim()

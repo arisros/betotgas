@@ -65,6 +65,35 @@ test("gravel takes an easy lean, and slides under a bike that leans as far as it
   expect(leaned(1, loose)).toBeLessThan(0.7);
 });
 
+test.each([-1, 1])("a rear tyre that slides on gravel is caught by the tarmac behind it, leaning to side %i", (side) => {
+  for (const rearSlide of [0.75, 0.85, 0.95]) {
+    for (const kmh of [30, 50, 80]) {
+      const justOff = STONES.s + STONES.length / 2 + tuning.wheelbase / 2 + 0.01;
+      const sliding = at(justOff, 0, kmh, { lean: side * 0.5, rearSlide });
+      const leaving = rideFrom(sliding, 225, { throttle: 0.3, steer: side * 0.6 }, loose).slice(0, 60);
+      expect(most(leaving, ({ crashes }) => crashes), `slide ${rearSlide} at ${kmh} km/h`).toBe(0);
+      expect(leaving.at(-1)!.rearSlide).toBeLessThan(0.3);
+    }
+  }
+});
+
+test.each(BIKES.all)("the tarmac behind gravel also catches a sliding rear tyre of $id with the rear brake held", ({ tuning: bike }) => {
+  const input = { ...coast, throttle: 0.3, rearBrake: 0.5, steer: 0.6 };
+  for (const rearSlide of [0.75, 0.85, 0.95]) {
+    for (const kmh of [30, 50, 80]) {
+      const justOff = STONES.s + STONES.length / 2 + bike.wheelbase / 2 + 0.01;
+      let state = at(justOff, 0, kmh, { lean: 0.5, rearSlide });
+      for (let steps = 0; steps < 60; steps++) state = step(state, input, loose, bike);
+      expect(state.crashes, `slide ${rearSlide} at ${kmh} km/h`).toBe(0);
+    }
+  }
+});
+
+test("shutting the throttle late in a deep rear slide on gravel still throws the bike over", () => {
+  const [, thrown] = rideFrom(at(200, 0, 50, { lean: 0.4, rearSlide: 0.85, unsteadiness: 0.8 }), 200.1, { throttle: 0, steer: 0.5 }, loose);
+  expect(thrown).toMatchObject({ crashes: 1, fall: "highside" });
+});
+
 test("braking along a wet line slides where the tarmac beside it holds", () => {
   const slides = (d: number, road: typeof dry) => most(rideFrom(at(105, d, 40), 115, { frontBrake: 0.5 }, road), ({ frontSlide }) => frontSlide);
   expect(slides(3.02, dry)).toBe(0);

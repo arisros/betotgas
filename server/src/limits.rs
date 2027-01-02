@@ -15,6 +15,8 @@ pub enum Action {
     ClaimCode,
     Save,
     CreateCode,
+    Visit,
+    Record,
 }
 
 impl Action {
@@ -26,6 +28,8 @@ impl Action {
             Self::ClaimCode => (30, Duration::from_secs(600)),
             Self::Save => (30, Duration::from_secs(60)),
             Self::CreateCode => (5, Duration::from_secs(600)),
+            Self::Visit => (120, Duration::from_secs(60)),
+            Self::Record => (5000, Duration::from_secs(86_400)),
         }
     }
 }
@@ -37,14 +41,18 @@ pub enum Caller {
 }
 
 impl Caller {
-    /// One IPv6 customer owns a whole /64, so the lower half says nothing.
     pub fn at(address: IpAddr) -> Self {
+        Self::Address(Self::network(address))
+    }
+
+    /// One IPv6 customer owns a whole /64, so the lower half says nothing.
+    pub fn network(address: IpAddr) -> IpAddr {
         match address.to_canonical() {
             IpAddr::V6(v6) => {
                 let network = v6.to_bits() & !u128::from(u64::MAX);
-                Self::Address(Ipv6Addr::from_bits(network).into())
+                Ipv6Addr::from_bits(network).into()
             }
-            v4 => Self::Address(v4),
+            v4 => v4,
         }
     }
 }

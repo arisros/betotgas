@@ -13,6 +13,8 @@ const DRY_REACH = 60;
 /** Where the face of a dam leaves the road, and how far it may reach. */
 const DAM_TOP = 5.8;
 const DAM_REACH = 80;
+/** Metres over which the face of the dam grows out of the ordinary bank. */
+const DAM_BLEND = 40;
 
 export interface WaterLand {
   /** Height of the surface in the world. */
@@ -21,8 +23,8 @@ export interface WaterLand {
   outside(x: number, z: number): number;
   /** Bends a height of the land into the bed, the shore and an open view from the road. */
   shape(x: number, z: number, height: number, roadHeight: number): number;
-  /** A point of the dam's face: 0 is its top and 1 is under the water. A share of 0 keeps it level with the road. */
-  damFace(s: number, down: number, share: number): { d: number; y: number };
+  /** A point of the dam's face, with its height above the road: 0 is its top and 1 is under the water. */
+  damFace(s: number, down: number): { d: number; y: number };
 }
 
 const lands = new WeakMap<Road, WaterLand | null>();
@@ -82,9 +84,10 @@ export function waterLand(road: Road): WaterLand | null {
       const lowered = Math.min(height, MathUtils.lerp(open, height, MathUtils.smoothstep(distance, ...OPEN_REACH)));
       return distance < DRY_REACH ? Math.max(lowered, Math.min(level + SHORE_HEIGHT, roadHeight - 1)) : lowered;
     },
-    damFace(s, down, share) {
+    damFace(s, down) {
       const d = MathUtils.lerp(DAM_TOP, toeAt(s), down);
       const drop = level - 0.6 - road.at(s).y;
+      const share = MathUtils.smoothstep(s, dam!.start, dam!.start + DAM_BLEND);
       return { d, y: -0.1 + down * drop * share };
     },
   };

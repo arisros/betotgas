@@ -94,11 +94,13 @@ export class KnockVoice {
     this.takes.crash = takes;
   }
 
-  update(telemetry: Telemetry, isRiding: boolean): void {
+  /** A bicycle has no gearbox to knock, since its chain is heard instead. */
+  update(telemetry: Telemetry, isRiding: boolean, hasGearbox = true): void {
     this.padGain.gain.setTargetAtTime(isRiding ? brakeRub(telemetry) * 0.12 : 0, this.context.currentTime, GLIDE_SECONDS);
     const knocks = this.knocks.read(telemetry);
     if (!isRiding) return;
     for (const { kind, strength } of knocks) {
+      if (kind === "gear" && !hasGearbox) continue;
       const takes = this.takes[kind];
       const buffer = takes[Math.floor(Math.random() * takes.length)]!;
       const source = new AudioBufferSourceNode(this.context, { buffer, playbackRate: 0.94 + Math.random() * 0.12 });

@@ -4,7 +4,7 @@ import { faceGeometry, faceOf, needleAngle, tachometer } from "./dashboard-faces
 
 afterEach(() => vi.unstubAllGlobals());
 
-test.each(["matic", "matic-sport", "adventure", "ayam-jago"])("the %s dashboard is drawn again only when something on it changes", (bike) => {
+test.each(["matic", "matic-sport", "adventure", "ayam-jago", "elang", "raja", "niaga", "tawon", "chopper", "sepeda", "trail", "kilat"])("the %s dashboard is drawn again only when something on it changes", (bike) => {
   const fillText = vi.fn();
   const context = new Proxy({ fillText, canvas: {} } as Record<string, unknown>, { get: (target, name) => target[String(name)] ?? (() => {}) });
   vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
@@ -59,7 +59,7 @@ test("a scooter has another face than a bike with gears, also when the bike is n
   expect(faceOf("new-bike", false)).toBe(faceOf("adventure", false));
 });
 
-test.each(["matic", "matic-sport", "adventure", "ayam-jago"])("the %s face keeps its size, shows no stretched edges and faces the rider", (bike) => {
+test.each(["matic", "matic-sport", "adventure", "ayam-jago", "elang", "raja", "niaga", "tawon", "chopper", "sepeda", "trail", "kilat"])("the %s face keeps its size, shows no stretched edges and faces the rider", (bike) => {
   const face = faceOf(bike, false);
   const geometry = faceGeometry(face);
   geometry.computeBoundingBox();
@@ -68,4 +68,16 @@ test.each(["matic", "matic-sport", "adventure", "ayam-jago"])("the %s face keeps
   expect(max.y - min.y).toBeCloseTo(face.height);
   expect(geometry.getAttribute("normal").getZ(0)).toBe(1);
   for (const share of geometry.getAttribute("uv").array) expect(share).toBeCloseTo(Math.min(Math.max(share, 0), 1));
+});
+
+test("an electric bike shows its charge, and neither revs nor a gear", () => {
+  const face = faceOf("matic", true);
+  const draw = vi.spyOn(face, "draw").mockImplementation(() => {});
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ canvas: {}, fillRect() {} }) }) });
+  new Dashboard(face, { idleRpm: 0, limiterRpm: 6000, gears: 0, isElectric: true }).show({
+    kilometresPerHour: 0, engineSpeed: 0, gear: 1, fuel: 0.5,
+    isLeftLit: false, isRightLit: false, isHighBeam: false, isFuelLow: false, hasStalled: false, isSliding: false,
+  });
+  expect(draw.mock.calls[0]![1]).toMatchObject({ revs: undefined, gear: undefined, fuelSteps: 3, charge: 50, isElectric: true });
+  draw.mockRestore();
 });

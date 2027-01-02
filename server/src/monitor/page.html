@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#171c1f" />
+    <title>Betot Gas, monitor</title>
+    <link rel="stylesheet" href="page.css" />
+    <script type="module" src="page.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Betot Gas</h1>
+      <p id="connection" role="status">Menyambung</p>
+    </header>
+
+    <main>
+      <section id="counts" aria-label="Sekarang">
+        <p class="playing"><strong id="playing">-</strong><span>lagi main</span></p>
+        <dl>
+          <div><dt>Solo</dt><dd id="alone">-</dd></div>
+          <div><dt>Di room</dt><dd id="in-rooms">-</dd></div>
+          <div><dt>Room</dt><dd id="room-count">-</dd></div>
+          <div><dt>Di menu</dt><dd id="in-menu">-</dd></div>
+        </dl>
+      </section>
+
+      <section class="wide">
+        <h2>Pemain</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr><th>Nama</th><th>Gender</th><th>Main</th><th>Rute</th><th>Motor</th><th>Lama</th><th>Jatuh</th><th>Latency</th><th>Device</th><th>Kota</th><th>IP</th></tr>
+            </thead>
+            <tbody id="visitors"></tbody>
+          </table>
+        </div>
+        <p id="no-visitors" class="empty">Belum ada yang buka game.</p>
+      </section>
+
+      <section class="wide">
+        <h2>Obrolan</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr><th>Nama</th><th>Room</th><th>Nyambung</th><th>Ngomong</th><th>Lewat</th><th>Delay</th><th>Hilang dari dia</th><th>Hilang ke dia</th><th>Device</th><th>Kota</th></tr>
+            </thead>
+            <tbody id="talks"></tbody>
+          </table>
+        </div>
+        <p id="voice-total" class="empty"></p>
+      </section>
+
+      <section>
+        <h2>Room</h2>
+        <ul id="rooms"></ul>
+        <p id="no-rooms" class="empty">Belum ada room yang kebuka.</p>
+      </section>
+
+      <section>
+        <h2>Kejadian</h2>
+        <ol id="events"></ol>
+        <p id="no-events" class="empty">Belum ada kejadian.</p>
+      </section>
+
+      <section class="wide">
+        <h2>Mencurigakan</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr><th>IP</th><th>Ngapain</th><th>Hit</th><th>Terakhir nyoba</th><th>Kapan</th><th>Kota</th><th>Device</th></tr>
+            </thead>
+            <tbody id="intruders"></tbody>
+          </table>
+        </div>
+        <p id="no-intruders" class="empty">Belum ada yang iseng.</p>
+      </section>
+
+      <section class="wide history">
+        <h2>Puncak pemain per jam, 48 jam terakhir</h2>
+        <div id="hours" role="img" aria-label="Grafik puncak pemain per jam"></div>
+        <p id="hours-scale"></p>
+      </section>
+
+      <section class="wide history">
+        <h2>Per hari</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr><th>Hari</th><th>Pemain unik</th><th>Ride</th><th>Di room</th><th>Rata-rata lama</th><th>Puncak</th></tr>
+            </thead>
+            <tbody id="days"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="history"><h2>Rute, 30 hari</h2><ol id="routes" class="ranking"></ol></section>
+      <section class="history"><h2>Motor, 30 hari</h2><ol id="bikes" class="ranking"></ol></section>
+      <section class="history"><h2>Device, 30 hari</h2><ol id="devices" class="ranking"></ol></section>
+      <section class="history"><h2>Kota, 30 hari</h2><ol id="cities" class="ranking"></ol></section>
+      <p id="history-message" class="wide empty" hidden></p>
+    </main>
+  </body>
+</html>

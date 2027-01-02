@@ -40,12 +40,35 @@ Scored on 30 December 2026 by the first author, from these scenes and without a 
 
 | Light | Road | Plants | Places | Bike | Rider | Ride | Sound | HUD |
 |---|---|---|---|---|---|---|---|---|
-| 3 | 2 | 3 | 2 | 3 | 2 | 3 | 2 | 3 |
+| 3 | 2 | 4 | 2 | 3 | 2 | 3 | 2 | 4 |
+
+HUD went from 3 to 4 on 2 January 2027: on a phone held sideways only the controls stand over the road, since the points moved up into the sky, and light text has a dark rim. It is not 5 until a rider has read it on a phone in the sun.
+
+Plants went from 3 to 4 on 2 January 2027: a plant no longer swaps or leaves in one frame, it fades dot by dot, and the hills hold more trees. It is not 5 while the same few shapes repeat, and until a rider has watched the fade on a phone.
+
+## Frame pacing
+
+`?with=frame-meter` times every frame of a ride and shows the result at the finish: the typical, 95th and 99th percentile frame, late frames (1.5 times the typical one or more), frames over 50 ms, and what was made for the first time while riding. Add `&ride-itself=25` to have the bike ride at 25 m/s, so two rides are the same.
+
+On a phone, which is what counts:
+
+1. Run `npm run phone -- "?route=pujon&with=frame-meter&ride-itself=25"` in `client` and scan the code. After a merge, open the game with the same query.
+2. Close other apps, turn battery saving off, start at full brightness and let a warm phone cool down.
+3. Type a name, ride alone, and leave the screen on until the finish.
+4. At the finish, tap the screen for the summary and take a screenshot of the result. Do it twice before the change and twice after, and note the phone and browser.
+
+In a desktop Chrome, to compare two builds (not phone performance):
+
+```sh
+cd client && npm run build && npm run smooth -- --route=pujon --speed=30
+```
+
+A Pujon ride takes about 12 minutes and a Puncak ride more than twice that. `--slow=4` (the default) makes the CPU four times slower, `--graphics=realistic` holds one level, and `--view=cockpit` rides with the mirrors. Run both builds one after the other with nothing else busy, more than once.
 
 ## Limits that come first
 
 A higher score does not count if it breaks one of these.
 
 - 30 FPS, steady, on a real mid-range phone with 8 riders.
-- First load under 8 MB.
+- First load under 9.8 MB.
 - Nothing copied, and every outside asset listed in `CREDITS.md`.

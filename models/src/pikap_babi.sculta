@@ -1,0 +1,55 @@
+# A small pickup with farm pigs behind an iron cage. The design is our own.
+def paint(m) = m | mat("paint", color=(0.75,0.75,0.72), roughness=0.4)
+def pane(m) = m | mat("pane", color=(0.15,0.22,0.28), roughness=0.06)
+def dark(m) = m | mat("dark", color=(0.07,0.07,0.075), roughness=0.8)
+def metal(m) = m | mat("metal", color=(0.42,0.43,0.44), metallic=0.4, roughness=0.6)
+def trim(m) = m | mat("trim", color=(0.82,0.80,0.72), roughness=0.7)
+def pink(m) = m | mat("pig", color=(0.84,0.53,0.47), roughness=0.9)
+def snout(m) = m | mat("snout", color=(0.70,0.36,0.34), roughness=0.9)
+def straw(m) = m | mat("straw", color=(0.66,0.53,0.27), roughness=0.95)
+
+
+# Rows of half outlines from the sill to the roof: height, front, back and half the width. The nose is bowed seen from above.
+NOSE = [(1.0,0.32),(0.975,0.17),(0.90,0.085),(0.72,0.03),(0.38,0.006)]
+ESON = [(0.38,0.006),(0.72,0.03),(0.90,0.085),(0.975,0.17),(1.0,0.32)]
+def outline(f,b,w) = [(-w*p[0],f+p[1]) for p in NOSE]+[(w*p[0],f+p[1]) for p in ESON]+[(w,b-0.06),(w*0.95,b),(-w*0.95,b),(-w,b-0.06)]
+ROWS = [(0.36,-2.14,-0.42,0.76),(0.46,-2.2,-0.42,0.795),(0.78,-2.215,-0.42,0.8),(0.94,-2.17,-0.42,0.8),(1.02,-2.06,-0.42,0.795),(1.08,-1.86,-0.42,0.79),(1.14,-1.68,-0.42,0.785),(1.44,-1.47,-0.42,0.765),(1.66,-1.31,-0.43,0.735),(1.74,-1.22,-0.45,0.7),(1.785,-1.08,-0.5,0.62),(1.8,-1.0,-0.54,0.5)]
+def skin_of(g) = loft([(r[0],outline(r[1]-g,r[2]+g,r[3]+g)) for r in ROWS])
+cab = skin_of(0) | cut(cyl(0.36,3,segs=16,axis="x",at=(0,-1.42,0.30))) | smooth(42) | paint()
+gasket = skin_of(0.005) | intersect(extrude2d([(-0.710,1.160),(0.710,1.160),(0.740,1.200),(0.670,1.620),(0.620,1.670),(-0.620,1.670),(-0.670,1.620),(-0.740,1.200)],-4,-1.05,plane="xz")) | smooth(42) | dark()
+windscreen = skin_of(0.01) | intersect(extrude2d([(-0.690,1.180),(0.690,1.180),(0.720,1.220),(0.650,1.600),(0.600,1.650),(-0.600,1.650),(-0.650,1.600),(-0.720,1.220)],-4,-1.05,plane="xz")) | smooth(42) | pane()
+window_frames = [skin_of(0.004) | intersect(extrude2d([(-1.460,1.140),(-0.620,1.140),(-0.580,1.180),(-0.580,1.610),(-0.620,1.650),(-1.150,1.650),(-1.200,1.610)],0.6,1.1,plane="yz")) | smooth(42),skin_of(0.004) | intersect(extrude2d([(-1.460,1.140),(-0.620,1.140),(-0.580,1.180),(-0.580,1.610),(-0.620,1.650),(-1.150,1.650),(-1.200,1.610)],-1.1,-0.6,plane="yz")) | smooth(42)] | dark()
+cab_windows = [skin_of(0.009) | intersect(extrude2d([(-1.440,1.160),(-0.640,1.160),(-0.600,1.200),(-0.600,1.590),(-0.640,1.630),(-1.130,1.630),(-1.180,1.590)],0.6,1.1,plane="yz")) | smooth(42),skin_of(0.009) | intersect(extrude2d([(-1.440,1.160),(-0.640,1.160),(-0.600,1.200),(-0.600,1.590),(-0.640,1.630),(-1.130,1.630),(-1.180,1.590)],-1.1,-0.6,plane="yz")) | smooth(42)] | pane()
+rear_window = box(1.10,0.02,0.36,at=(0,-0.415,1.42)) | pane()
+grille = skin_of(0.008) | intersect(extrude2d([(-0.690,0.640),(0.690,0.640),(0.740,0.690),(0.740,0.830),(0.690,0.880),(-0.690,0.880),(-0.740,0.830),(-0.740,0.690)],-4,-1.9,plane="xz")) | smooth(42) | dark()
+grille_bars = [skin_of(0.016) | intersect(box(0.72,1.2,0.02,at=(0,-2.4,z))) for z in [0.70,0.76,0.82]] | metal()
+bumper = loft([(z,outline(-2.20-g,-1.77,0.79+g*0.6)) for (z,g) in [(0.33,0.00),(0.37,0.045),(0.52,0.05),(0.57,0.01)]]) | smooth(50) | trim()
+lamps = [skin_of(0.018) | intersect(extrude2d(q,-4,-1.9,plane="xz")) | smooth(42) for q in [[(0.470,0.660),(0.670,0.660),(0.720,0.710),(0.720,0.810),(0.670,0.860),(0.470,0.860),(0.420,0.810),(0.420,0.710)],[(-0.670,0.660),(-0.470,0.660),(-0.420,0.710),(-0.420,0.810),(-0.470,0.860),(-0.670,0.860),(-0.720,0.810),(-0.720,0.710)]]] | mat("lamp", color=(0.95,0.92,0.80), roughness=0.12)
+mirrors = [ellipsoid(0.07,0.05,0.085,segs=8,rings=5,at=(s*0.86,-1.48,1.22)) for s in [-1,1]] | smooth(60) | dark()
+
+chassis = box(1.10,2.60,0.14,at=(0,0.90,0.44)) | dark()
+floor = box(1.60,2.60,0.08,at=(0,0.90,0.62)) | metal()
+bedding = box(1.50,2.50,0.04,at=(0,0.90,0.68)) | straw()
+bed_sides = [box(0.05,2.60,0.34,at=(s*0.80,0.90,0.82)) for s in [-1,1]]+[box(1.60,0.05,0.34,at=(0,2.18,0.82)),box(1.60,0.05,0.34,at=(0,-0.36,0.82))] | paint()
+cage_rails = [box(0.035,2.56,0.035,at=(s*0.80,0.90,z)) for s in [-1,1] for z in [1.20,1.62]]+[box(1.62,0.035,0.035,at=(0,y,z)) for y in [-0.36,2.18] for z in [1.20,1.62]]+[box(1.62,0.035,0.035,at=(0,y,1.62)) for y in [0.48,1.33]] | metal()
+cage_posts = [box(0.035,0.035,0.66,at=(s*0.80,-0.36+i*0.635,1.30)) for s in [-1,1] for i in range(5)]+[box(0.035,0.035,0.66,at=(x,2.18,1.30)) for x in [-0.4,0,0.4]] | metal()
+
+# Each pig faces -Y until it is turned. Its feet stand in the straw.
+def place(m,x,y,r) = m | rot(0,0,r) | move(x,y,0.70)
+def bulk() = [ellipsoid(0.19,0.40,0.19,segs=7,rings=4,at=(0,0,0.33)) | smooth(60),ellipsoid(0.13,0.18,0.135,segs=6,rings=4,at=(0,-0.44,0.42)) | smooth(60)]+[box(0.07,0.08,0.2,at=(s*0.11,y,0.10)) for s in [-1,1] for y in [-0.24,0.24]]
+def face() = [cyl(0.062,0.10,segs=6,axis="y",at=(0,-0.63,0.39))]+[loft([(0.50,[(s*0.05,-0.42),(s*0.13,-0.42),(s*0.13,-0.38),(s*0.05,-0.38)] if s>0 else [(s*0.13,-0.42),(s*0.05,-0.42),(s*0.05,-0.38),(s*0.13,-0.38)]),(0.62,[(s*0.12-0.01,-0.47),(s*0.12+0.01,-0.47),(s*0.12+0.01,-0.45),(s*0.12-0.01,-0.45)])]) for s in [-1,1]]
+SPOTS = [(-0.50,1.38,180),(0.02,1.28,174),(0.52,1.40,184),(-0.02,0.55,-80),(0.02,0.08,84)]
+pigs = [place(m,p[0],p[1],p[2]) for p in SPOTS for m in bulk()] | pink()
+faces = [place(m,p[0],p[1],p[2]) for p in SPOTS for m in face()] | snout()
+
+rear_beam = box(1.60,0.10,0.14,at=(0,2.20,0.50)) | trim()
+plate = box(0.40,0.02,0.13,at=(0,2.26,0.50)) | mat("plate", color=(0.90,0.90,0.86), roughness=0.6)
+turn_lamps = [box(0.10,0.04,0.14,at=(s*0.56,2.215,0.80)) for s in [-1,1]] | mat("amber", color=(0.90,0.42,0.06), roughness=0.3)
+brake_lamps = [box(0.13,0.04,0.18,at=(s*0.70,2.215,0.80)) for s in [-1,1]] | mat("brake", color=(0.6,0.03,0.03), roughness=0.3)
+tyres = union([cyl(0.300,0.180,segs=20,axis="x",at=(-0.71,-1.42,0.3)),cyl(0.300,0.180,segs=20,axis="x",at=(-0.71,1.25,0.3)),cyl(0.300,0.180,segs=20,axis="x",at=(0.71,-1.42,0.3)),cyl(0.300,0.180,segs=20,axis="x",at=(0.71,1.25,0.3))]) | smooth(35) | dark()
+rims = union([cyl(0.186,0.196,segs=14,axis="x",at=(-0.71,-1.42,0.3)),cyl(0.186,0.196,segs=14,axis="x",at=(-0.71,1.25,0.3)),cyl(0.186,0.196,segs=14,axis="x",at=(0.71,-1.42,0.3)),cyl(0.186,0.196,segs=14,axis="x",at=(0.71,1.25,0.3))]) | smooth(35) | metal()
+dishes = union([cyl(0.138,0.202,segs=14,axis="x",at=(-0.71,-1.42,0.3)),cyl(0.138,0.202,segs=14,axis="x",at=(-0.71,1.25,0.3)),cyl(0.138,0.202,segs=14,axis="x",at=(0.71,-1.42,0.3)),cyl(0.138,0.202,segs=14,axis="x",at=(0.71,1.25,0.3))]) | dark()
+hubs = union([cyl(0.066,0.224,segs=8,axis="x",at=(-0.71,-1.42,0.3)),cyl(0.066,0.224,segs=8,axis="x",at=(-0.71,1.25,0.3)),cyl(0.066,0.224,segs=8,axis="x",at=(0.71,-1.42,0.3)),cyl(0.066,0.224,segs=8,axis="x",at=(0.71,1.25,0.3))]) | smooth(35) | metal()
+fenders = union([(cyl(0.400,0.060,segs=20,axis="x",at=(-0.8,-1.42,0.3)) | cut(cyl(0.340,0.260,segs=20,axis="x",at=(-0.8,-1.42,0.3))) | cut(box(0.260,1.100,0.600,at=(-0.8,-1.42,0)))),(cyl(0.400,0.060,segs=20,axis="x",at=(-0.8,1.25,0.3)) | cut(cyl(0.340,0.260,segs=20,axis="x",at=(-0.8,1.25,0.3))) | cut(box(0.260,1.100,0.600,at=(-0.8,1.25,0)))),(cyl(0.400,0.060,segs=20,axis="x",at=(0.8,-1.42,0.3)) | cut(cyl(0.340,0.260,segs=20,axis="x",at=(0.8,-1.42,0.3))) | cut(box(0.260,1.100,0.600,at=(0.8,-1.42,0)))),(cyl(0.400,0.060,segs=20,axis="x",at=(0.8,1.25,0.3)) | cut(cyl(0.340,0.260,segs=20,axis="x",at=(0.8,1.25,0.3))) | cut(box(0.260,1.100,0.600,at=(0.8,1.25,0))))]) | smooth(35) | dark()
+seams = union([box(0.012,0.012,0.72,at=(-0.802,-0.55,0.9)),box(0.012,0.012,0.72,at=(0.802,-0.55,0.9))]) | dark()
+handles = union([box(0.02,0.13,0.035,at=(-0.808,-0.72,1.06)),box(0.02,0.13,0.035,at=(0.808,-0.72,1.06))]) | metal()

@@ -22,11 +22,19 @@ const FULL_THROTTLE_ENGINE_SPEED = 0.85;
 const CLUTCH_SLIP_ENGINE_SPEED = 0.4;
 /** Extra engine speed per unit of downhill grade, since the gearbox shortens to hold the bike back. */
 const DESCENT_ENGINE_SPEED = 3;
+/** Share of its top speed at which an electric motor starts to run out of pull. */
+const MOTOR_FADES_FROM = 0.85;
+/** Metres per second above which the motor brakes fully. Below it the braking fades, so the bike rolls to a stop softly. */
+const FULL_MOTOR_BRAKE_SPEED = 5;
 /** Engine speed at which the rider shifts. The gap between the two keeps the gearbox from hunting. */
 const SHIFT_UP = { cruising: 0.52, fullThrottle: 0.93 };
 const SHIFT_DOWN = { cruising: 0.38, fullThrottle: 0.78 };
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
+
+/** Whether the rider works a clutch by hand. */
+export const hasClutch = ({ hasSteplessGearbox, isPedalled }: Pick<BikeTuning, "hasSteplessGearbox" | "isPedalled">) =>
+  !hasSteplessGearbox && !isPedalled;
 
 /** Below this speed the clutch lets go, so the engine neither pulls against nor holds the wheel. */
 const clutchIsOpen = (speed: number, tuning: BikeTuning) => speed < tuning.clutchSpeed;
@@ -71,7 +79,7 @@ export function gearPedal(shift: number): number {
 export function nextClutch(
   clutch: number, shift: number, throttle: number, speed: number, tuning: BikeTuning, seconds: number, isHeld = false,
 ): number {
-  if (tuning.hasSteplessGearbox) return 0;
+  if (!hasClutch(tuning)) return 0;
   const isStalling = speed < STALL_SPEED && throttle === 0;
   const pullingAway = Math.min(clutch, Math.max(1 - speed / tuning.clutchSpeed, 0));
   const wanted = isHeld || isStalling || Math.abs(shift) > CLUTCH_OUT_SECONDS ? 1 : pullingAway;
@@ -96,6 +104,7 @@ export function nextEngineSpeed(
   engineSpeed: number, gear: number, throttle: number, speed: number, grade: number, tuning: BikeTuning, seconds: number,
   isBiting = false,
 ): number {
+  if (tuning.isElectric) return clamp(speed / tuning.gearSpeeds[0]!, 0, 1);
   const slipping = throttle * CLUTCH_SLIP_ENGINE_SPEED;
   let target = slipping;
   if (!clutchIsOpen(speed, tuning)) {
@@ -127,5 +136,12 @@ export function kickGear(speed: number, tuning: BikeTuning): number {
 
 /** How much of the strongest engine braking is holding the bike back, from 0 to 1. */
 export function engineBrakingShare(engineSpeed: number, throttle: number, speed: number, tuning: BikeTuning): number {
+  if (tuning.isElectric) return (1 - throttle) * clamp(speed / FULL_MOTOR_BRAKE_SPEED, 0, 1);
   return clutchIsOpen(speed, tuning) ? 0 : (1 - throttle) * engineSpeed;
+}
+
+/** Metres per second squared at full throttle. An electric motor pulls hardest from a standstill and is spent at its top speed. */
+export function fullDrive(speed: number, { maxDrive, power, isElectric, gearSpeeds }: BikeTuning): number {
+  const drive = Math.min(maxDrive, power / Math.max(speed, 1));
+  return isElectric ? drive * clamp((1 - speed / gearSpeeds[0]!) / (1 - MOTOR_FADES_FROM), 0, 1) : drive;
 }
