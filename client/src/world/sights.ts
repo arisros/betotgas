@@ -6,7 +6,8 @@ import { house } from "./houses";
 import { createJunctions } from "./junctions";
 import type { Terrain } from "./terrain";
 import { isAtJunction, isKeptClear } from "./town-stretch";
-import { SIGN_INDEX, SIGN_PIXELS, Shapes, random, roof, tree } from "./town";
+import { SIGN_INDEX, SIGN_PIXELS, Shapes, random, roof } from "./town";
+import { treeAt, type TreeAt } from "./town-trees";
 
 /*
  * What stands where on the real road from Pujon to Batu, drawn from code so it adds nothing to the download.
@@ -50,7 +51,7 @@ function placing(road: Road, terrain: Terrain, shapes: Shapes) {
 }
 type Place = ReturnType<typeof placing>;
 
-function settlement(road: Road, terrain: Terrain, shapes: Shapes): void {
+function settlement(road: Road, terrain: Terrain, shapes: Shapes, trees: TreeAt[]): void {
   const next = random(53);
   const [near, far] = BELOW_ROAD;
   for (const { start, end, every } of SETTLEMENT) {
@@ -62,7 +63,10 @@ function settlement(road: Road, terrain: Terrain, shapes: Shapes): void {
       if (terrain.distanceToRoad(x, z) < near - 2) continue;
       shapes.at(x, terrain.groundAt(x, z), z, facing);
       house(shapes, width, next);
-      if (next() < 0.4) tree(shapes, width, 4, 1.1 + next() * 0.6);
+      if (next() >= 0.4) continue;
+      const size = 1.1 + next() * 0.6;
+      const at = new THREE.Vector3(width, 0, 4).applyMatrix4(shapes.frame);
+      trees.push({ species: trees.length % 3 ? "pohon_kecil" : "glodokan", s, x: at.x, y: at.y, z: at.z, height: size * 5, turn: facing });
     }
   }
 }
@@ -83,11 +87,9 @@ function fence(road: Road, place: Place, from: number, to: number, d: number, he
   }
 }
 
-/** A trunk painted white at the foot, as along the old road into town. */
-function roadTree(shapes: Shapes, size: number): void {
-  shapes.box(0.42, 1.4, 0.42, 0, 0.7, 0, WHITE);
-  shapes.box(0.36, 3.2 * size, 0.36, 0, 1.4 + 1.6 * size, 0, TRUNK);
-  shapes.add(new THREE.IcosahedronGeometry(2.6 * size, 0).scale(1, 0.75, 1).translate(0, 1.4 + 4 * size, 0), 0x35602a);
+/** The white paint at the foot of the trunks along the old road into town. */
+function paintedFoot(shapes: Shapes): void {
+  shapes.box(0.56, 1.4, 0.56, 0, 0.7, 0, WHITE);
 }
 
 /** Two little pillars with a roof of their own each, beside the warungs before the last bends. */
@@ -101,13 +103,15 @@ function gazebos(place: Place): void {
 }
 
 /** The tree-lined stretch, the walled compound and the houses with hedges where the town begins. */
-function intoTown(road: Road, place: Place): void {
+function intoTown(road: Road, terrain: Terrain, place: Place, trees: TreeAt[]): void {
   const next = random(61);
   for (let s = 4020; s < 4640; s += 12) {
     for (const side of [-1, 1]) {
       // The side lanes stay open, and nothing stands before the stalls.
       if (isAtJunction(road, s, side, 6) || isOnFork(road, s, side * 7.4) || road.route.stops.some((stop) => stop.side === side && Math.abs(stop.s - s) < 10)) continue;
-      roadTree(place(s, side * 7.4), 0.85 + next() * 0.3);
+      const size = 0.85 + next() * 0.3;
+      paintedFoot(place(s, side * 7.4));
+      trees.push(treeAt(road, terrain, "pohon_rimbun", s, side * 7.4, size * 7.5, s + side));
     }
   }
   fence(road, place, 4040, 4230, -8.8, 1.1, OLD_STONE);
@@ -121,7 +125,10 @@ function intoTown(road: Road, place: Place): void {
     for (const side of [-1, 1]) {
       const at = s + next() * 8;
       if (isKeptClear(road, at, side) || isOnFork(road, at, side * 10.2) || (side < 0 && at > 4670 && at < 4850)) continue;
-      roadTree(place(at, side * 10.2), 0.7 + next() * 0.4);
+      const size = 0.7 + next() * 0.4;
+      paintedFoot(place(at, side * 10.2));
+      const species = (["pinus", "pohon_rimbun", "pohon_kecil"] as const)[trees.length % 3]!;
+      trees.push(treeAt(road, terrain, species, at, side * 10.2, size * (species === "pinus" ? 9.5 : 7.5), at + side));
     }
   }
 }
@@ -132,7 +139,7 @@ function hipRoof(shapes: Shapes, width: number, depth: number, height: number, x
   shapes.add(cone.scale(width + 1.4, 1, depth + 1.4).translate(x, y + height / 2, z), RED_TILE);
 }
 
-function cityHall(place: Place): void {
+function cityHall(place: Place, trees: TreeAt[]): void {
   const shapes = place(HALL.s, HALL.d);
   // A wide grey-white block of four floors, a taller middle and two wings, all under red tiles.
   for (const [width, height, depth, x, z] of [[52, 13, 14, 0, -2], [18, 17, 18, 0, 0], [12, 11, 20, -30, 0], [12, 11, 20, 30, 0]] as const) {
@@ -156,18 +163,12 @@ function cityHall(place: Place): void {
   shapes.box(2.1, 0.7, 0.05, 1.1, 10.55, 34, 0xc0140f);
   shapes.box(2.1, 0.7, 0.05, 1.1, 9.85, 34, WHITE);
   // Tall conifers beside the porch and palms round the square.
-  for (const x of [-20, -15, 15, 20]) {
-    shapes.box(0.3, 2, 0.3, x, 1, 18, TRUNK);
-    shapes.add(new THREE.ConeGeometry(1.7, 9, 7).translate(x, 6, 18), 0x27502a);
-  }
-  for (const x of [-23, 23]) {
-    for (const z of [30, 42, 52]) {
-      shapes.box(0.35, 6, 0.35, x, 3, z, 0x8b7b62);
-      for (let leaf = 0; leaf < 6; leaf++) {
-        shapes.add(new THREE.BoxGeometry(2.8, 0.1, 0.6).translate(1.3, 0, 0).rotateZ(-0.3).rotateY((leaf / 6) * Math.PI * 2).translate(x, 6.1, z), 0x3f7a2c);
-      }
-    }
-  }
+  const stand = (species: "pinus" | "palem_raja", x: number, z: number, height: number) => {
+    const at = new THREE.Vector3(x, 0, z).applyMatrix4(shapes.frame);
+    trees.push({ species, s: HALL.s, x: at.x, y: at.y, z: at.z, height, turn: x + z });
+  };
+  for (const x of [-20, -15, 15, 20]) stand("pinus", x, 18, 10.5);
+  for (const x of [-23, 23]) for (const z of [30, 42, 52]) stand("palem_raja", x, z, 8);
 }
 
 /** The kerb in front of the city hall, painted black and white. */
@@ -203,15 +204,16 @@ function school(road: Road, place: Place): void {
   shapes.sign(SIGN_INDEX.school, 6, (6 * SIGN_PIXELS.height) / SIGN_PIXELS.width, 0, 6.6, 4.7);
 }
 
-export function createSights(road: Road, terrain: Terrain): THREE.Group {
+/** What stands beside the road into town. Its trees are added to `trees`, to be drawn with the others. */
+export function createSights(road: Road, terrain: Terrain, trees: TreeAt[] = []): THREE.Group {
   const root = new THREE.Group();
   if (road.route.id !== "batu") return root;
   const shapes = new Shapes();
   const place = placing(road, terrain, shapes);
-  settlement(road, terrain, shapes);
+  settlement(road, terrain, shapes, trees);
   gazebos(place);
-  intoTown(road, place);
-  cityHall(place);
+  intoTown(road, terrain, place, trees);
+  cityHall(place, trees);
   hallKerb(place);
   petrolStation(place);
   school(road, place);

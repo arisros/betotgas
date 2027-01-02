@@ -69,6 +69,16 @@ test("box trucks only drive on Puncak", () => {
   }
 });
 
+test("each lane of every route has one tahu bulat pickup, and it is slow enough to catch", () => {
+  for (const road of ROADS.filter(({ length }) => length > 1000)) {
+    for (const direction of [1, -1]) {
+      const sellers = createFleet(road, "tofu").filter((vehicle) => vehicle.direction === direction && vehicle.kind === "tofuPickup");
+      expect(sellers, road.route.id).toHaveLength(1);
+      expect(sellers[0]!.cruise).toBeLessThanOrEqual(KINDS.angkot.slowestCruise);
+    }
+  }
+});
+
 test("each truck has another sticker than the truck before it", () => {
   const stickers = createFleet(PUNCAK, "stickers").filter(({ kind }) => isTruck(kind)).map(({ sticker }) => sticker);
   stickers.slice(1).forEach((sticker, index) => expect(sticker).toBe(stickers[index]! + 1));
@@ -149,7 +159,7 @@ test.each(ROADS)("vehicles slow down for the bends of $route.id", (road) => {
   expect(slowest).toBeLessThan(0.85);
 });
 
-test.each(["angkot", "truck", "boxTruck", "chickenTruck", "pigPickup", "motorbike"] as const)("a %s follows a slow rider without touching", (kind) => {
+test.each(["angkot", "truck", "boxTruck", "chickenTruck", "pigPickup", "tofuPickup", "motorbike"] as const)("a %s follows a slow rider without touching", (kind) => {
   const { traffic, vehicle } = lonely(kind, 1);
   const ahead = rider({ s: 130, d: vehicle.d, speed: 3 });
   let hasBraked = false;

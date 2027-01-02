@@ -23,7 +23,7 @@ const SLOW_CLOSE_SECONDS = 1.2;
 const SIDE_ROOM = 0.4;
 
 const NAMES: Record<VehicleKind, string> = {
-  angkot: "Angkot", truck: "Truk", boxTruck: "Truk boks", chickenTruck: "Truk ayam", pigPickup: "Pikap",
+  angkot: "Angkot", truck: "Truk", boxTruck: "Truk boks", chickenTruck: "Truk ayam", pigPickup: "Pikap", tofuPickup: "Tukang tahu bulat",
   motorbike: "Motor", scooter: "Motor", bus: "Bis", suv: "Mobil",
 };
 
