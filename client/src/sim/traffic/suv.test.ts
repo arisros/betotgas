@@ -4,7 +4,7 @@ import { startingState } from "../ride/bike";
 import { createRoad, LANE_CENTER, type Road } from "../road/road";
 import { ContactWatch } from "./contact";
 import { KINDS, type Vehicle } from "./fleet";
-import { FASTEST_SUV, suvWarns } from "./suv";
+import { FASTEST_SUV, SUV_BODIES, SuvPair, suvWarns } from "./suv";
 import { Traffic, type RoadUser } from "./traffic";
 
 const ROADS = ROUTES.all.map((route) => ({ road: createRoad(route), id: route.id }));
@@ -55,6 +55,9 @@ function ride(traffic: Traffic, road: Road, speed: number, isCareful: boolean, c
   return result;
 }
 
+/** 1 for each SUV that comes this ride, 0 for one that stays away. */
+const planned = (traffic: Traffic) => traffic.suvs.all.map((suv) => (suv.isDone ? 0 : 1));
+
 /** How far two vehicles are into each other, or less than 0 while there is air between them. */
 function overlap(road: Road, one: Vehicle, other: Vehicle): number {
   const sOf = ({ direction, place }: Vehicle) => (direction > 0 ? road.start + place : road.end - place);
@@ -64,24 +67,28 @@ function overlap(road: Road, one: Vehicle, other: Vehicle): number {
 }
 
 test.each(ROADS.flatMap(({ road, id }) => SPEEDS.map((speed) => ({ road, id, speed }))))(
-  "on $id two SUVs each warn a rider at $speed m/s and pass once, one after the other", ({ road, speed }) => {
-    const traffic = new Traffic(road, "overtaking");
-    traffic.vehicles.length = 0;
-    const { passes, crashes, fastest } = ride(traffic, road, speed, false);
-    expect(traffic.suvs.all).toHaveLength(2);
-    expect(passes.map((of) => of.length)).toEqual([1, 1]);
-    const [first, second] = [passes[0]![0]!, passes[1]![0]!];
-    expect(Math.abs(second.at - first.at)).toBeGreaterThan(1.5);
-    expect(Math.min(first.warned, second.warned)).toBeGreaterThan(2);
-    expect(crashes).toBe(0);
-    expect(fastest).toBeGreaterThan(speed);
-    expect(fastest).toBeLessThanOrEqual(FASTEST_SUV);
-  }, 60_000);
+  "on $id every SUV that comes warns a rider at $speed m/s and passes once, one after the other", ({ road, speed }) => {
+    for (const room of ["one", "two", "three"]) {
+      const traffic = new Traffic(road, room);
+      traffic.vehicles.length = 0;
+      const coming = planned(traffic);
+      const { passes, crashes, fastest } = ride(traffic, road, speed, false);
+      expect(passes.map((of) => Math.min(of.length, 1)), room).toEqual(coming);
+      // At a red light a rider may get by again, so only the first time counts.
+      const all = passes.flatMap((of) => of.slice(0, 1));
+      if (all.length > 1) expect(all[1]!.at - all[0]!.at).toBeGreaterThan(1.5);
+      expect(Math.min(...all.map(({ warned }) => warned))).toBeGreaterThan(2);
+      expect(crashes).toBe(0);
+      expect(fastest).toBeGreaterThan(speed);
+      expect(fastest).toBeLessThanOrEqual(FASTEST_SUV);
+    }
+  }, 120_000);
 
 test.each(ROADS.flatMap(({ road, id }) => [10, 22].map((speed) => ({ road, id, speed }))))(
   "on $id the SUVs never drive through traffic, the bus, each other or a rider at $speed m/s", ({ road, speed }) => {
     for (const room of ["ABC234", "DEF567"]) {
       const traffic = new Traffic(road, `${road.route.id}/${room}`);
+      const coming = planned(traffic);
       let deepest = -Infinity;
       const result = ride(traffic, road, speed, true, () => {
         for (const { vehicle } of traffic.suvs.all) {
@@ -93,7 +100,7 @@ test.each(ROADS.flatMap(({ road, id }) => [10, 22].map((speed) => ({ road, id, s
       });
       expect(deepest, room).toBeLessThanOrEqual(0);
       expect(result.crashes, room).toBe(0);
-      expect(result.passes.map((of) => of.length > 0), room).toEqual([true, true]);
+      expect(result.passes.map((of) => Math.min(of.length, 1)), room).toEqual(coming);
     }
   }, 240_000);
 
@@ -132,20 +139,46 @@ test("riding into an SUV is a crash", () => {
   expect(state.crashes).toBe(1);
 });
 
-test("the SUVs come once a ride, and again when the riders start over", () => {
+test("the SUVs are done after a ride, and come again when the riders start over", () => {
   const traffic = new Traffic(selorejo, "again");
   traffic.vehicles.length = 0;
-  const done = () => traffic.suvs.all.map((suv) => suv.isDone);
   ride(traffic, selorejo, 20, false);
-  expect(done()).toEqual([true, true]);
-  const user = rider({ speed: 20 });
-  traffic.update(FRAME, [user], true);
-  expect(done()).toEqual([false, false]);
-  expect(ride(traffic, selorejo, 20, false).passes.map((of) => of.length)).toEqual([1, 1]);
+  for (let time = 0; time < 60; time += FRAME) traffic.update(FRAME, [rider({ s: selorejo.length })], true);
+  expect(planned(traffic)).toEqual([0, 0]);
+  traffic.update(FRAME, [rider({ speed: 20 })], true);
+  const coming = planned(traffic);
+  expect(coming[0]).toBe(1);
+  expect(ride(traffic, selorejo, 20, false).passes.map((of) => Math.min(of.length, 1))).toEqual(coming);
 });
+
+test("one or two SUVs come, together or apart, early or late on the route", () => {
+  const rides = Array.from({ length: 40 }, (_, room) => {
+    const traffic = new Traffic(selorejo, `room${room}`);
+    traffic.vehicles.length = 0;
+    return ride(traffic, selorejo, 20, false).passes.flatMap((of) => of.slice(0, 1)).map(({ at }) => at);
+  });
+  expect(new Set(rides.map((passes) => passes.length))).toEqual(new Set([1, 2]));
+  const apart = rides.filter((passes) => passes.length === 2).map(([first, second]) => second! - first!);
+  expect(Math.min(...apart)).toBeLessThan(20);
+  expect(Math.max(...apart)).toBeGreaterThan(40);
+  const firsts = rides.map(([first]) => first!);
+  expect(Math.max(...firsts) - Math.min(...firsts)).toBeGreaterThan(60);
+}, 60_000);
 
 test("a rider who stands still is not set upon", () => {
   const traffic = new Traffic(selorejo, "standing");
   for (let time = 0; time < 90; time += FRAME) traffic.update(FRAME, [rider({ s: 900 })], true);
   expect(traffic.suvs.all.some((suv) => suv.vehicle.isOnRoad)).toBe(false);
+});
+
+test("the two SUVs of a ride have different bodies and paints, the same on every phone, and every body turns up", () => {
+  const seen = new Set<number>();
+  for (let room = 0; room < 60; room++) {
+    const [first, second] = new SuvPair(selorejo, `room${room}`).vehicles as [Vehicle, Vehicle];
+    expect(first.sticker).not.toBe(second.sticker);
+    expect(Math.abs(first.look - second.look)).toBe(0.5);
+    expect(new SuvPair(selorejo, `room${room}`).vehicles.map(({ sticker, look }) => [sticker, look])).toEqual([first, second].map(({ sticker, look }) => [sticker, look]));
+    seen.add(first.sticker).add(second.sticker);
+  }
+  expect(seen.size).toBe(SUV_BODIES);
 });

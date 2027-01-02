@@ -32,6 +32,7 @@ import { GRASS_CLUMPS, VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
 import { createShopLots } from "./shop-lots";
 import { createPlayground, createTown } from "./town";
+import { Pebbles } from "./pebbles";
 import { TownTrees, streetTrees, type TreeAt } from "./town-trees";
 import { createRoadSurface, createTerrain, type Terrain } from "./terrain";
 import { createWater } from "./water";
@@ -64,6 +65,7 @@ export class World {
   private readonly teaShoots: THREE.Group;
   private readonly playground: ReturnType<typeof createPlayground>;
   private readonly townTrees: TownTrees;
+  private readonly pebbles: Pebbles;
   private readonly reflector: Reflector;
 
   private readonly road: Road;
@@ -94,11 +96,12 @@ export class World {
       weathered(createTown(road, terrain, trees)), createSights(road, terrain, trees),
     );
     this.townTrees = new TownTrees(models.trees ?? new Map(), trees);
+    this.pebbles = new Pebbles(road);
     splitLargeMeshes(this.scenery);
     this.scenery.settle();
     this.root.add(
       this.scenery, this.rain.lines, this.spray.root, this.friction.root, this.paragliders.root, this.grillSmoke.points,
-      this.crossTraffic.root, this.townTrees.root, ...this.vergeGrass.map(({ mesh }) => mesh),
+      this.crossTraffic.root, this.townTrees.root, this.pebbles.root, ...this.vergeGrass.map(({ mesh }) => mesh),
       ...this.vergeDetails.meshes,
     );
     if (this.playground) this.root.add(this.playground.root);
@@ -120,6 +123,7 @@ export class World {
     this.vergeDetails.update(s, hasDenseScenery);
     this.teaShoots.visible = hasFullPlants;
     this.townTrees.update(s);
+    this.pebbles.update(s, seconds, hasDenseScenery);
     setLeafLight(hasFullPlants);
     surfaceDetail.value = this.root.parent?.userData.hasFullSurfaces === false ? 0 : 1;
     landRelief.value = surfaceDetail.value;

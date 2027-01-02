@@ -69,7 +69,7 @@ export interface Vehicle {
   cruise: number;
   /** From 0 to 1, for choosing a colour. */
   look: number;
-  /** Counts up from truck to truck, for choosing what is painted on the back. Not used by other kinds. */
+  /** Counts up from truck to truck, for choosing what is painted on the back. On an SUV it chooses the body. Not used by other kinds. */
   sticker: number;
   /** Metres driven from the end of the road where it came in. */
   place: number;

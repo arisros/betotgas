@@ -253,9 +253,12 @@ test("a malformed putu payload from another phone is ignored", () => {
   expect(phone.traffic.putu.d).toBe(initialD);
 });
 
+/** In this room both SUVs come, early and close together. */
+const PAIR_ROOM = "pair5";
+
 test("friends in a room see the same two SUVs, and one who joins late too", () => {
   const room = new TestRoom(0.2, LAWU);
-  const [first, second] = [room.join(1), room.join(2)];
+  const [first, second] = [room.join(1, 0, PAIR_ROOM), room.join(2, 0, PAIR_ROOM)];
   const user: RoadUser = { s: 100, d: -1.6, speed: 12, isDown: false };
   first.riders = second.riders = [user];
   /** How far apart the SUVs that both phones have on the road are. */
@@ -276,7 +279,7 @@ test("friends in a room see the same two SUVs, and one who joins late too", () =
     if (first.traffic.suvs.all.every((suv) => suv.vehicle.isOnRoad)) seen++;
   }
   expect(seen).toBeGreaterThan(3);
-  const late = room.join(3);
+  const late = room.join(3, room.now, PAIR_ROOM);
   late.riders = [user];
   room.run(4);
   expect(shown(late)).toBe(shown(first));
@@ -286,7 +289,7 @@ test("friends in a room see the same two SUVs, and one who joins late too", () =
 
 test("wrong SUVs from another phone change nothing", () => {
   const room = new TestRoom(0, LAWU);
-  const phone = room.join(5);
+  const phone = room.join(5, 0, PAIR_ROOM);
   const good = { route: "lawu", born: 0, token: 1, first: 0, places: [500], speeds: [800] };
   for (const suvs of [5, [], [null], [null, 1], [null, [1, 2, 3]], [null, [500, 99999, 0, 0]], [null, [500, 0, 9999, 0]], [null, [500, 0, 0, 2]]]) {
     phone.shared.receive({ ...good, suvs }, 0);
