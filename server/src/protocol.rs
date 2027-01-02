@@ -129,6 +129,8 @@ pub struct Profile {
     pub helmet_color: String,
     #[serde(default, rename = "visorColor")]
     pub visor_color: String,
+    #[serde(default, rename = "skinColor")]
+    pub skin_color: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -189,9 +191,13 @@ fn checked(mut profile: Profile) -> Option<Profile> {
         ]
         .into_iter()
         .all(|id| id.is_empty() || is_id(id))
-        && [&profile.helmet_color, &profile.visor_color]
-            .into_iter()
-            .all(|color| color.is_empty() || is_hex_color(color));
+        && [
+            &profile.helmet_color,
+            &profile.visor_color,
+            &profile.skin_color,
+        ]
+        .into_iter()
+        .all(|color| color.is_empty() || is_hex_color(color));
     is_valid.then_some(profile)
 }
 
@@ -325,6 +331,7 @@ mod tests {
             ("helmetStyle", "Plain!"),
             ("helmetColor", "white"),
             ("visorColor", "#12345"),
+            ("skinColor", "brown"),
         ] {
             assert_eq!(join_with(field, value.into()), Err(RejectReason::Invalid));
         }
@@ -338,6 +345,7 @@ mod tests {
         profile.build = "tall".into();
         profile.helmet_style = "plain".into();
         profile.visor_color = "#c9962e".into();
+        profile.skin_color = "#8c6650".into();
         let roster = ServerMessage::Roster {
             route: "bukit-kopi",
             leader: Leader {
@@ -352,6 +360,7 @@ mod tests {
         assert!(
             roster.contains(r##""helmetStyle":"plain","helmetColor":"","visorColor":"#c9962e""##)
         );
+        assert!(roster.contains(r##""skinColor":"#8c6650""##));
     }
 
     #[test]
