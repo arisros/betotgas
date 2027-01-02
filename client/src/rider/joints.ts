@@ -45,6 +45,8 @@ const RELAXED_LEAN = { high: THREE.MathUtils.degToRad(-2), low: THREE.MathUtils.
 const TUCKED_LEAN = { high: THREE.MathUtils.degToRad(8), low: THREE.MathUtils.degToRad(24) };
 const HIGH_BARS = 1.13;
 const LOW_BARS = 0.975;
+/** Share of the way down to low bars from which the rider can lie beside the tank. */
+const LOW_BARS_FROM = 0.5;
 /** The jacket is drawn with a round back, which the chest straightens. */
 const CHEST_OUT = THREE.MathUtils.degToRad(10);
 /** How straight the arms are. */
@@ -72,6 +74,7 @@ const WRIST_FROM_GRIP = new THREE.Vector3(0.005, 0.023, 0.04);
 const SEATED_ELBOW = new THREE.Vector3(0.035, -0.12, 0.06);
 const TUCKED_ELBOW = new THREE.Vector3(0.075, -0.12, 0.03);
 const STANDING_ELBOW = new THREE.Vector3(0.06, -0.12, 0.05);
+const ELBOW_IN = new THREE.Vector3(0.02, -0.03, 0.1);
 const KNEE = new THREE.Vector3(0.06, 0.06, -0.16);
 /** Radians the bike leans when the rider hangs in as far as they go. */
 const FULL_LEAN = 0.75;
@@ -82,13 +85,19 @@ const INNER_KNEE_OPENS = 0.17;
 /** Riders keep their eyes near the horizon while the bike drops away. */
 const HEAD_STAYS_LEVEL = 0.55;
 /** Radians of lean from which a rider climbs off the seat like a racer, and at which they hang off completely. */
-const HANGS_OFF = { from: 0.42, fully: 0.95 };
-/** How a racer hangs off: hips beside the seat, chest low and inside, knee and elbow reaching for the road. */
-const HANGING_OFF = { hipsAside: 0.13, hipsDown: 0.03, roll: 0.2, turn: 0.1, lean: 0.16, kneeAside: 0.3, kneeDown: 0.1, elbowAside: 0.1, elbowDown: 0.05 };
-/** Metres the middle of the inner knee stays above the road, and how the knee closes when it gets lower. */
-const KNEE_ABOVE_ROAD = 0.1;
-const KNEE_STEPS = 6;
-const KNEE_CLOSES = 1.5;
+const HANGS_OFF = { from: 0.38, fully: 0.9 };
+/** How a racer hangs off: hips beside the seat, knee and elbow reaching for the road. */
+const HANGING_OFF = { hipsAside: 0.12, hipsDown: 0.03, roll: -0.05, turn: 0.04, lean: 0.16, kneeAside: 0.34, kneeUp: 0.14, elbowAside: 0.1, elbowDown: 0.1 };
+/** On low bars the chest also goes down beside the tank, with the chin near the inner hand, the outer arm over the tank and the outer knee against it. */
+const BESIDE_TANK = { lean: 0.34, hipsBack: 0.07, headDown: 0.75, kneeIn: 0.07 };
+/** The outer elbow points out and back, so the forearm stays in line with the hand. */
+const OUTER_ELBOW = new THREE.Vector3(0.34, 0.16, 0.2);
+/** Share of the bend of a racer's wrist that the hand takes away by turning around the grip. */
+const HAND_FOLLOWS_ARM = 0.7;
+/** Metres the middle of the inner knee and elbow stay above the road. A slider and a sleeve are about this thick. */
+const KNEE_ABOVE_ROAD = 0.08;
+const ELBOW_ABOVE_ROAD = 0.06;
+const CLEARING_STEPS = 6;
 /** Metres the hips come back towards the bike for every metre the outer arm is too short. */
 const ARM_PULLS_BACK = 1.1;
 /** A racer on low bars takes the inner foot off its rest while braking into a bend. */
@@ -109,6 +118,8 @@ const THROTTLE_ELBOW = new THREE.Vector3(-0.055, -0.06, 0);
 const FINGERS_STRETCH = 0.018;
 const FINGERS_OPEN = 0.9;
 const ACROSS = new THREE.Vector3(1, 0, 0);
+const AHEAD = new THREE.Vector3(0, 0, -1);
+const STILL = new THREE.Quaternion();
 /** Metres the knuckles lie further back for every metre towards the end of the grip. */
 export const KNUCKLE_SLANT = 0.4;
 const KNUCKLE_LINE: Record<Side, THREE.Vector3> = {
@@ -175,6 +186,8 @@ export class Joints {
   private readonly restDirection = {} as Record<LimbName, THREE.Vector3>;
   private readonly fingerReach: Record<Side, number> = { left: 0, right: 0 };
   private readonly pole = new THREE.Vector3();
+  private readonly openPole = new THREE.Vector3();
+  private readonly closedPole = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
   private readonly gestureTurn = new THREE.Quaternion();
   private readonly angles = new THREE.Euler(0, 0, 0, "YXZ");
@@ -213,7 +226,9 @@ export class Joints {
     const barAngle = Math.atan2(leftHand.z - rightHand.z, rightHand.x - leftHand.x);
     const bend = THREE.MathUtils.clamp(bikeLean / FULL_LEAN, -1, 1);
     const toRight = bend * THREE.MathUtils.lerp(1, STANDING_HANGS_OUT, standing);
-    const hangsOff = Math.sign(bikeLean) * eased(between(Math.abs(bikeLean), HANGS_OFF.from, HANGS_OFF.fully)) * (1 - standing);
+    // A cyclist stays on the saddle.
+    const hangsOff = gripRoll > 0 ? 0 : Math.sign(bikeLean) * eased(between(Math.abs(bikeLean), HANGS_OFF.from, HANGS_OFF.fully)) * (1 - standing);
+    const besideTank = Math.abs(hangsOff) * between(lowBars, LOW_BARS_FROM, 1);
     const aiming = standsUpright ? eased(standing) * eased(aim) : 0;
     const torsoTurn = barAngle * TORSO_TURN_SHARE - bend * TORSO_TURN_TO_INSIDE - hangsOff * HANGING_OFF.turn + aiming * AIM_TURN;
 
@@ -237,7 +252,7 @@ export class Joints {
     const armLength = this.armLength.upper + this.armLength.lower;
     const longestArm = armLength * LONGEST_REACH;
     const shoulderHeight = rest.upper_arm_left.y - rest.torso.y;
-    const lean = THREE.MathUtils.lerp(seatedLean, standsUpright ? THREE.MathUtils.lerp(UPRIGHT_LEAN, AIM_LEAN, aiming) : STANDING_LEAN, standing) + Math.abs(hangsOff) * HANGING_OFF.lean;
+    const lean = THREE.MathUtils.lerp(seatedLean, standsUpright ? THREE.MathUtils.lerp(UPRIGHT_LEAN, AIM_LEAN, aiming) : STANDING_LEAN, standing) + Math.abs(hangsOff) * HANGING_OFF.lean + besideTank * BESIDE_TANK.lean;
     const torsoRoll = planted * PLANTED_ROLL - toRight * TORSO_ROLL_TO_INSIDE - hangsOff * HANGING_OFF.roll;
     const leanTo = (angle: number) => {
       turn.torso.setFromEuler(this.angles.set(-angle, torsoTurn, torsoRoll));
@@ -248,7 +263,7 @@ export class Joints {
     if (posture) {
       position.torso.y += posture.lift * (1 - standing);
       leanTo(lean);
-      position.torso.z += this.slideToBars(armLength * THREE.MathUtils.lerp(THREE.MathUtils.lerp(RELAXED_STRETCH, TUCKED_STRETCH, tuck), HANGING_STRETCH, posture.hang), posture.hang) * (1 - standing);
+      position.torso.z += this.slideToBars(armLength * THREE.MathUtils.lerp(THREE.MathUtils.lerp(RELAXED_STRETCH, TUCKED_STRETCH, tuck), HANGING_STRETCH, posture.hang), posture.hang) * (1 - standing) + besideTank * BESIDE_TANK.hipsBack;
     }
     this.plantFoot(planted, stride, strideLift, bikeLean);
     if (!lowestFoot && lowBars > LOOSE_FOOT_BARS) this.loosenFoot((posture?.legOut ?? 0) * (1 - standing) * (1 - planted), bikeLean);
@@ -279,7 +294,7 @@ export class Joints {
     this.carryWithChest("head");
     const bowedByLean = THREE.MathUtils.clamp((lean + extraLean + curl - SEATED_LEAN) / LEAN_OF_HEAD_SHIFT, 0, MOST_HEAD_SHIFT);
     const bowed = standsUpright ? THREE.MathUtils.lerp(posture ? bowedByLean : 0, THREE.MathUtils.lerp(UPRIGHT_BOW, AIM_BOW, aiming), standing) : posture ? bowedByLean : standing;
-    position.head.addScaledVector(HEAD_SHIFT, bowed);
+    position.head.addScaledVector(HEAD_SHIFT, bowed * (1 - besideTank * BESIDE_TANK.headDown));
     if (posture) position.head.addScaledVector(HEAD_OVER_SHOULDERS, 1 - standing);
     turn.head.setFromEuler(
       this.angles.set(-NOD * bowed - (posture?.nod ?? 0), -look - raised * WAVE_LOOK, bikeLean * HEAD_STAYS_LEVEL + aiming * AIM_HEAD_ROLL),
@@ -293,18 +308,50 @@ export class Joints {
       const inside = Math.max(outward(side) * hangsOff, 0);
       this.pole.x += inside * HANGING_OFF.elbowAside;
       this.pole.y -= inside * HANGING_OFF.elbowDown;
+      if (inside === 0) this.pole.lerp(OUTER_ELBOW, besideTank);
       this.pole.x *= outward(side);
       this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
-      this.openKnee(side, inside, Math.max(outward(side) * bend, 0) * (1 - standing), side === "left" ? planted : 0);
-      for (let step = 0; step < KNEE_STEPS && inside > 0; step++) {
-        const knee = position[`shin_${side}`];
-        const tooLow = KNEE_ABOVE_ROAD - (knee.y * Math.cos(bikeLean) - Math.abs(knee.x) * Math.sin(Math.abs(bikeLean)));
-        if (tooLow <= 0) break;
-        this.pole.x -= outward(side) * tooLow * KNEE_CLOSES;
-        this.pole.y += tooLow * KNEE_CLOSES;
-        this.reach(side, "thigh", "shin", "foot", this.legLength);
-      }
+      if (inside > 0) this.clearRoad(side, "upper_arm", "lower_arm", "hand", this.armLength, ELBOW_IN, ELBOW_ABOVE_ROAD, bikeLean);
+      if (hangsOff !== 0) this.straightenWrist(side, pose[`${side}Hand`], Math.abs(hangsOff) * HAND_FOLLOWS_ARM * (side === "right" ? 1 - raised : 1));
+      this.openKnee(side, inside, Math.max(outward(side) * bend, 0) * (1 - standing), side === "left" ? planted : 0, inside > 0 ? 0 : besideTank);
+      if (inside > 0) this.clearRoad(side, "thigh", "shin", "foot", this.legLength, KNEE, KNEE_ABOVE_ROAD, bikeLean);
     }
+  }
+
+  /** Turns the hand around the grip towards the line of the forearm. */
+  private straightenWrist(side: Side, grip: THREE.Vector3, share: number): void {
+    const hand = this.position[`hand_${side}`];
+    const turn = this.turn[`hand_${side}`];
+    const forearm = this.direction.subVectors(hand, this.position[`lower_arm_${side}`]).normalize();
+    const ahead = this.openPole.copy(AHEAD).applyQuaternion(turn);
+    const follow = this.gestureTurn.setFromUnitVectors(ahead, forearm).slerp(STILL, 1 - share);
+    turn.premultiply(follow);
+    hand.sub(grip).applyQuaternion(follow).add(grip);
+    this.placeFingers(side);
+    this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
+  }
+
+  /** Turns an open knee or elbow back towards `closed`, just far enough to stay above the road. */
+  private clearRoad(
+    side: Side, upper: LimbPart, lower: LimbPart, end: LimbPart, length: { upper: number; lower: number }, closed: THREE.Vector3, above: number, bikeLean: number,
+  ): void {
+    const middle = this.position[`${lower}_${side}`];
+    const isClear = () => middle.y * Math.cos(bikeLean) - middle.x * outward(side) * Math.sin(Math.abs(bikeLean)) >= above;
+    if (isClear()) return;
+    const open = this.openPole.copy(this.pole);
+    const turnedBack = this.closedPole.copy(closed);
+    turnedBack.x *= outward(side);
+    let low = 0;
+    let high = 1;
+    for (let step = 0; step < CLEARING_STEPS; step++) {
+      const share = (low + high) / 2;
+      this.pole.lerpVectors(open, turnedBack, share);
+      this.reach(side, upper, lower, end, length);
+      if (isClear()) high = share;
+      else low = share;
+    }
+    this.pole.lerpVectors(open, turnedBack, high);
+    this.reach(side, upper, lower, end, length);
   }
 
   /** Puts the fingers on their hand, from 0 around the grip to 1 out on the lever. Without a reach they stay as they were. */
@@ -331,10 +378,10 @@ export class Joints {
   }
 
   /** Bends the leg, with the knee further out the more the rider hangs to its side. */
-  private openKnee(side: Side, inside: number, bend: number, planted: number): void {
+  private openKnee(side: Side, inside: number, bend: number, planted: number, againstTank: number): void {
     this.pole.copy(KNEE).lerp(PLANTED_KNEE, planted);
-    this.pole.x += bend * INNER_KNEE_OPENS + inside * HANGING_OFF.kneeAside;
-    this.pole.y -= inside * HANGING_OFF.kneeDown;
+    this.pole.x += bend * INNER_KNEE_OPENS + inside * HANGING_OFF.kneeAside - againstTank * BESIDE_TANK.kneeIn;
+    this.pole.y += inside * HANGING_OFF.kneeUp;
     this.pole.x *= outward(side);
     this.reach(side, "thigh", "shin", "foot", this.legLength);
   }
