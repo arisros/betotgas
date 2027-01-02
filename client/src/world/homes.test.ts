@@ -10,7 +10,10 @@ it("draws nothing where nobody lives", () => {
   expect(createHomes(createRoad(ROUTES.all[0]!), [])).toEqual([]);
 });
 
-it.each(ROUTES.all)("$id has homes beside the road", (route) => {
+/** A route without any stop is no public road, so nobody lives beside it. */
+const roads = ROUTES.all.filter(({ stops }) => stops.length > 0);
+
+it.each(roads)("$id has homes beside the road", (route) => {
   const road = createRoad(route);
   const homes = (route.buildings ?? []).filter(({ model }) => model === HOME);
   const hasVillage = places(route).some(({ kind }) => kind === "village");
