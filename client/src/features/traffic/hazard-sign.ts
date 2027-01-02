@@ -4,7 +4,8 @@ import { defineSetting } from "../../game/settings";
 import { build, find, slots } from "../../game/shell";
 import type { Hazard, HazardKind, Hazards } from "./hazards";
 
-const warnings = defineSetting("traffic-warnings", ["on", "off"]);
+/** Off until a rider asks for it, because being surprised is part of the ride. */
+const warnings = defineSetting("traffic-warnings", ["off", "on"]);
 
 /** A warning stays this long after its cause is gone, or it would flicker at the edge of its reach. */
 const LINGER_SECONDS = 0.6;
