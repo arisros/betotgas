@@ -29,7 +29,7 @@ function startOnPhone(navigator: object, prepare: (sound: Sound) => void = () =>
   vi.stubGlobal("navigator", navigator);
   vi.stubGlobal("AudioContext", FakeContext);
   vi.stubGlobal("fetch", () => new Promise(() => {}));
-  for (const node of ["GainNode", "OscillatorNode", "BiquadFilterNode", "AudioBufferSourceNode"]) vi.stubGlobal(node, FakeNode);
+  for (const node of ["GainNode", "OscillatorNode", "BiquadFilterNode", "AudioBufferSourceNode", "WaveShaperNode"]) vi.stubGlobal(node, FakeNode);
   const sound = new Sound();
   prepare(sound);
   sound.start(BIKES.get("matic"));
