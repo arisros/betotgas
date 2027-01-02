@@ -27,6 +27,8 @@ const CHASE_JOLT = 0.07;
 const KNEES_SOAK_UP = 0.6;
 
 /** Radians the rider looks down. Upright they look further down, which leaves room for the buttons below the handlebar. */
+/** The part of the road's slope the view tilts with. The rest shows as road that rises or falls ahead. */
+const SLOPE_FOLLOWED = 0.3;
 const LOOK_DOWN = { sideways: 0.34, upright: 0.46 };
 /** Degrees from the bottom to the top of the picture. */
 const COCKPIT_VIEW = { sideways: 74, upright: 94 };
@@ -81,7 +83,7 @@ export class CameraRig {
     const { heading: bendHeading } = road.at(pose.s + 6 + pose.speed * 0.6);
     const lookHeading = heading + pose.heading * 0.6 + (bendHeading - heading) * 0.45;
     const hold = this.camera.aspect < 1 ? "upright" : "sideways";
-    const lookPitch = Math.atan(grade) - LOOK_DOWN[hold] + pose.wheelie * 0.45 - this.braking * BRAKE_NOD;
+    const lookPitch = Math.atan(grade) * SLOPE_FOLLOWED - LOOK_DOWN[hold] + pose.wheelie * 0.45 - this.braking * BRAKE_NOD;
     this.camera.rotation.set(lookPitch, -lookHeading, -pose.lean * (0.55 + feel * 0.13), "YXZ");
     // Never narrower than the view that `stepBackToShow` fits the hands into.
     this.zoomTo(COCKPIT_VIEW[hold] + Math.max(feel * COCKPIT_WIDEN[hold] - this.braking * BRAKE_NARROW, 0));
@@ -109,12 +111,12 @@ export class CameraRig {
     this.shake = pose.isFallen ? 0.05 * Math.min(pose.speed / 5, 1) : feel * CHASE_BUZZ + joltOf(pose) * CHASE_JOLT;
     this.camera.position.set(
       bike.x - Math.sin(heading) * distance + Math.cos(heading) * (this.cameraD - pose.d) + this.jitter(),
-      Math.max(behind.y, bike.y) + 1.95 - feel * 0.15 + this.jitter(),
+      bike.y + Math.max(behind.y - bike.y, 0) * SLOPE_FOLLOWED + 1.95 - feel * 0.15 + this.jitter(),
       bike.z + Math.cos(heading) * distance + Math.sin(heading) * (this.cameraD - pose.d),
     );
     const ahead = road.toWorld(pose.s + 9, pose.d * 0.7);
     this.camera.lookAt(
-      THREE.MathUtils.lerp(bike.x, ahead.x, 0.5), (bike.y + ahead.y) / 2 + 1, THREE.MathUtils.lerp(bike.z, ahead.z, 0.5),
+      THREE.MathUtils.lerp(bike.x, ahead.x, 0.5), bike.y + (ahead.y - bike.y) * SLOPE_FOLLOWED / 2 + 1, THREE.MathUtils.lerp(bike.z, ahead.z, 0.5),
     );
     this.camera.rotateZ(-pose.lean * (0.12 + feel * 0.08));
     this.zoomTo((hold === "upright" ? 74 : 58) + feel * CHASE_WIDEN[hold] - this.braking * BRAKE_NARROW);

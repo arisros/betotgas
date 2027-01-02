@@ -72,6 +72,9 @@ const HARDEST_PUSH = 40;
 /** The most a hit counts for on gravel, since its stones are a rattle and not a row of bumps. */
 const GRAVEL_RATTLE_PUSH = 4;
 const JOLT_FADES_PER_SECOND = 5;
+const SLOPE_FELT = 1.6;
+/** Metres a second from which all of it is felt. A start from a standstill pulls as on the real hill. */
+const SLOPE_FELT_FROM = 10;
 /** Radians per second squared for each unit of sideways slope under the front wheel. */
 const EDGE_PULL = 25;
 const STEEPEST_EDGE = 0.5;
@@ -353,7 +356,9 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const coasting =
     tuning.rollingDrag + tuning.airDrag * speed ** 2 * (1 + standing * (STANDING_AIR_DRAG - 1)) +
     (isFreewheeling ? 0 : engineBrakingShare(engineSpeed, throttle, speed, tuning)) * tuning.engineBrake + looseDrag;
-  const slope = -GRAVITY * point.grade * Math.cos(state.heading);
+  // A phone shows no tilt, so a hill has to pull harder than it would to be felt. A rider's legs get no such extra.
+  const slope = -GRAVITY * point.grade * Math.cos(state.heading)
+    * (tuning.sprint ? 1 : 1 + (SLOPE_FELT - 1) * clamp(speed / SLOPE_FELT_FROM, 0, 1));
   const isHeldStill = speed === 0 && drive + slope <= coasting + frontLever + rearLever;
   const riddenSpeed = isHeldStill
     ? 0
