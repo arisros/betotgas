@@ -18,10 +18,12 @@ describe("close cliffs", () => {
     }
   });
 
-  it.each(roads)("leave the warungs, shops and landmark boards of $id clear", ({ id, route }) => {
+  it.each(roads)("leave the warungs, houses, shops and landmark boards of $id clear", ({ id, route }) => {
     for (const { start, end, side } of landslidesOf(id)) {
       const overlaps = (from: number, to: number) => from < end && to > start;
       expect(route.stops.filter((stop) => stop.side === side && overlaps(stop.s - 20, stop.s + 20))).toEqual([]);
+      // A house under a cliff would flatten it.
+      expect((route.buildings ?? []).filter((built) => Math.sign(built.d) === side && overlaps(built.s - built.radius, built.s + built.radius))).toEqual([]);
       expect(shopLots(route).filter((lot) => lot.side === side && overlaps(lot.start - 10, lot.end + 10))).toEqual([]);
       if (side < 0) expect((route.landmarks ?? []).filter(({ s }) => overlaps(s - 40, s - 10))).toEqual([]);
     }
