@@ -193,7 +193,7 @@ export class FleetView {
     this.convoy = new ConvoyView(parts.scooter, body, brake);
     Object.assign(this.bus.body.userData, {
       takesShadow: true, plainMaterial: busPaint, glossyMaterial: vehicleMaterial({ map: busPaint.map }),
-      grounding: { halfWidth: 1.2, halfLength: 5.5, touchX: 1.05, touchZ: 3.3, darkness: 0.85 },
+      grounding: { halfWidth: 1.2, halfLength: 5.5, touchX: 0.95, touchZ: 2.75, darkness: 0.85 },
     });
     for (const scooter of this.convoy.bodies) {
       Object.assign(scooter.userData, {
