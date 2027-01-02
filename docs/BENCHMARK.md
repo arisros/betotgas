@@ -40,9 +40,11 @@ Scored on 30 December 2026 by the first author, from these scenes and without a 
 
 | Light | Road | Plants | Places | Bike | Rider | Ride | Sound | HUD |
 |---|---|---|---|---|---|---|---|---|
-| 3 | 2 | 3 | 2 | 3 | 2 | 3 | 2 | 4 |
+| 3 | 2 | 4 | 2 | 3 | 2 | 3 | 2 | 4 |
 
 HUD went from 3 to 4 on 2 January 2027: on a phone held sideways only the controls stand over the road, since the points moved up into the sky, and light text has a dark rim. It is not 5 until a rider has read it on a phone in the sun.
+
+Plants went from 3 to 4 on 2 January 2027: a plant no longer swaps or leaves in one frame, it fades dot by dot, and the hills hold more trees. It is not 5 while the same few shapes repeat, and until a rider has watched the fade on a phone.
 
 ## Frame pacing
 
