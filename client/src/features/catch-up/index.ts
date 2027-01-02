@@ -35,7 +35,7 @@ export default {
         const along = road.progress(s);
         if (along < road.length - LAST_METRES) fellows.push({ along, speed });
       }
-      return rearOf(fellows);
+      return rearOf(fellows, { along: road.progress(game.ride.s), speed: game.ride.speed });
     };
     const letGo = () => {
       if (carriedLeft === null) return;
@@ -44,7 +44,7 @@ export default {
     };
     const jump = () => {
       if (!isLeftBehind(road.progress(game.ride.s), rear, true)) return;
-      const { along, speed } = joinBehind(rear!, (game.ownId ?? 0) % TURNS);
+      const { along, speed } = joinBehind(rear!, (game.ownId ?? 0) % TURNS, game.bikeSpec.tuning.gearSpeeds.at(-1)!);
       game.rideOn(along, LANE_CENTER, speed);
       game.autopilotSpeed = speed;
       carriedLeft = CARRIED_SECONDS;
