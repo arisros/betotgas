@@ -35,6 +35,8 @@ const FULL_POWER_FROM = 0.75;
 const LIMITER_CUTS = { from: 0.98, fully: 1.02 };
 /** Metres per second squared for each whole share that the road turns the engine past the limiter. */
 const OVER_REV_DRAG = 14;
+/** Metres per second squared for a whole range of revs that the engine is short of when the clutch closes. */
+const REV_GAP_DRAG = 9;
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
@@ -151,6 +153,15 @@ export function kickGear(speed: number, tuning: BikeTuning): number {
 export function engineBrakingShare(engineSpeed: number, throttle: number, speed: number, tuning: BikeTuning): number {
   if (tuning.isElectric) return (1 - throttle) * clamp(speed / FULL_MOTOR_BRAKE_SPEED, 0, 1);
   return clutchIsOpen(speed, tuning) ? 0 : (1 - throttle) * engineSpeed;
+}
+
+/** Whether the lever is still in after pressing for a lower gear, when a blip of the throttle can match the revs. */
+export const isOpenForBlip = (shift: number) => shift < -CLUTCH_OUT_SECONDS;
+
+/** Metres per second squared that the rear wheel loses while it pulls a slow engine up to the revs of the gear. */
+export function revGapDrag(engineSpeed: number, gear: number, throttle: number, speed: number, tuning: BikeTuning): number {
+  if (clutchIsOpen(speed, tuning)) return 0;
+  return Math.max(gearedEngineSpeed(gear, speed, tuning) - engineSpeed - SHIFT_IS_DONE_WITHIN, 0) * REV_GAP_DRAG * (1 - throttle);
 }
 
 /** Metres per second squared that too low a gear drags the rear wheel back, on top of the usual engine braking. */

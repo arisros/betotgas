@@ -25,7 +25,7 @@ The bike lives in road coordinates: `s`, `d`, heading, speed and lean. There is 
 - Results do not depend on frame rate. Only the fixed 120 Hz step moves the bike.
 - Braking and cornering share one grip limit per tyre. A tyre slides as far as it is overloaded, so easing off saves it. A lost tyre makes the bike sway for up to 0.9 s before it falls, and easing off early saves it. A locked front wheel or a hopeless overload drops it at once. The exception is a rear tyre deep in a slide while leaned over: if the rider makes it grip again late in the wobble, the bike highsides. Rolling from gravel, paint or a wet road onto better tarmac never does that by itself.
 - Brakes alone never drop a leaned bike on a dry road. The fingers ask only for the grip that cornering leaves, and the bike sits up a little. On a wet road the tyre slides first, and letting go saves it.
-- With the gears picked by hand, the engine brakes through the rear tyre. A fitting gear slides a little at most, in a wet bend. A gear that puts the engine past the limiter drags the tyre, and drops a leaned bike.
+- With the gears picked by hand, the engine brakes through the rear tyre. A fitting gear slides a little at most, in a wet bend. A gear that puts the engine past the limiter drags the tyre, and drops a leaned bike. A blip of the throttle on the way down matches the revs, and without it the rear wheel jerks.
 - A fallen bike slides the way it was going and stops by friction. Its heading is that direction, and `spin` is how far the bike has turned from it.
 - The squeal starts before the slide. A rider always hears the limit before falling.
 - `maxLean` is where the footrest touches down. Low `maxLean` scrapes before it slides, and low `tyreGrip` slides before it scrapes.

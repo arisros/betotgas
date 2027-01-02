@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { BIKES, ROUTES } from "../../content/catalog";
 import { createRoad, GRIP } from "../road/road";
 import { startingState, step, STEP_SECONDS, type RideInput, type RideState } from "./bike";
-import { hasClutch } from "./engine";
+import { gearedEngineSpeed, hasClutch } from "./engine";
+import { telemetryOf } from "./telemetry";
 
 const CLUTCH_BIKES = BIKES.all.filter(({ tuning }) => hasClutch(tuning));
 const adventure = BIKES.get("adventure").tuning;
@@ -89,15 +90,15 @@ test.each(CLUTCH_BIKES)("$id shifted by hand near the limiter is about as quick 
 
 test.each(CLUTCH_BIKES)("one gear too low makes the rear tyre of $id slip on the move, and a fitting one does not", ({ tuning }) => {
   const speed = tuning.gearSpeeds[1]! * 0.9;
-  const from = { speed, gear: 2, engineSpeed: 0.5 };
-  expect(ride(1, { ...from, gear: 1 }, {}, { tuning })).toMatchObject({ rearSlide: 0, rearLock: 0 });
-  const tooLow = ride(1, { ...from, gear: 0 }, {}, { tuning });
+  const matchedIn = (gear: number) => ({ speed, gear, engineSpeed: gearedEngineSpeed(gear, speed, tuning) });
+  expect(ride(1, matchedIn(1), {}, { tuning })).toMatchObject({ rearSlide: 0, rearLock: 0 });
+  const tooLow = ride(1, matchedIn(0), {}, { tuning });
   expect(tooLow.rearSlide).toBeGreaterThan(0.1);
   expect(tooLow.state.crashes).toBe(0);
 });
 
 test("a wet road slips with a gear that a dry one holds", () => {
-  const fast = rolling(64, 1);
+  const fast = { ...rolling(64, 1), engineSpeed: gearedEngineSpeed(1, kmh(64), adventure) };
   expect(ride(1, fast).rearSlide).toBe(0);
   expect(ride(1, fast, {}, { road: plainRoad({ grip: GRIP.wet }) }).rearSlide).toBeGreaterThan(0.02);
 });
@@ -133,6 +134,50 @@ test("pulling the clutch lets a dragged tyre turn again", () => {
   const dragged = ride(0.5, rolling(60, 0)).state;
   expect(dragged.rearLock).toBeGreaterThan(0);
   expect(ride(0.5, dragged, { isClutchIn: true }).state.rearLock).toBe(0);
+});
+
+/** Shifts down one gear with a throttle blip of some seconds, and returns the hardest slowing and the deepest slide. */
+function shiftDown(from: Partial<RideState>, blipSeconds: number, input: Partial<RideInput> = {}, road = plainRoad()) {
+  let state: RideState = { ...startingState(), ...from };
+  let hardest = 0;
+  let rearSlide = 0;
+  for (let time = 0; time < 2; time += STEP_SECONDS) {
+    const before = state.speed;
+    const throttle = time > 0.05 && time < 0.05 + blipSeconds ? 1 : 0;
+    state = step(state, { ...coast, ...input, throttle, gearLever: time < 0.05 ? -1 : 0 }, road, adventure);
+    hardest = Math.max(hardest, (before - state.speed) / STEP_SECONDS);
+    rearSlide = Math.max(rearSlide, state.rearSlide);
+  }
+  return { state, hardest, rearSlide };
+}
+
+test.each([[50, 2], [60, 2], [60, 3], [85, 3]])("a blip on the way down at %i km/h matches the revs and takes the jerk away", (speed, gear) => {
+  const settled = ride(0.5, rolling(speed, gear), { throttle: 0.35 }).state;
+  const lazy = shiftDown(settled, 0);
+  const matched = shiftDown(settled, 0.15);
+  expect(matched.state.gear).toBe(gear - 1);
+  expect(lazy.hardest).toBeGreaterThan(matched.hardest + 1);
+  expect(matched.rearSlide).toBe(0);
+});
+
+test("without a blip the rear tyre slides further in a wet bend, and a fitting gear still does not drop the bike", () => {
+  const road = plainRoad({ grip: GRIP.wet });
+  const leaned = ride(1.5, rolling(60, 2), { steer: 1, throttle: 0.35 }, { road }).state;
+  const lazy = shiftDown(leaned, 0, { steer: 1 }, road);
+  const matched = shiftDown(leaned, 0.1, { steer: 1 }, road);
+  expect(lazy.rearSlide).toBeGreaterThan(matched.rearSlide + 0.2);
+  expect([lazy.state.crashes, matched.state.crashes]).toEqual([0, 0]);
+});
+
+test("a blip does not save a gear that is far too low", () => {
+  const leaned = ride(1.5, rolling(60, 1), { steer: 1, throttle: 0.35 }).state;
+  expect(shiftDown(leaned, 0.15, { steer: 1 }).rearSlide).toBe(1);
+});
+
+test("the engine is not heard braking while the lever is in for a blip", () => {
+  const pressed = ride(0.05, rolling(60, 3), { gearLever: -1 }).state;
+  expect(telemetryOf(pressed, coast, plainRoad(), adventure).engineBraking).toBe(0);
+  expect(telemetryOf(ride(0.5, pressed).state, coast, plainRoad(), adventure).engineBraking).toBeGreaterThan(0.3);
 });
 
 test("a bike without a clutch ignores the lever", () => {

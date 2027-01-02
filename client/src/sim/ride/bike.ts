@@ -2,8 +2,8 @@ import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../road/r
 import { brakePower, DRY_ROAD, easedInBend, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
 import { bounceOffBarrier, fallDown, GRAVITY, slideDown, type Fall } from "./crash";
 import {
-  BITE_SECONDS, clutchKick, engineBrakingShare, fullDrive, gearedDrive, hasClutch, isShiftingUp, kickGear, nextClutch, nextEffort,
-  nextEngineSpeed, nextFreeEngineSpeed, nextGear, nextShift, overRevDrag, pickedGear,
+  BITE_SECONDS, clutchKick, engineBrakingShare, fullDrive, gearedDrive, hasClutch, isOpenForBlip, isShiftingUp, kickGear, nextClutch, nextEffort,
+  nextEngineSpeed, nextFreeEngineSpeed, nextGear, nextShift, overRevDrag, pickedGear, revGapDrag,
 } from "./engine";
 import type { BikeTuning } from "./tuning";
 
@@ -376,11 +376,13 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const isManual = input.gearLever !== undefined && hasClutch(tuning) && !state.finished;
   const shiftedGear = wantsKick ? kickGear(speed, tuning) : keepsGear ? state.gear : riddenGear;
   const gear = isManual ? pickedGear(state.gear, gearLever, state.gearLever, speed, tuning) : shiftedGear;
-  const engineSpeed = isClutchIn
-    ? nextFreeEngineSpeed(state.engineSpeed, throttle, STEP_SECONDS)
+  const shift = nextShift(state.shift, gear - state.gear, STEP_SECONDS);
+  const isOpen = isClutchIn || (isManual && isOpenForBlip(shift));
+  const engineSpeed = isOpen
+    ?nextFreeEngineSpeed(state.engineSpeed, throttle, STEP_SECONDS)
     : nextEngineSpeed(state.engineSpeed, gear, throttle, speed, point.grade, tuning, STEP_SECONDS, isBiting);
   const isShifting = !isBiting && isShiftingUp(engineSpeed, gear, speed, tuning);
-  const isFreewheeling = isClutchIn || isShifting;
+  const isFreewheeling = isOpen || isShifting;
   const sprinting = tuning.sprint ? throttle * state.standing : 0;
   const breath = clamp(state.breath + (sprinting > 0 ? -sprinting / SPRINT_SECONDS : 1 / REST_SECONDS) * STEP_SECONDS, 0, 1);
   const push = throttle * (1 + (tuning.sprint ?? 0) * state.standing * Math.min(state.breath / PANTING, 1));
@@ -392,8 +394,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const loadShift = -tuning.massHeightRatio * state.acceleration;
   const frontLoad = Math.max((GRAVITY + state.frontPush) * frontShare + loadShift, 0.3);
   const rearLoad = Math.max((GRAVITY + state.rearPush) * (1 - frontShare) - loadShift, 0.3);
-  const shift = nextShift(state.shift, gear - state.gear, STEP_SECONDS);
-  const clutch = nextClutch(state.clutch, shift, throttle, speed, tuning, STEP_SECONDS, isClutchIn);
+  const clutch =nextClutch(state.clutch, shift, throttle, speed, tuning, STEP_SECONDS, isClutchIn);
   const frontGrip = gripUnder(tuning.wheelbase / 2);
   const rearGrip = gripUnder(-tuning.wheelbase / 2);
   const demandCost = 1 + LEANED_BRAKE_COST * Math.tan(Math.abs(lean));
@@ -403,7 +404,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const frontBrake = easedInBend(frontLever * tuning.frontBrake * brakePower(state.frontHeat), { load: frontLoad, grip: frontGrip, cornering, lean: steeredLean, demandCost, roadGrip, lock: state.frontLock }, FRONT_WHEEL);
   const rearTyre = { load: rearLoad, grip: rearGrip, cornering, lean: steeredLean, demandCost: 1, roadGrip, lock: state.rearLock };
   const wheelDrag = isManual && !isFreewheeling
-    ? easedInBend(engineBraking, rearTyre, ENGINE_ON_WHEEL) + overRevDrag(engineSpeed, gear, speed, tuning)
+    ? easedInBend(engineBraking, rearTyre, ENGINE_ON_WHEEL) + overRevDrag(engineSpeed, gear, speed, tuning) + revGapDrag(engineSpeed, gear, throttle, speed, tuning)
     : 0;
   const askedRearBrake =rearLever * tuning.rearBrake * brakePower(state.rearHeat);
   const easedRear = easedInBend(askedRearBrake + wheelDrag, rearTyre, REAR_WHEEL);
