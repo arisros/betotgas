@@ -1,4 +1,5 @@
 import type { RideInput } from "../sim/ride/bike";
+import { GearPedal } from "./gear-pedal";
 import { nextLever, nextThrottle } from "./lever-ramp";
 import type { Sensitivity } from "./sensitivity";
 import { nextSteer } from "./steer-ramp";
@@ -30,6 +31,9 @@ export class Controls {
   /** Degrees the phone is turned now, or null before a sensor reports. */
   tilt: number | null = null;
   isStanding = false;
+  /** Whether the rider picks the gears with `gearPedal`. */
+  isManual = false;
+  readonly gearPedal = new GearPedal();
   private steerPad: HTMLElement | null = null;
   private steerTouch: SteerTouch | null = null;
   private throttleTouch: ThrottleTouch | null = null;
@@ -125,6 +129,9 @@ export class Controls {
     }, seconds);
     input.isLifting = this.isHeld("lift");
     input.isClutchIn = this.isHeld("clutch");
+    const gearLever = this.gearPedal.read(seconds);
+    if (this.isManual) input.gearLever = gearLever;
+    else delete input.gearLever;
     input.isBackingUp = this.isHeld("backUp");
     input.isStanding = this.isStanding;
     return { ...input };
@@ -170,6 +177,7 @@ export class Controls {
 
   private releaseAll(): void {
     this.heldKeys.clear();
+    this.gearPedal.release();
     this.releaseTouches();
   }
 

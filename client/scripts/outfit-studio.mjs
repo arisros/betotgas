@@ -56,7 +56,7 @@ await page.evaluate(async (shotPositions) => {
   stage.scene.add(ground);
 
   const models = await loadModels(() => {});
-  const flatRoad = { at: () => ({ grade: 0, heading: 0 }), toWorld: () => ({ x: 0, y: 0, z: 0 }), bumpHeight: () => 0 };
+  const flatRoad = { route: { id: "puncak" }, at: () => ({ grade: 0, heading: 0 }), toWorld: () => ({ x: 0, y: 0, z: 0 }), bumpHeight: () => 0 };
   const parked = {
     s: 0, d: 0, heading: 0, lean: 0, speed: 0, steer: 0, frontHeight: 0, rearHeight: 0,
     wheelie: 0, standing: 0, isBraking: false, isFallen: false,

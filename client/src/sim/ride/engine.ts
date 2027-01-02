@@ -10,6 +10,16 @@ const CLUTCH_IN_SECONDS = 0.07;
 const CLUTCH_OUT_SECONDS = 0.16;
 const PUSH_ON_SECONDS = 1;
 const EASE_OFF_SECONDS = 3;
+const CALL_FOR_HELP_SECONDS = 0.3;
+/** Share of the brake lever from which the engine may help fully. */
+const HELPS_FROM_LEVER = 0.25;
+/** Metres per second squared at which a stop is hard. */
+const HARD_STOP = { from: 4, fully: 6 };
+/** Share of their force that hot brakes have lost. */
+const WEAK_BRAKES = { from: 0.05, fully: 0.25 };
+const STEEP_DESCENT = { from: 0.04, fully: 0.1 };
+/** Extra engine speed of a scooter whose engine helps the brakes. */
+const HELPING_ENGINE_SPEED = 0.55;
 /** Metres per second below which the engine would stall without the clutch. */
 const STALL_SPEED = 1;
 const FREE_REV_PER_SECOND = 2.4;
@@ -29,6 +39,14 @@ const FULL_MOTOR_BRAKE_SPEED = 5;
 /** Engine speed at which the rider shifts. The gap between the two keeps the gearbox from hunting. */
 const SHIFT_UP = { cruising: 0.52, fullThrottle: 0.93 };
 const SHIFT_DOWN = { cruising: 0.38, fullThrottle: 0.78 };
+/** Share of the limiter from which the engine gives its full power. Below it a gear pulls evenly, so a tall one pulls weakly. */
+const FULL_POWER_FROM = 0.75;
+/** Share of the limiter over which the spark is cut. */
+const LIMITER_CUTS = { from: 0.98, fully: 1.02 };
+/** Metres per second squared for each whole share that the road turns the engine past the limiter. */
+const OVER_REV_DRAG = 14;
+/** Metres per second squared for a whole range of revs that the engine is short of when the clutch closes. */
+const REV_GAP_DRAG = 9;
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
@@ -49,9 +67,16 @@ export function isShiftingUp(engineSpeed: number, gear: number, speed: number, t
   return !tuning.hasSteplessGearbox && gear > 0 && engineSpeed > gearedEngineSpeed(gear, speed, tuning) + SHIFT_IS_DONE_WITHIN;
 }
 
-/** How hard the rider means to ride. It lags behind the throttle, so blipping it does not change gear. */
-export function nextEffort(effort: number, throttle: number, seconds: number): number {
-  return clamp(throttle, effort - seconds / EASE_OFF_SECONDS, effort + seconds / PUSH_ON_SECONDS);
+/** From 0 to 1, how much the rider wants the engine to help the brakes: in a hard stop, with hot brakes or down a steep hill. */
+export function engineHelp(lever: number, slowing: number, brakeFade: number, grade: number): number {
+  const ramp = (value: number, { from, fully }: { from: number; fully: number }) => clamp((value - from) / (fully - from), 0, 1);
+  return Math.min(lever / HELPS_FROM_LEVER, 1) * Math.max(ramp(slowing, HARD_STOP), ramp(brakeFade, WEAK_BRAKES), ramp(-grade, STEEP_DESCENT));
+}
+
+/** How hard the rider means to ride. It lags behind the throttle, so blipping it does not change gear. Calling for `help` is quicker. */
+export function nextEffort(effort: number, throttle: number, seconds: number, help = 0): number {
+  const eased = clamp(throttle, effort - seconds / EASE_OFF_SECONDS, effort + seconds / PUSH_ON_SECONDS);
+  return Math.max(eased, Math.min(help, effort + seconds / CALL_FOR_HELP_SECONDS));
 }
 
 /** Index of the gear after one step. The rider shifts early when cruising and late when riding hard. */
@@ -62,6 +87,13 @@ export function nextGear(gear: number, effort: number, speed: number, tuning: Bi
   if (!isLast && engineSpeedIn(gear) > SHIFT_UP.cruising + effort * (SHIFT_UP.fullThrottle - SHIFT_UP.cruising)) return gear + 1;
   if (gear > 0 && engineSpeedIn(gear - 1) < SHIFT_DOWN.cruising + effort * (SHIFT_DOWN.fullThrottle - SHIFT_DOWN.cruising)) return gear - 1;
   return gear;
+}
+
+/** The gear after the rider's foot moves the pedal from `heldBefore` to `lever`. Each press is one gear, and a stop ends in first. */
+export function pickedGear(gear: number, lever: number, heldBefore: number, speed: number, { gearSpeeds }: BikeTuning): number {
+  if (speed < STALL_SPEED) return 0;
+  const isPress = lever !== 0 && lever !== heldBefore;
+  return isPress ? clamp(gear + Math.sign(lever), 0, gearSpeeds.length - 1) : gear;
 }
 
 /** Seconds left of the last gear change, above zero for a higher gear and below it for a lower one. */
@@ -86,13 +118,13 @@ export function nextClutch(
   return clamp(wanted, clutch - seconds / CLUTCH_OUT_SECONDS, clutch + seconds / CLUTCH_IN_SECONDS);
 }
 
-function steplessEngineSpeed(throttle: number, speed: number, grade: number, { gearSpeeds }: BikeTuning): number {
+function steplessEngineSpeed(throttle: number, speed: number, grade: number, { gearSpeeds }: BikeTuning, help: number): number {
   const slowest = speed / gearSpeeds.at(-1)!;
   const fastest = speed / gearSpeeds[0]!;
   const wanted =
     throttle > 0
       ? CRUISE_ENGINE_SPEED + throttle * (FULL_THROTTLE_ENGINE_SPEED - CRUISE_ENGINE_SPEED)
-      : CRUISE_ENGINE_SPEED + Math.max(-grade, 0) * DESCENT_ENGINE_SPEED;
+      : CRUISE_ENGINE_SPEED + Math.max(Math.max(-grade, 0) * DESCENT_ENGINE_SPEED, help * HELPING_ENGINE_SPEED);
   return clamp(wanted, slowest, Math.max(fastest, throttle * CLUTCH_SLIP_ENGINE_SPEED));
 }
 
@@ -102,14 +134,14 @@ function steplessEngineSpeed(throttle: number, speed: number, grade: number, { g
  */
 export function nextEngineSpeed(
   engineSpeed: number, gear: number, throttle: number, speed: number, grade: number, tuning: BikeTuning, seconds: number,
-  isBiting = false,
+  isBiting = false, help = 0,
 ): number {
   if (tuning.isElectric) return clamp(speed / tuning.gearSpeeds[0]!, 0, 1);
   const slipping = throttle * CLUTCH_SLIP_ENGINE_SPEED;
   let target = slipping;
   if (!clutchIsOpen(speed, tuning)) {
     target = tuning.hasSteplessGearbox
-      ? steplessEngineSpeed(throttle, speed, grade, tuning)
+      ? steplessEngineSpeed(throttle, speed, grade, tuning, help)
       : Math.max(gearedEngineSpeed(gear, speed, tuning), gear === 0 ? slipping : 0);
   }
   const fall = isBiting ? BITE_DROP_PER_SECOND : tuning.hasSteplessGearbox ? STEP_DOWN_PER_SECOND : SHIFT_DROP_PER_SECOND;
@@ -138,6 +170,28 @@ export function kickGear(speed: number, tuning: BikeTuning): number {
 export function engineBrakingShare(engineSpeed: number, throttle: number, speed: number, tuning: BikeTuning): number {
   if (tuning.isElectric) return (1 - throttle) * clamp(speed / FULL_MOTOR_BRAKE_SPEED, 0, 1);
   return clutchIsOpen(speed, tuning) ? 0 : (1 - throttle) * engineSpeed;
+}
+
+/** Whether the lever is still in after pressing for a lower gear, when a blip of the throttle can match the revs. */
+export const isOpenForBlip = (shift: number) => shift < -CLUTCH_OUT_SECONDS;
+
+/** Metres per second squared that the rear wheel loses while it pulls a slow engine up to the revs of the gear. */
+export function revGapDrag(engineSpeed: number, gear: number, throttle: number, speed: number, tuning: BikeTuning): number {
+  if (clutchIsOpen(speed, tuning)) return 0;
+  return Math.max(gearedEngineSpeed(gear, speed, tuning) - engineSpeed - SHIFT_IS_DONE_WITHIN, 0) * REV_GAP_DRAG * (1 - throttle);
+}
+
+/** Metres per second squared that too low a gear drags the rear wheel back, on top of the usual engine braking. */
+export function overRevDrag(engineSpeed: number, gear: number, speed: number, { gearSpeeds }: BikeTuning): number {
+  return Math.max(speed / gearSpeeds[gear]! - 1, 0) * OVER_REV_DRAG * engineSpeed;
+}
+
+/** Metres per second squared at full throttle in a picked gear. */
+export function gearedDrive(gear: number, speed: number, tuning: BikeTuning): number {
+  const revs = speed / tuning.gearSpeeds[gear]!;
+  const pull = tuning.power / (Math.max(revs, FULL_POWER_FROM) * tuning.gearSpeeds[gear]!);
+  const spark = clamp((LIMITER_CUTS.fully - revs) / (LIMITER_CUTS.fully - LIMITER_CUTS.from), 0, 1);
+  return Math.min(tuning.maxDrive, pull) * spark;
 }
 
 /** Metres per second squared at full throttle. An electric motor pulls hardest from a standstill and is spent at its top speed. */

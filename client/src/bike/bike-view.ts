@@ -27,6 +27,7 @@ import { Pedals } from "./pedals";
 import { RunningGear } from "./running-gear";
 import { Suspension } from "./suspension";
 import { Tank } from "./tank";
+import { plateText } from "./plate";
 import { TextPanel } from "./text-panel";
 import { Thrown } from "./thrown";
 
@@ -134,6 +135,9 @@ export class BikeView {
   private readonly handsFree = new HandsFree();
   private readonly plate = new TextPanel(0.23, 0.092, "#15181a", "#f4f1e6");
   private readonly dashboard: Dashboard;
+  /** The rider's own words, and what a made up number grows from. */
+  private readonly chosenPlate: { number: string; name: string };
+  private plateRoute: string | undefined;
   private readonly tank = new Tank();
   private readonly clock = new Clock();
   readonly lights: Lights;
@@ -236,7 +240,7 @@ export class BikeView {
     const { plate, wheelRadius } = this.fit;
     this.plate.mesh.position.set(...plate.position);
     this.plate.mesh.rotation.x = plate.tilt;
-    this.plate.show(look.plate || name || "BETOT");
+    this.chosenPlate = { number: look.plate, name };
 
     const bike = new THREE.Group();
     bike.position.set(0, -wheelRadius, -this.wheelbase / 2);
@@ -248,6 +252,16 @@ export class BikeView {
       this.bodyShade = new BodyShade(bikeModels.near, this.near, bike, this.rider, this.ownMaterials, this.runningGear.materials);
       this.ownMaterials.push(...this.bodyShade.materials);
       this.root.userData.bodyShade = this.bodyShade.strength;
+    }
+    // Added last, so nothing above merges or shades it as a part of the model.
+    const { frontPlate } = this.fit;
+    if (frontPlate) {
+      const front = new THREE.Mesh(this.plate.mesh.geometry, this.plate.mesh.material);
+      const [x, y, z] = frontPlate.position;
+      front.position.set(-x, y, -z);
+      front.rotation.x = frontPlate.tilt;
+      this.near.add(front);
+      this.runningGear.carryInFront(front);
     }
     this.thrown = new Thrown(this.rider, bike);
     this.rubs = new Rubs(this.root, this.leaning, this.fit, this.wheelbase / 2, this.thrown);
@@ -272,6 +286,13 @@ export class BikeView {
   }
 
   update(pose: BikePose, road: Road, seconds: number, camera: THREE.Vector3, solids: readonly Solid[] = []): void {
+    if (road.route.id !== this.plateRoute) {
+      this.plateRoute = road.route.id;
+      const { number, validUntil } = plateText(this.chosenPlate.number, this.chosenPlate.name, this.plateRoute);
+      // A bicycle has no registration, so its board only carries the name.
+      if (this.fit.frontPlate) this.plate.show(number, validUntil);
+      else this.plate.show(this.chosenPlate.number || this.chosenPlate.name || "BETOT");
+    }
     const point = road.at(pose.s);
     const { x, y, z } = road.toWorld(pose.s, pose.d);
     this.root.position.set(x, y, z);

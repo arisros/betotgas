@@ -6,7 +6,7 @@ const RIDER = { s: 500, d: -1.6, speed: 15, heading: 0 };
 const NO_PUTU: Surroundings["putu"] = { s: 0, phase: "waiting", isActive: false };
 
 const vehicle = (changes: Partial<Vehicle>): Vehicle => ({
-  kind: "truck", direction: 1, d: -1.75, cruise: 7, look: 0, sticker: 0, place: 0, speed: 7, isBraking: false, isOnRoad: true, drift: 0,
+  kind: "truck", direction: 1, d: -1.75, cruise: 7, look: 0, sticker: 0, place: 0, speed: 7, isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0,
   ...changes,
 });
 /** Each vehicle with its distance ahead of the rider. */

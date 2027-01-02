@@ -35,6 +35,7 @@ export default {
     standsUpright: true,
     dashboard: { position: [0, 1.084, -0.291], tilt: -0.803, turnsWithBars: true },
     plate: { position: [0, 0.438, 0.895], tilt: -0.515 },
+    frontPlate: { position: [0, 0.58, -0.72], tilt: -0.35 },
     suspension: {
       rake: 0.245,
       armPivot: [0.255, -0.13],

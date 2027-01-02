@@ -71,6 +71,12 @@ export class RunningGear {
     this.move({ frontAxle: 0, rearAxle: 0, frontTyre: 0, rearTyre: 0 }, 0);
   }
 
+  /** Carries a part, placed in the model's frame, up and down with the front wheel. Call before the fork first moves. */
+  carryInFront(part: THREE.Object3D): void {
+    this.fork.updateWorldMatrix(true, true);
+    this.slider.attach(part);
+  }
+
   roll(metres: number): void {
     const { wheelRadius, frontWheelRadius = wheelRadius } = this.fit;
     this.frontWheel.rotation.x += metres / frontWheelRadius;

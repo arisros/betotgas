@@ -1,6 +1,6 @@
 import type { Road, Surface } from "../road/road";
 import { pegScrape, type RideInput, type RideState } from "./bike";
-import { engineBrakingShare, gearPedal, isShiftingUp } from "./engine";
+import { engineBrakingShare, gearPedal, isOpenForBlip, isShiftingUp } from "./engine";
 import type { BikeTuning } from "./tuning";
 
 /** What the bike is doing, for sound, effects and displays. Shares run from 0 to 1. */
@@ -19,6 +19,9 @@ export interface Telemetry {
   gearPedal: number;
   frontBrake: number;
   rearBrake: number;
+  /** How hot each brake is. It loses force above `FADE_START`, and 1 is as hot as it gets. */
+  frontBrakeHeat: number;
+  rearBrakeHeat: number;
   /** 0 is full grip and 1 is a lost tyre. */
   frontSlip: number;
   rearSlip: number;
@@ -47,16 +50,19 @@ export function telemetryOf(state: RideState, input: RideInput, road: Road, tuni
   const speed = Math.abs(state.speed);
   const isRiding = state.crashSecondsLeft === 0;
   const throttle = isRiding ? share(input.throttle) : 0;
-  const isShifting = state.biteSecondsLeft === 0 && isShiftingUp(state.engineSpeed, state.gear, speed, tuning);
+  const isOpen = state.isClutchIn || (input.gearLever !== undefined && isOpenForBlip(state.shift));
+  const isShifting = !isOpen && state.biteSecondsLeft === 0 && isShiftingUp(state.engineSpeed, state.gear, speed, tuning);
   return {
     speed,
     engineSpeed: state.engineSpeed,
     engineLoad: isShifting ? 0 : throttle,
-    engineBraking: isRiding && !isShifting && !state.isClutchIn ? engineBrakingShare(state.engineSpeed, throttle, speed, tuning) : 0,
+    engineBraking: isRiding && !isShifting && !isOpen ? engineBrakingShare(state.engineSpeed, throttle, speed, tuning) : 0,
     clutch: state.clutch,
     gearPedal: gearPedal(state.shift),
     frontBrake: share(input.frontBrake),
     rearBrake: share(input.rearBrake),
+    frontBrakeHeat: state.frontHeat,
+    rearBrakeHeat: state.rearHeat,
     frontSlip: state.frontSlide,
     rearSlip: state.rearSlide,
     frontLock: isRiding ? state.frontLock : 0,

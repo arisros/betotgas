@@ -1,5 +1,6 @@
 import { BARRIER_OFFSET, type Road } from "../road/road";
 import { KINDS, type Vehicle, type VehicleKind } from "./fleet";
+import { glide } from "./sideways";
 import { lineToStopAt } from "./signals";
 import type { RoadUser } from "./traffic";
 
@@ -34,9 +35,11 @@ const NEAREST_ENTRY = 150;
 const LOST_BEHIND = 600;
 const ENTRY_ROOM = 25;
 
+/** An overtaker is in a hurry, so it swerves more sharply. Metres per second squared. */
+const SHARP = 12;
 /** Drivers ahead of an overtaker move over this far, towards their verge. */
 const MOVE_OVER = 1.25;
-const MOVE_OVER_PER_SECOND = 1.6;
+const MOVE_OVER_PER_SECOND = 1.2;
 const MOVE_OVER_AHEAD = 150;
 
 /** How one kind of overtaker drives. */
@@ -89,7 +92,7 @@ export abstract class Overtaker {
   constructor(protected readonly road: Road, private readonly style: DrivingStyle) {
     this.vehicle = {
       kind: style.kind, direction: 1, d: -KINDS[style.kind].laneOffset, cruise: style.easySpeed, look: 0, sticker: 0,
-      place: 0, speed: 0, isBraking: false, isOnRoad: false, drift: 0,
+      place: 0, speed: 0, isBraking: false, isOnRoad: false, sideSpeed: 0, drift: 0,
     };
   }
 
@@ -204,11 +207,14 @@ export abstract class Overtaker {
   /** Never sideways into something that is alongside. */
   private steer(seconds: number, others: readonly Obstacle[], line: number): void {
     const { vehicle } = this;
-    const d = vehicle.d + Math.sign(line - vehicle.d) * Math.min(Math.abs(line - vehicle.d), this.style.steer * seconds);
+    const { d, sideSpeed } = glide(vehicle, line, seconds, this.style.steer, SHARP);
+    // Like a look in the mirror: it does not swing out just ahead of one that comes up faster.
+    const roomFor = (other: Obstacle) => this.halfLength + other.halfLength + 1 +
+      (other.isRider || other.s >= this.s ? 0 : Math.max(other.speed - vehicle.speed, 0) * 1);
     const isBlocked = others.some((other) =>
-      Math.abs(other.s - this.s) < this.halfLength + other.halfLength + 1 &&
+      Math.abs(other.s - this.s) < roomFor(other) &&
       Math.abs(other.d - d) < this.reachOf(other) && Math.abs(other.d - d) < Math.abs(other.d - vehicle.d));
-    if (!isBlocked) vehicle.d = d;
+    Object.assign(vehicle, isBlocked ? { sideSpeed: 0 } : { d, sideSpeed });
   }
 
   private enter(riders: readonly RoadUser[], vehicles: readonly Vehicle[]): void {
@@ -221,7 +227,7 @@ export abstract class Overtaker {
     if (isTaken) return;
     const rider = riders.find((one) => one.s === rearmost)!;
     const speed = Math.min(Math.max(rider.speed + this.style.closingNear, this.style.slowestChase), this.style.fastest);
-    Object.assign(this.vehicle, { place, speed, d: -KINDS[this.style.kind].laneOffset, drift: 0, isOnRoad: true, isBraking: false });
+    Object.assign(this.vehicle, { place, speed, d: -KINDS[this.style.kind].laneOffset, sideSpeed: 0, drift: 0, isOnRoad: true, isBraking: false });
   }
 
   protected isGone(riders: readonly RoadUser[]): boolean {
@@ -251,13 +257,13 @@ export function moveOver(
   const other = obstacleOfVehicle(road, vehicle);
   const isInTheWay = overtakers.some((one) => one.isComingFor({ s: other.s, direction, halfLength: other.halfLength }));
   const offset = isInTheWay ? Math.min(laneOffset + MOVE_OVER, BARRIER_OFFSET - width / 2 - 0.2) : laneOffset;
-  const change = -direction * offset - vehicle.d;
-  if (change === 0) return;
-  const d = vehicle.d + Math.sign(change) * Math.min(Math.abs(change), MOVE_OVER_PER_SECOND * seconds);
+  const line = -direction * offset;
+  if (line === vehicle.d && vehicle.sideSpeed === 0) return;
+  const { d, sideSpeed } = glide(vehicle, line, seconds, MOVE_OVER_PER_SECOND);
   const near = [...riders.map(obstacleOfRider)];
   for (const one of overtakers) if (one.vehicle.isOnRoad) near.push(obstacleOfVehicle(road, one.vehicle));
   const isBlocked = near.some((one) =>
     Math.abs(one.s - other.s) < one.halfLength + length / 2 + 1 &&
     Math.abs(one.d - d) < one.halfWidth + width / 2 + BESIDE_VEHICLE && Math.abs(one.d - d) < Math.abs(one.d - vehicle.d));
-  if (!isBlocked) vehicle.d = d;
+  Object.assign(vehicle, isBlocked ? { sideSpeed: 0 } : { d, sideSpeed });
 }

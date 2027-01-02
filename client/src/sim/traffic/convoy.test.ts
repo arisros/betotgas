@@ -25,7 +25,7 @@ function convoyAhead(gap: number, riderSpeed = 14): { traffic: Traffic; user: Ro
   traffic.convoy.vehicles.forEach((scooter, index) => {
     Object.assign(scooter, {
       isOnRoad: true, place: user.s + gap + (traffic.convoy.vehicles.length - 1 - index) * 6.2 - BUKIT_KOPI.start,
-      speed: 9.2, d: -0.82 + (index % 2 === 0 ? 0.08 : -0.08), drift: 0, isBraking: false,
+      speed: 9.2, d: -0.82 + (index % 2 === 0 ? 0.08 : -0.08), sideSpeed: 0, drift: 0, isBraking: false,
     });
   });
   return { traffic, user };
@@ -84,7 +84,7 @@ test("the convoy retreats back to the left lane when oncoming traffic approaches
   const frontS = Math.max(...traffic.convoy.vehicles.map((scooter) => traffic.convoy.sOf(scooter)));
   const oncoming: Vehicle = {
     kind: "angkot", direction: -1, d: KINDS.angkot.laneOffset, cruise: 9, look: 0, sticker: 0,
-    place: BUKIT_KOPI.end - (frontS + 80), speed: 9, isBraking: false, isOnRoad: true, drift: 0,
+    place: BUKIT_KOPI.end - (frontS + 80), speed: 9, isBraking: false, isOnRoad: true, sideSpeed: 0, drift: 0,
   };
   traffic.vehicles.push(oncoming);
 
@@ -127,4 +127,15 @@ test("riding into a convoy scooter causes a crash", () => {
     state = watch.check(state, vehicles, vehicles.map((vehicle) => traffic.shownAt(vehicle)));
   }
   expect(state.crashes).toBe(1);
+});
+
+test("a phone that follows another blinks before the convoy swings out", () => {
+  const { traffic, user } = convoyAhead(60);
+  const { convoy } = traffic;
+  const states = convoy.vehicles.map(({ place, speed, d }) => [place, speed, d] as const);
+  convoy.correct(states, true, 5);
+  for (let step = 0; step < 60; step++) convoy.step(1 / 60, [user], [], false, 0);
+  expect(Math.max(...convoy.vehicles.map(({ d }) => d))).toBeLessThan(-0.5);
+  for (let step = 0; step < 180; step++) convoy.step(1 / 60, [user], [], false, 0);
+  expect(convoy.vehicles[0]!.d).toBeGreaterThan(0);
 });

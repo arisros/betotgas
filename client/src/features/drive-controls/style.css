@@ -49,10 +49,27 @@
 #controls > :is(#front-brake, #rear-brake) .icon { width: 2.2em; height: 2.2em; }
 #controls > #lift { --size: 64px; right: calc(var(--right) + 98px); margin-bottom: 86px; }
 #controls > #horn { --size: 52px; right: calc(var(--right) + 18px); margin-bottom: 116px; font-size: 1.05rem; }
+/* A bike with gears has no lift button, so its gears stand there. */
+#controls > .gear { --size: 56px; --gear-bottom: 86px; right: calc(var(--right) + 102px); margin-bottom: var(--gear-bottom); }
+#controls > #gear-up { margin-bottom: calc(var(--gear-bottom) + 64px); }
+/* The gear in use, beside the gap between the two buttons. */
+#gear-down::before {
+  content: attr(data-gear);
+  position: absolute;
+  right: calc(100% + 6px);
+  top: -4px;
+  transform: translateY(-50%);
+  color: var(--paper);
+  font: italic 800 1.75rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--readable);
+}
+#controls > .gear:active { background: var(--paper); border-color: var(--paper); color: var(--asphalt); }
 #controls > :is(#stand, #back-up) { --size: 64px; left: calc(var(--left) + 88px); }
 /* The left thumb pulls the clutch while the right one holds the throttle. */
 #controls > #clutch { --size: 72px; left: calc(var(--left) + 164px); }
 #clutch::before,
+:is(#front-brake, #rear-brake)::before,
 #stand.sprints::before {
   content: "";
   position: absolute;
@@ -62,6 +79,12 @@
   mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
   pointer-events: none;
 }
+/* The heat of the brake, red once it loses force. */
+:is(#front-brake, #rear-brake)::before {
+  background: conic-gradient(from 180deg, var(--heat-colour, var(--paper)) calc(var(--heat, 0) * 100%), rgb(28 20 22 / 0.45) 0);
+  opacity: var(--heat-opacity, 0);
+}
+.fades { --heat-colour: #e2473d; }
 /* The breath that is left for a sprint. */
 #stand.sprints::before { background: conic-gradient(var(--paper) calc(var(--breath, 1) * 100%), transparent 0); }
 
@@ -110,6 +133,7 @@
   #controls > :is(#stand, #back-up) { left: var(--left); margin-bottom: 84px; }
   #controls > #clutch { left: calc(var(--left) + 74px); margin-bottom: 84px; }
   #controls > #lift { right: calc(var(--right) + 122px); margin-bottom: 84px; }
+  #controls > .gear { --gear-bottom: 84px; right: calc(var(--right) + 122px); }
   #controls > #horn { right: var(--right); bottom: 56vh; bottom: 56dvh; margin-bottom: 0; }
   #steer-pad span { width: 128px; height: 40px; bottom: calc(51vh + 54px); bottom: calc(51dvh + 54px); line-height: 37px; }
   #steer-pad span::before, #steer-pad span::after { top: 13px; left: 16px; width: 11px; height: 11px; }
@@ -129,6 +153,7 @@
 @media (max-height: 460px) and (min-width: 560px) and (max-width: 799px) {
   #controls > #front-brake { right: var(--right); margin-bottom: 112px; }
   #controls > #lift { right: calc(var(--right) + 86px); margin-bottom: 124px; }
+  #controls > .gear { --gear-bottom: 24px; right: calc(var(--right) + 112px); }
   #controls > #horn { right: var(--right); margin-bottom: 194px; }
   #steer-pad span { top: calc(var(--top) + 172px); bottom: auto; left: calc(var(--left) + 132px); }
 }
@@ -144,17 +169,17 @@
 
 /* Minimal: gas, the two brakes and the clutch of a bike that has one, faint and without words. A bicycle keeps its sprint. */
 body.is-minimal #controls > :is(#horn, #lift, #stand:not(.sprints)) { display: none; }
-body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #clutch, #back-up) { font-size: 0; }
+body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #clutch, #back-up, .gear) { font-size: 0; }
 body.is-minimal #controls > :is(#front-brake, #rear-brake, #clutch) { --size: 66px; }
 body.is-minimal #controls > #back-up { --size: 52px; }
 body.is-minimal #controls > #throttle { --size: 96px; }
-body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #clutch, #back-up):not(.held) {
+body.is-minimal #controls > :is(#throttle, #front-brake, #rear-brake, #clutch, #back-up, .gear):not(.held, :active) {
   background: rgb(28 20 22 / 0.3);
   border-color: rgb(255 233 207 / 0.26);
   color: rgb(255 233 207 / 0.9);
 }
 body.is-minimal #controls > :is(#front-brake, #rear-brake, #clutch) .icon { width: 30px; height: 30px; }
-body.is-minimal #controls > #back-up .icon { width: 24px; height: 24px; }
+body.is-minimal #controls > :is(#back-up, .gear) .icon { width: 24px; height: 24px; }
 body.is-minimal #controls > #throttle .icon { width: 42px; height: 42px; }
 /* Right above the rear brake, where the left thumb already is. */
 @media (max-height: 460px) and (min-width: 560px) {
