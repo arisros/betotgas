@@ -1,0 +1,73 @@
+# A small pickup that sells tahu bulat: a fryer and a glass case under a canopy, and a loudspeaker on the cab. The design is our own.
+def paint(m) = m | mat("paint", color=(0.75,0.75,0.72), roughness=0.4)
+def pane(m) = m | mat("pane", color=(0.15,0.22,0.28), roughness=0.15)
+def dark(m) = m | mat("dark", color=(0.07,0.07,0.075), roughness=0.8)
+def metal(m) = m | mat("metal", color=(0.42,0.43,0.44), metallic=0.4, roughness=0.6)
+def tofu(m) = m | mat("tofu", color=(0.86,0.56,0.16), roughness=0.8)
+def red(m) = m | mat("canopy", color=(0.74,0.10,0.08), roughness=0.8)
+def cream(m) = m | mat("cream", color=(0.92,0.86,0.68), roughness=0.8)
+def skin(m) = m | mat("skin", color=(0.55,0.36,0.25), roughness=0.9)
+def trim(m) = m | mat("trim", color=(0.82,0.80,0.72), roughness=0.7)
+
+_cab = extrude2d([(-2.18,0.36),(-0.42,0.36),(-0.42,1.70),(-0.52,1.78),(-1.18,1.78),(-1.30,1.72),(-1.72,1.14),(-2.14,1.02),(-2.20,0.86)],-0.80,0.80,plane="yz")
+cab = _cab | bevel(all,0.035,segs=1) | cut(cyl(0.36,3,segs=12,axis="x",at=(0,-1.42,0.30))) | intersect(extrude2d([(-0.800,-1.990),(-0.771,-2.100),(-0.690,-2.181),(-0.580,-2.210),(0.580,-2.210),(0.690,-2.181),(0.771,-2.100),(0.800,-1.990),(0.800,-0.450),(0.793,-0.425),(0.775,-0.407),(0.750,-0.400),(-0.750,-0.400),(-0.775,-0.407),(-0.793,-0.425),(-0.800,-0.450)],0,4,plane="xy")) | intersect(extrude2d([(-0.820,-0.500),(0.820,-0.500),(0.820,1.580),(0.793,1.680),(0.720,1.753),(0.620,1.780),(-0.620,1.780),(-0.720,1.753),(-0.793,1.680),(-0.820,1.580)],-7,7,plane="xz")) | paint()
+windscreen = extrude2d([(-1.725,1.17),(-1.325,1.70),(-1.295,1.69),(-1.695,1.16)],-0.68,0.68,plane="yz") | pane()
+cab_windows = [extrude2d([(-1.55,1.16),(-0.60,1.16),(-0.60,1.63),(-1.22,1.63)],s*0.80-0.012,s*0.80+0.012,plane="yz") for s in [-1,1]] | pane()
+rear_window = box(1.10,0.02,0.36,at=(0,-0.415,1.42)) | pane()
+grille = box(0.80,0.03,0.14,at=(0,-2.19,0.76)) | dark()
+bumper = box(1.62,0.12,0.18,at=(0,-2.20,0.46)) | trim()
+lamps = [box(0.26,0.05,0.15,at=(s*0.50,-2.185,0.78)) for s in [-1,1]] | mat("lamp", color=(0.95,0.92,0.80), roughness=0.2)
+mirrors = [box(0.12,0.10,0.16,at=(s*0.86,-1.48,1.22)) for s in [-1,1]] | dark()
+
+chassis = box(1.10,2.60,0.14,at=(0,0.90,0.44)) | dark()
+floor = box(1.60,2.60,0.08,at=(0,0.90,0.62)) | metal()
+bed_sides = union([box(0.05,2.60,0.30,at=(s*0.80,0.90,0.80)) for s in [-1,1]]+[box(1.60,0.05,0.30,at=(0,2.18,0.80)),box(1.60,0.05,0.34,at=(0,-0.36,0.82))]) | paint()
+posts = union([box(0.045,0.045,1.42,at=(s*0.77,y,1.63)) for s in [-1,1] for y in [-0.34,2.15]]) | metal()
+
+# The canopy is striped along its length, with a scalloped valance on both sides.
+ROOF = [(-0.90,2.28),(-0.45,2.46),(0.45,2.46),(0.90,2.28),(0.90,2.32),(0.46,2.51),(-0.46,2.51),(-0.90,2.32)]
+def strip(i) = extrude2d(ROOF,-0.48+i*0.40,-0.08+i*0.40,plane="xz")
+def flap(i) = union([extrude2d([(-0.48+i*0.40,2.31),(-0.48+i*0.40,2.16),(-0.38+i*0.40,2.10),(-0.18+i*0.40,2.10),(-0.08+i*0.40,2.16),(-0.08+i*0.40,2.31)],s*0.90-0.012,s*0.90+0.012,plane="yz") for s in [-1,1]])
+canopy_red = union([strip(i) for i in [0,2,4,6]]+[flap(i) for i in [0,2,4,6]]) | red()
+canopy_cream = union([strip(i) for i in [1,3,5]]+[flap(i) for i in [1,3,5]]) | cream()
+
+# The fryer stands at the back, the glass case with fried tofu behind the cab.
+counter = box(1.40,0.84,0.34,at=(0,1.62,0.83)) | metal()
+wok = [cyl(0.24,0.08,segs=12,axis="z",at=(-0.26,1.62,1.03)),cyl(0.36,0.10,segs=12,axis="z",at=(-0.26,1.62,1.11))] | dark()
+oil = cyl(0.33,0.02,segs=10,axis="z",at=(-0.26,1.62,1.165)) | mat("oil", color=(0.62,0.38,0.08), roughness=0.2)
+def ball(x,y,z) = sphere(0.055,segs=6,rings=3,at=(x,y,z))
+frying = union([ball(-0.26+p[0],1.62+p[1],1.185) for p in [(0,0),(0.15,0.05),(-0.14,0.08),(0.04,0.17),(-0.05,-0.16),(0.17,-0.12),(-0.19,-0.07)]]) | smooth(80) | tofu()
+tray = box(0.52,0.62,0.05,at=(0.38,1.62,1.03)) | metal()
+drained = union([ball(0.22+i*0.11,1.42+j*0.13,1.10) for i in range(4) for j in range(4)]) | smooth(80) | tofu()
+gas = union([cyl(0.15,0.36,segs=10,axis="z",at=(-0.55,0.98,0.84)),cyl(0.07,0.10,segs=8,axis="z",at=(-0.55,0.98,1.06))]) | mat("gas", color=(0.16,0.42,0.20), roughness=0.5)
+case_base = box(1.30,0.50,0.32,at=(0,0.02,0.82)) | cream()
+case_frame = union([box(0.03,0.03,0.50,at=(s*0.63,y,1.23)) for s in [-1,1] for y in [-0.21,0.25]]+[box(1.32,0.52,0.03,at=(0,0.02,1.49))]) | metal()
+pile = union([ball(-0.52+i*0.17,-0.08+j*0.16,1.03+(0.09 if (i+j)%2==0 else 0)) for i in range(7) for j in range(2)]) | smooth(80) | tofu()
+
+# The seller stands beside the fryer and holds on to a post.
+legs = union([box(0.13,0.16,0.62,at=(0.20+s*0.09,0.86,0.97)) for s in [-1,1]]) | mat("trousers", color=(0.16,0.19,0.28), roughness=0.95)
+shirt = union([loft([(1.24,[(0.03,0.76),(0.37,0.76),(0.37,0.96),(0.03,0.96)]),(1.72,[(-0.02,0.77),(0.42,0.77),(0.42,0.95),(-0.02,0.95)])])]+[tube([(0.40,0.86,1.66),(0.58,0.98,1.48)],0.055,segs=6),tube([(0.00,0.86,1.66),(-0.13,0.98,1.46)],0.055,segs=6)]) | mat("shirt", color=(0.90,0.62,0.10), roughness=0.95)
+apron = box(0.30,0.02,0.56,at=(0.20,0.975,1.34)) | red()
+arms = union([tube([(0.58,0.98,1.48),(0.74,1.20,1.62)],0.042,segs=6),tube([(-0.13,0.98,1.46),(-0.18,1.28,1.40)],0.042,segs=6),cyl(0.05,0.10,segs=6,axis="z",at=(0.20,0.86,1.76))]+[ellipsoid(0.092,0.11,0.125,segs=8,rings=6,at=(0.20,0.87,1.89)) | smooth(60)]) | skin()
+cap = union([cyl(0.105,0.07,segs=10,axis="z",at=(0.20,0.865,1.985)),box(0.15,0.11,0.015,at=(0.20,1.00,1.96))]) | red()
+ladle = tube([(-0.18,1.28,1.40),(-0.24,1.55,1.20)],0.012,segs=5) | metal()
+
+# Two horns of the loudspeaker on the cab, one to the front and one to the back.
+def horn(s) = [cyl(r[0],0.08,segs=12,axis="y",at=(0,-0.84+s*r[1],1.97)) for r in [(0.05,0.10),(0.08,0.17),(0.12,0.24),(0.17,0.31)]]
+horns = horn(1)+horn(-1) | trim()
+horn_mouths = [cyl(0.13,0.01,segs=12,axis="y",at=(0,-0.84+s*0.352,1.97)) for s in [-1,1]] | dark()
+horn_stand = [box(0.10,0.16,0.20,at=(0,-0.84,1.87)),cyl(0.055,0.20,segs=8,axis="y",at=(0,-0.84,1.97))] | dark()
+# The client paints the name on these boards.
+back_board = box(1.50,0.03,0.40,at=(0,2.235,0.0)) | move(0,0,1.0) | cream()
+
+rear_beam = box(1.60,0.10,0.14,at=(0,2.20,0.50)) | trim()
+plate = box(0.40,0.02,0.13,at=(0,2.26,0.50)) | dark()
+turn_lamps = [box(0.10,0.04,0.14,at=(s*0.56,2.215,0.80)) for s in [-1,1]] | mat("amber", color=(0.90,0.42,0.06), roughness=0.3)
+brake_lamps = [box(0.13,0.04,0.18,at=(s*0.70,2.215,0.80)) for s in [-1,1]] | mat("brake", color=(0.6,0.03,0.03), roughness=0.3)
+tyres = union([cyl(0.300,0.180,segs=20,axis="x",at=(-0.71,-1.42,0.3)),cyl(0.300,0.180,segs=20,axis="x",at=(-0.71,1.25,0.3)),cyl(0.300,0.180,segs=20,axis="x",at=(0.71,-1.42,0.3)),cyl(0.300,0.180,segs=20,axis="x",at=(0.71,1.25,0.3))]) | dark()
+rims = union([cyl(0.186,0.196,segs=14,axis="x",at=(-0.71,-1.42,0.3)),cyl(0.186,0.196,segs=14,axis="x",at=(-0.71,1.25,0.3)),cyl(0.186,0.196,segs=14,axis="x",at=(0.71,-1.42,0.3)),cyl(0.186,0.196,segs=14,axis="x",at=(0.71,1.25,0.3))]) | metal()
+dishes = union([cyl(0.138,0.202,segs=14,axis="x",at=(-0.71,-1.42,0.3)),cyl(0.138,0.202,segs=14,axis="x",at=(-0.71,1.25,0.3)),cyl(0.138,0.202,segs=14,axis="x",at=(0.71,-1.42,0.3)),cyl(0.138,0.202,segs=14,axis="x",at=(0.71,1.25,0.3))]) | dark()
+hubs = union([cyl(0.066,0.224,segs=8,axis="x",at=(-0.71,-1.42,0.3)),cyl(0.066,0.224,segs=8,axis="x",at=(-0.71,1.25,0.3)),cyl(0.066,0.224,segs=8,axis="x",at=(0.71,-1.42,0.3)),cyl(0.066,0.224,segs=8,axis="x",at=(0.71,1.25,0.3))]) | metal()
+fenders = union([(cyl(0.400,0.060,segs=20,axis="x",at=(-0.8,-1.42,0.3)) | cut(cyl(0.340,0.260,segs=20,axis="x",at=(-0.8,-1.42,0.3))) | cut(box(0.260,1.100,0.600,at=(-0.8,-1.42,0)))),(cyl(0.400,0.060,segs=20,axis="x",at=(-0.8,1.25,0.3)) | cut(cyl(0.340,0.260,segs=20,axis="x",at=(-0.8,1.25,0.3))) | cut(box(0.260,1.100,0.600,at=(-0.8,1.25,0)))),(cyl(0.400,0.060,segs=20,axis="x",at=(0.8,-1.42,0.3)) | cut(cyl(0.340,0.260,segs=20,axis="x",at=(0.8,-1.42,0.3))) | cut(box(0.260,1.100,0.600,at=(0.8,-1.42,0)))),(cyl(0.400,0.060,segs=20,axis="x",at=(0.8,1.25,0.3)) | cut(cyl(0.340,0.260,segs=20,axis="x",at=(0.8,1.25,0.3))) | cut(box(0.260,1.100,0.600,at=(0.8,1.25,0))))]) | dark()
+seams = union([box(0.012,0.012,0.72,at=(-0.802,-0.55,0.9)),box(0.012,0.012,0.72,at=(0.802,-0.55,0.9))]) | dark()
+handles = union([box(0.02,0.13,0.035,at=(-0.808,-0.72,1.06)),box(0.02,0.13,0.035,at=(0.808,-0.72,1.06))]) | metal()

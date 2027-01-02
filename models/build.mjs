@@ -79,6 +79,7 @@ const MAX_TRIANGLES = {
   truk_boks: 4000,
   truk_ayam: 5500,
   pikap_babi: 4500,
+  pikap_tahu_bulat: 5500,
   motor_warga: 2500,
   motor_ibu: 2500,
   gerobak_putu: 2500,

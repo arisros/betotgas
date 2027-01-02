@@ -2,6 +2,7 @@ import "@fontsource/kaushan-script/latin-400.css";
 import { BusHorn, SuvHorn } from "../../audio/bus-horn";
 import { TrafficVoices } from "../../audio/traffic-voices";
 import { PutuWhistle } from "../../audio/putu-whistle";
+import { TofuCall } from "../../audio/tofu-call";
 import type { Feature } from "../../game/feature";
 import type { Game } from "../../game/game";
 import { RideFlag } from "../../net/codec";
@@ -50,6 +51,7 @@ function mount(game: Game): void {
   const suvWarningSeconds = [0, 0];
   const engines = new TrafficVoices();
   const putuWhistle = new PutuWhistle();
+  const tofuCall = new TofuCall();
   let warningSeconds = 0;
   let convoyBlinkSeconds = 0;
   let traffic: Traffic;
@@ -71,6 +73,7 @@ function mount(game: Game): void {
     for (const horn of suvHorns) horn.update(false, 0, 0);
     engines.silence();
     putuWhistle.update(false, 0, 0, 0);
+    tofuCall.update(null);
   };
   const relativeToRider = (targetS: number, targetD: number) => {
     const rider = road.toWorld(game.ride.s, game.ride.d);
@@ -92,6 +95,9 @@ function mount(game: Game): void {
     busHorn.update(isWarning && isHonking, ahead, side);
     return isWarning && isFlashing;
   };
+  const nearestTofuPickup = (vehicles: readonly Vehicle[], places: readonly number[]) =>
+    vehicles.flatMap((vehicle, index) => vehicle.kind === "tofuPickup" && vehicle.isOnRoad ? [relativeToRider(places[index]!, vehicle.d)] : [])
+      .sort((a, b) => Math.hypot(a.ahead, a.side) - Math.hypot(b.ahead, b.side))[0] ?? null;
   /** The same for the SUVs. Returns the ones that flash their headlights now. */
   const signalSuvs = (seconds: number) => {
     const flashing = new Set<Vehicle>();
@@ -161,6 +167,7 @@ function mount(game: Game): void {
     const putuRel = traffic.putu.isActive ? relativeToRider(traffic.putu.s, traffic.putu.d) : { ahead: 0, side: 0 };
     const hearsPutu = game.screen === "ride" && !onFork && traffic.putu.isWhistling &&
       Math.hypot(putuRel.ahead, putuRel.side) <= PUTU_WHISTLE_REACH;
+    tofuCall.update(game.screen === "ride" && !onFork ? nearestTofuPickup(vehicles, places) : null);
     putuWhistle.update(hearsPutu, putuRel.ahead, putuRel.side, seconds);
     if (game.screen !== "ride") {
       contacts.reset();
