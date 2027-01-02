@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ROAD_SHADE, ROAD_SHADE_PARAMETERS, RoadShade, roadShadeUniforms } from "./road-shade";
 
 /**
  * What an object puts in `userData.grounding` to keep the light of the sky from under it. Its origin is on the
@@ -86,10 +87,10 @@ export function addGroundingToShaders(): void {
   const { ShaderChunk, ShaderLib } = THREE;
   if (ShaderChunk.lights_pars_begin.includes("groundedCount")) return;
   for (const { uniforms } of [ShaderLib.lambert, ShaderLib.standard, ShaderLib.physical]) {
-    Object.assign(uniforms, { grounded: { value: grounded }, groundedCount: { value: groundedCount } });
+    Object.assign(uniforms, { grounded: { value: grounded }, groundedCount: { value: groundedCount }, ...roadShadeUniforms });
   }
-  ShaderChunk.lights_pars_begin = PARAMETERS + ShaderChunk.lights_pars_begin;
-  ShaderChunk.aomap_fragment += OCCLUSION;
+  ShaderChunk.lights_pars_begin = PARAMETERS + ROAD_SHADE_PARAMETERS + ShaderChunk.lights_pars_begin;
+  ShaderChunk.aomap_fragment += OCCLUSION + ROAD_SHADE;
   ShaderChunk.shadowmap_pars_fragment = ShaderChunk.shadowmap_pars_fragment.replace(HARD_SHADOW_EDGE, SOFT_SHADOW_EDGE);
 }
 
@@ -103,6 +104,8 @@ interface Found {
 export class Grounding {
   private isOn = true;
   private shadowReach = 0;
+  private sunlit = 0;
+  private readonly roadShade = new RoadShade();
   private sources: THREE.Object3D[] = [];
   private framesUntilLook = 0;
   private thingsSeen = -1;
@@ -124,12 +127,20 @@ export class Grounding {
     this.framesUntilLook = 0;
   }
 
+  /** How dark the cast shadows are, or 0 when none are drawn. */
+  setSunlit(sunlit: number): void {
+    this.sunlit = sunlit;
+  }
+
   /** Call when everything has its place for this picture. */
   gather(camera: THREE.Camera): void {
     this.look();
     groundedCount.x = 0;
-    if (!this.isOn) return;
     this.eye.setFromMatrixPosition(camera.matrixWorld);
+    const hasShadows = this.shadowReach > 0;
+    const hasTreeShadows = this.isOn && this.shadowReach >= TREE_SHADOW_REACH;
+    this.roadShade.update(this.eye, hasShadows ? this.sunlit : 0, hasTreeShadows ? this.shadowReach : 0);
+    if (!this.isOn) return;
     for (const source of this.sources) {
       if (!this.isShown(source)) continue;
       const spec = source.userData.grounding as GroundingSpec;
@@ -183,6 +194,7 @@ export class Grounding {
     this.framesUntilLook = FRAMES_BETWEEN_LOOKS;
     this.sources = [];
     const hasTreeShadows = this.isOn && this.shadowReach >= TREE_SHADOW_REACH;
+    const trees: THREE.InstancedMesh[] = [];
     this.scene.traverse((object) => {
       const { grounding, takesShadow, isSoftBlob, shadesRoad, plainMaterial, glossyMaterial, bodyShade } = object.userData;
       if (bodyShade) bodyShade.value = this.isOn ? 1 : 0;
@@ -190,9 +202,13 @@ export class Grounding {
       if (takesShadow) object.traverse((part) => (part.receiveShadow = this.isOn));
       // The layer, because whoever owns the blob decides whether it is visible.
       if (isSoftBlob) object.layers.mask = this.isOn ? 0 : 1;
-      if (shadesRoad) object.castShadow = hasTreeShadows;
+      if (shadesRoad) {
+        object.castShadow = hasTreeShadows;
+        trees.push(object as THREE.InstancedMesh);
+      }
       if (glossyMaterial) (object as THREE.Mesh).material = this.isOn ? glossyMaterial : plainMaterial;
     });
+    this.roadShade.setCasters(trees);
   }
 
   private isShown(object: THREE.Object3D): boolean {

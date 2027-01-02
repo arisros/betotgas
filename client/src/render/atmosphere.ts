@@ -74,6 +74,11 @@ function replaceFog(): void {
         mix(${THICKEST_CLEAR_AIR.toFixed(2)}, ${THICKEST_AIR.toFixed(2)}, airSun.y));
       vFog.rgb = air.rgb + airSun.x * sunGlow(fogRay / fogLength);
       vFog.a = smoothstep(fogNear, fogFar, fogLength * fogThickness);
+      // A clear day has a thin veil in the distance, and haze lying in the valleys below the road.
+      float clearDay = 1.0 - airSun.y;
+      float valley = smoothstep(3.0, 22.0, air.w - cameraPosition.y - fogRay.y) * smoothstep(25.0, 110.0, fogLength);
+      vFog.rgb = mix(vFog.rgb, vec3(1.0), 0.18 * clearDay * valley);
+      vFog.a = max(vFog.a, clearDay * max(0.2 * smoothstep(30.0, 150.0, fogLength), 0.7 * valley));
     #endif`;
   ShaderChunk.fog_pars_fragment = `
     #ifdef USE_FOG
@@ -144,7 +149,10 @@ export class Atmosphere {
     this.sun.castShadow = shadowSize > 0;
     // Only the fastest step has no shadows, so it also goes without clouds.
     this.sky.setClouds(this.sun.castShadow);
-    if (!this.sun.castShadow) return;
+    if (!this.sun.castShadow) {
+      this.grounding.setShadowReach(0);
+      return;
+    }
     const { shadow } = this.sun;
     if (shadow.mapSize.x !== shadowSize) {
       shadow.mapSize.setScalar(shadowSize);
@@ -195,6 +203,7 @@ export class Atmosphere {
     fog.near = lerp(clearStart, lerp(RAIN_FOG_START, MIST_START, mist), weather);
     fog.far = lerp(drawDistance * CLEAR_FOG_SHARE, lerp(drawDistance * RAIN_FOG_SHARE, MIST_END, mist), weather);
     this.sun.intensity = lerp(this.air.sunStrength, SUNLIGHT_IN_MIST, mist);
+    this.grounding.setSunlit(this.sun.castShadow ? this.air.shadows * (1 - weather) : 0);
     const { r, g, b } = this.fog.color;
     Object.assign(air, { x: r, y: g, z: b, w: bike.y });
     Object.assign(airSun, { x: (1 - mist) * lerp(CLEAR_GLOW, 1, weather), y: weather });
