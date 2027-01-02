@@ -67,7 +67,7 @@ export default {
     { start: 1860, end: 2780, side: 1 },
   ],
   speedBumps: [],
-  gravel: screeOf("selorejo"),
+  gravel: screeOf("selorejo", { start: 2820, end: 3120 }),
   wetZone: { start: 2820, end: 3120 },
   stops: [
     { s: 90, side: -1 }, { s: 103, side: -1 },

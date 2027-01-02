@@ -55,7 +55,7 @@ export default {
     { start: 3320, end: 3800, side: -1 },
   ],
   speedBumps: [],
-  gravel: screeOf("pujon"),
+  gravel: screeOf("pujon", { start: 1150, end: 1450 }),
   wetZone: { start: 1150, end: 1450 },
   stops: [
     { s: 130, side: -1, stall: "lapak_sate" }, { s: 560, side: -1, stall: "lapak_susu" },

@@ -7,7 +7,7 @@ import { stoneAt } from "./pebbles";
 describe("pebbles", () => {
   it.each(["batu", "pujon", "selorejo"])("leave gravel only under the cliffs of %s, and room to pass", (id) => {
     const road = createRoad(ROUTES.get(id));
-    for (const { s, d } of screeOf(id)) {
+    for (const { s, d } of screeOf(id, road.route.wetZone)) {
       expect(landslidesOf(id).some(({ start, end, side }) => s > start && s < end && side === Math.sign(d))).toBe(true);
       expect(road.surfaceAt(s, d)).toBe("gravel");
       expect(road.surfaceAt(s, Math.sign(d) * 1.6)).not.toBe("gravel");

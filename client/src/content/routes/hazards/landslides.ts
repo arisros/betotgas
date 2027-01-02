@@ -25,7 +25,11 @@ const LANDSLIDES: Record<string, readonly Landslide[]> = {
 
 export const landslidesOf = (route: string): readonly Landslide[] => LANDSLIDES[route] ?? [];
 
-/** Small patches of fallen gravel at the edge of the tarmac under a cliff, which a rider can steer around. */
-export const screeOf = (route: string): Patch[] =>
+/**
+ * Small patches of fallen gravel at the edge of the tarmac under a cliff, which a rider can steer around.
+ * Wet tarmac is slippery enough, so none lies in `wetZone`.
+ */
+export const screeOf = (route: string, wetZone?: Stretch): Patch[] =>
   landslidesOf(route).flatMap(({ start, end, side }) =>
-    [0.25, 0.55, 0.85].map((share) => ({ s: Math.round(start + (end - start) * share), d: side * 2.6, length: 5, width: 1.1 })));
+    [0.25, 0.55, 0.85].map((share) => ({ s: Math.round(start + (end - start) * share), d: side * 2.6, length: 5, width: 1.1 })))
+    .filter(({ s, length }) => !wetZone || s + length / 2 < wetZone.start || s - length / 2 > wetZone.end);

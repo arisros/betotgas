@@ -49,7 +49,7 @@ const route: RouteSpec = {
     // A warung to let the brakes cool, halfway down.
     stops: [{ s: 1450, side: -1, stall: "lapak_susu" }],
   },
-  gravel: screeOf("batu"),
+  gravel: screeOf("batu", { start: 2500, end: 2800 }),
   wetZone: { start: 2500, end: 2800 },
   forest: [{ start: 900, end: 1150 }],
   landmarks: [
