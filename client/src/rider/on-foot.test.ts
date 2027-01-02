@@ -87,6 +87,18 @@ describe.each(["sarung_touring", "sarung_polos", "sarung_gowes-audax"])("%s", as
     expect(shared.length).toBeGreaterThan(50);
   });
 
+  test("has a hem that goes around the top of the trousers", () => {
+    const hips = plan.rest.torso.y;
+    const widest = (layers: BodyPlan["limbs"], isCounted: (y: number, z: number) => boolean) => Math.max(...layers.flatMap(({ geometry }) => {
+      const position = geometry.getAttribute("position");
+      return Array.from({ length: position.count }, (_, vertex) => vertex)
+        .filter((vertex) => isCounted(position.getY(vertex), position.getZ(vertex))).map((vertex) => Math.abs(position.getX(vertex)));
+    }));
+    const hem = widest(plan.torso, (y) => y < hips);
+    const thighs = widest(plan.limbs.filter(({ material }) => material === "denim"), (_, z) => z > plan.rest.thigh_left.z - 0.05);
+    expect(hem).toBeGreaterThan(thighs + 0.01);
+  });
+
   test("lifts the jacket with the shoulder on that side only", () => {
     for (const { geometry } of plan.torso) {
       const drawn = geometry.getAttribute("position");

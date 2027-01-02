@@ -21,6 +21,11 @@ const SWELL = { metres: 0.014, from: -0.03, most: 0.05, to: 0.17 };
 const MELT = { from: 0.008, to: 0.05, spread: 0.02 };
 const MELT_REACH = 0.2;
 
+/** The hem goes around the hips of a rider who stands: its shares of the drawn width and depth, by metres above the hips. */
+const HEM = { wide: 1.17, deep: 1.16, from: 0.16, to: 0 };
+/** The trousers were drawn for a seat. Their top is this share as thick inside the jacket, by metres along the thigh. */
+const TROUSER_TOP = { share: 0.8, from: 0.05, to: 0.2 };
+
 const { smoothstep } = THREE.MathUtils;
 const indexOf = (name: JointName) => BONES.indexOf(name);
 
@@ -133,6 +138,28 @@ function bend({ geometry }: Layer, rest: RestJoints, isTorso: boolean): void {
   setShapes(geometry, shapes);
 }
 
+/** Puts the top of the trousers inside the hem of the jacket, where a seated rider has them side by side. */
+function tuckIn(geometry: THREE.BufferGeometry, rest: RestJoints, isTorso: boolean): void {
+  const [position, bones] = [geometry.getAttribute("position"), geometry.getAttribute("skinIndex")];
+  const point = new THREE.Vector3();
+  for (let vertex = 0; vertex < position.count; vertex++) {
+    point.fromBufferAttribute(position, vertex);
+    const name = partAt(bones, vertex);
+    if (isTorso) {
+      const low = 1 - smoothstep(point.y - rest.torso.y, HEM.to, HEM.from);
+      point.x *= 1 + (HEM.wide - 1) * low;
+      point.z = rest.torso.z + (point.z - rest.torso.z) * (1 + (HEM.deep - 1) * low);
+    } else if (name.startsWith("thigh")) {
+      const side = name.endsWith("left") ? "left" : "right";
+      const { joint, along } = limbOf(rest, `thigh_${side}`, `shin_${side}`);
+      const metres = point.clone().sub(joint).dot(along);
+      const middle = joint.clone().addScaledVector(along, metres);
+      point.sub(middle).multiplyScalar(THREE.MathUtils.lerp(TROUSER_TOP.share, 1, smoothstep(metres, TROUSER_TOP.from, TROUSER_TOP.to))).add(middle);
+    } else continue;
+    position.setXYZ(vertex, point.x, point.y, point.z);
+  }
+}
+
 interface SurfacePoint {
   geometry: THREE.BufferGeometry;
   vertex: number;
@@ -199,6 +226,8 @@ export function drape(plan: BodyPlan): BodyPlan {
     return { geometry: refine(geometry, (vertex) => isTorso || BENDS.test(partAt(bones, vertex))), material };
   });
   const [limbs, torso] = [refined(plan.limbs, false), refined(plan.torso, true)];
+  for (const { geometry } of limbs) tuckIn(geometry, rest, false);
+  for (const { geometry } of torso) tuckIn(geometry, rest, true);
   for (const side of SIDES) {
     const joint = rest[`upper_arm_${side}`];
     melt(pointsNear(limbs, joint, (bone) => bone === `upper_arm_${side}`), pointsNear(torso, joint, () => true));
