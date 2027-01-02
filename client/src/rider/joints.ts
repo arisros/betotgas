@@ -87,9 +87,9 @@ const HEAD_STAYS_LEVEL = 0.55;
 /** Radians of lean from which a rider climbs off the seat like a racer, and at which they hang off completely. */
 const HANGS_OFF = { from: 0.38, fully: 0.9 };
 /** How a racer hangs off: hips beside the seat, knee and elbow reaching for the road. */
-const HANGING_OFF = { hipsAside: 0.13, hipsDown: 0.03, roll: 0.05, turn: 0.1, lean: 0.16, kneeAside: 0.34, kneeUp: 0.14, elbowAside: 0.1, elbowDown: 0.1 };
+const HANGING_OFF = { hipsAside: 0.09, hipsDown: 0.03, roll: -0.05, turn: 0.04, lean: 0.16, kneeAside: 0.34, kneeUp: 0.14, elbowAside: 0.1, elbowDown: 0.1 };
 /** On low bars the chest also goes down beside the tank, with the chin near the inner hand, the outer arm over the tank and the outer knee against it. */
-const BESIDE_TANK = { lean: 0.34, hipsBack: 0.06, headDown: 0.75, kneeIn: 0.07, outerElbowUp: 0.4, outerElbowAside: 0.1 };
+const BESIDE_TANK = { lean: 0.34, hipsBack: 0.01, headDown: 0.75, kneeIn: 0.07, outerElbowUp: 0.4, outerElbowAside: 0.1 };
 /** Metres the middle of the inner knee and elbow stay above the road. A slider and a sleeve are about this thick. */
 const KNEE_ABOVE_ROAD = 0.08;
 const ELBOW_ABOVE_ROAD = 0.06;
