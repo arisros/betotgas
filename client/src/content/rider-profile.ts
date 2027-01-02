@@ -17,4 +17,6 @@ export interface RiderProfile {
   /** #rrggbb. Empty keeps the colour of the helmet's model. */
   helmetColor: string;
   visorColor: string;
+  /** #rrggbb. Empty keeps the usual skin. */
+  skinColor: string;
 }

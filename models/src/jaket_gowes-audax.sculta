@@ -1,8 +1,10 @@
 def wave(a, p) = (abs(a)**p) * (1 if a>=0 else -1)
 def torso_part(g, rows) = loft([(z,[((rx+g)*wave(cos(2*pi*i/20),0.86), y+((back+g) if i<=10 else (front+g))*wave(sin(2*pi*i/20),0.86)) for i in range(20)]) for (z,rx,front,back,y) in rows]) | rot(10,0,0) | move(0,0.32,0.87)
-def body_rows() = [(-0.070,0.178,0.128,0.144,0.004),(-0.045,0.180,0.130,0.146,0.004),(0.020,0.166,0.122,0.132,0),(0.075,0.159,0.121,0.124,0),(0.150,0.161,0.121,0.125,0),(0.240,0.178,0.123,0.132,0.006),(0.330,0.199,0.127,0.140,0.008),(0.420,0.219,0.123,0.138,0.002),(0.475,0.221,0.109,0.126,-0.006),(0.515,0.197,0.092,0.112,-0.012),(0.550,0.148,0.081,0.101,-0.018),(0.580,0.103,0.076,0.092,-0.022)]
+def body_rows() = [(-0.070,0.178,0.128,0.144,0.004),(-0.045,0.180,0.130,0.146,0.004),(0.020,0.166,0.122,0.132,0),(0.075,0.159,0.116,0.124,0),(0.150,0.161,0.112,0.125,0),(0.240,0.178,0.115,0.132,0.006),(0.330,0.199,0.121,0.140,0.008),(0.420,0.219,0.112,0.139,0.003),(0.475,0.221,0.095,0.130,0.000),(0.515,0.197,0.078,0.117,0.002),(0.550,0.146,0.064,0.103,0.005),(0.580,0.094,0.057,0.084,0.008)]
 def torso(part) = part | group("torso", pivot=(0,0.32,0.87))
-def arm_at(s, t) = (s*(0.188+0.147*t),0.228-0.178*t,1.366-0.236*t)
+def arm_at(s, t) = (s*(0.188+0.147*t),0.236-0.186*t,1.336-0.206*t)
+# The sleeve starts inside the chest and turns down over the shoulder, so its top goes on from the slope of the neck.
+def shoulder(s) = [(s*x,y,z) for (x,y,z) in [(0.135,0.230,1.338),(0.165,0.228,1.336),(0.194,0.217,1.322),(0.220,0.194,1.293)]]
 def sleeve(points, scales, cap) = sweep(ellipse2d(1.0,1.0,segs=10), points, scales=scales, cap=cap) | smooth(60)
 def lower_at(s, t) = (s*(0.335-0.020*t),0.05-0.295*t,1.13-0.035*t)
 # Points on the torso from (degrees to the left of the front, height along the back, metres above the cloth).
@@ -27,7 +29,7 @@ def shin_at(s, t) = (s*(0.185-0.020*t),-0.09,0.80-0.29*t)
 
 # A pale jersey with loose shapes in bright colours, and a clean back for the print.
 jersey = torso_part(0, body_rows()) | smooth(60) | pink() | torso()
-collar = torso_part(0, [(0.562,0.100,0.077,0.092,-0.020),(0.580,0.083,0.073,0.084,-0.024),(0.600,0.076,0.071,0.077,-0.029),(0.604,0.070,0.065,0.071,-0.029)]) | smooth(60) | pink() | torso()
+collar = torso_part(0, [(0.560,0.112,0.074,0.096,0.005),(0.580,0.087,0.073,0.078,0.008),(0.604,0.080,0.071,0.069,0.008),(0.609,0.073,0.064,0.062,0.008)]) | smooth(60) | pink() | torso()
 zip = torso_part(0.0062, body_rows()) | intersect(box(0.008,0.5,0.34,at=(0,0.0,1.29))) | black() | torso()
 lime_patch = drape([[(a,z,0.0035) for a in [16,27,38]] for z in [0.400,0.440,0.480]],0.002) | lime() | torso()
 coral_star = [drape([[(-28+a0,z0,0.0035),(-28+a1,z1,0.0035)],[(-28+a2,z2,0.0035),(-28+a3,z3,0.0035)]],0.002) for (a0,z0,a1,z1,a2,z2,a3,z3) in [(-9,0.440,9,0.440,-9,0.448,9,0.448),(-1.5,0.412,1.5,0.412,-1.5,0.476,1.5,0.476)]] | coral() | torso()
@@ -35,12 +37,12 @@ navy_patch = drape([[(a,z+0.0006*(a+30),0.0035) for a in [-44,-32,-20]] for z in
 navy_lines = [drape([[(a,z,0.0035) for a in [14,27,40]] for z in [low,low+0.009]],0.002) for low in [0.290,0.312]] | navy() | torso()
 coral_wave = drape([[(a,z+0.0016*(a-28),0.0035) for a in [16,28,40]] for z in [0.180,0.205]],0.002) | coral() | torso()
 
-short_left = sleeve([arm_at(1,0.66*t/3) for t in range(4)],[0.077,0.081,0.073,0.067],"round") | pink() | upper_arm(1)
+short_left = sleeve(shoulder(1)+[arm_at(1,0.41),arm_at(1,0.66)],[0.050,0.064,0.074,0.077,0.073,0.067],"flat") | pink() | upper_arm(1)
 band_left = sleeve([arm_at(1,0.36),arm_at(1,0.46)],[0.0795,0.0755],"flat") | navy() | upper_arm(1)
 arm_left = sleeve([arm_at(1,0.55),arm_at(1,1)],[0.057,0.050],"flat") | skin() | upper_arm(1)
 elbow_left = ellipsoid(0.0515,0.0515,0.0515,segs=8,rings=4) | move(1*0.335,0.05,1.13) | smooth(60) | skin() | lower_arm(1)
 forearm_left = sleeve([lower_at(1,0.04+0.93*t/4) for t in range(5)],[0.050,0.051,0.041,0.033,0.027],"flat") | skin() | lower_arm(1)
-short_right = sleeve([arm_at(-1,0.66*t/3) for t in range(4)],[0.077,0.081,0.073,0.067],"round") | pink() | upper_arm(-1)
+short_right = sleeve(shoulder(-1)+[arm_at(-1,0.41),arm_at(-1,0.66)],[0.050,0.064,0.074,0.077,0.073,0.067],"flat") | pink() | upper_arm(-1)
 band_right = sleeve([arm_at(-1,0.30),arm_at(-1,0.52)],[0.0795,0.0755],"flat") | lime() | upper_arm(-1)
 arm_right = sleeve([arm_at(-1,0.55),arm_at(-1,1)],[0.057,0.050],"flat") | skin() | upper_arm(-1)
 elbow_right = ellipsoid(0.0515,0.0515,0.0515,segs=8,rings=4) | move(-1*0.335,0.05,1.13) | smooth(60) | skin() | lower_arm(-1)

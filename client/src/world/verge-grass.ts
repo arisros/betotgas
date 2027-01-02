@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FORK_START } from "../sim/road/fork";
 import { BARRIER_OFFSET, TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
+import { isOnShopLot, shopLots } from "../sim/road/roadside";
 import { createGrassClump, createSeedingGrass, createVergeTuft, moveWind } from "./foliage";
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
 import { riverLand } from "./river-land";
@@ -65,7 +66,7 @@ export const GRASS_CLUMPS: Growth = {
   insideRail: 0,
   beyondRail: 2,
   height: (size, _, isLawn) => (isLawn ? 0.25 : 0.45) + 0.35 * size ** 2,
-  color: (patch, dryness) => new THREE.Color().setHSL(0.17 - 0.05 * patch * dryness, 0.5, 0.72 + 0.14 * dryness),
+  color: (patch, dryness) => new THREE.Color().setHSL(0.2 - 0.06 * patch * dryness, 0.34, 0.46 + 0.16 * dryness),
   create: createGrassClump,
   seed: 7,
 };
@@ -76,7 +77,7 @@ export const SEEDING_GRASS: Growth = {
   insideRail: 0,
   beyondRail: 0.5,
   height: (size, _, isLawn) => (isLawn ? 0.35 : 0.6) + 0.4 * size,
-  color: (patch, dryness) => new THREE.Color().setHSL(0.17 - 0.05 * patch * dryness, 0.4, 0.78 + 0.14 * dryness),
+  color: (patch, dryness) => new THREE.Color().setHSL(0.18 - 0.05 * patch * dryness, 0.28, 0.48 + 0.16 * dryness),
   create: createSeedingGrass,
   seed: 11,
 };
@@ -114,6 +115,7 @@ function tuftsOf(road: Road, cell: number, clearance: Clearance, seed: number, g
     if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1)) continue;
     // A stop has its forecourt here.
     if (road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PAD_HALF_LENGTH)) continue;
+    if (isOnShopLot(shopLots(road.route), s, side, distance, 0.5)) continue;
     if (bridges.some((bridge) => s > bridge.start - 4 && s < bridge.end + 4)) continue;
     if (dam && s > dam.start && s < dam.end) continue;
     const { x, y, z } = road.toWorld(s, d);

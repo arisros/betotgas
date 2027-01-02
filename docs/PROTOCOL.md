@@ -8,12 +8,12 @@ A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds
 
 | From | Message | Meaning |
 |---|---|---|
-| Client | `{"type":"join","version":4,"route":"bukit-kopi","phone":"5d0c9a7be1f24c6688a1b03f","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}` | Must be the first frame, within 5 seconds. After that the socket closes without a `rejected`, and the client may try again |
+| Client | `{"type":"join","version":4,"route":"bukit-kopi","phone":"5d0c9a7be1f24c6688a1b03f","name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e","skinColor":"#8c6650"}` | Must be the first frame, within 5 seconds. After that the socket closes without a `rejected`, and the client may try again |
 | Server | `{"type":"welcome","id":3,"route":"bukit-kopi","voice":"5f0c..."}` | Your player id, 0 to 9, the route of the room, and a pass for its voice. `voice` is missing when the server has none, see `docs/INTERCOM.md` |
 | Client | `{"type":"profile","name":"Aris","color":"#33363b","bike":"kilat","outfit":"touring","plate":"D 1 KOPI"}` | The rider changed their bike or clothes. It has the same fields as `join`, without `version`, `route` and `phone`, and replaces all of them |
 | Client | `{"type":"route","route":"puncak"}` | Takes the whole room to another route. Ignored unless the sender is the `leader` of the last roster |
 | Client | `{"type":"leave"}` | The rider leaves for good. Without it the server takes the end of the connection for a lost signal or a page that loads again |
-| Server | `{"type":"roster","route":"bukit-kopi","leader":{"id":3,"isStandIn":false},"players":[{"id":3,"name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e"}]}` | The route, who leads and the full list, sent on every change. A client on another route joins again on this one |
+| Server | `{"type":"roster","route":"bukit-kopi","leader":{"id":3,"isStandIn":false},"players":[{"id":3,"name":"Aris","color":"#d8342b","bike":"matic","outfit":"touring","plate":"D 1 KOPI","body":"male","helmet":"classic","build":"tall","helmetStyle":"plain","helmetColor":"#23262a","visorColor":"#c9962e","skinColor":"#8c6650"}]}` | The route, who leads and the full list, sent on every change. A client on another route joins again on this one |
 | Client | `{"type":"message","name":"photo.countdown","data":{"seconds":3}}` | Any small data for the same feature on the other phones |
 | Server | `{"type":"message","from":3,"name":"photo.countdown","data":{"seconds":3}}` | The same message, sent to everyone except the sender |
 | Server | `{"type":"rejected","reason":"full"}` | `full`, `version` or `invalid`, then the socket closes |
@@ -23,6 +23,8 @@ A room code is 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. A room holds
 `body`, `helmet` and `build` are ids too, and each can be empty or missing. The server sends a missing one as empty. Without a known `body` or `helmet` the rider wears what the outfit comes with, and without a known `build` they have the typical one.
 
 `helmetColor` and `visorColor` are `#rrggbb`, and each can be empty or missing too. An empty one keeps the colour of the helmet's model. `helmetStyle` is an id that can be empty or missing: `plain` gives the whole helmet one colour, and anything else keeps its stripes in the rider's `color`.
+
+`skinColor` is `#rrggbb` and can be empty or missing. An empty one is the usual skin.
 
 A new route makes the server forget every ride state, because those places are on the old road.
 

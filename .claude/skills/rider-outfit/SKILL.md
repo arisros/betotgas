@@ -29,17 +29,19 @@ The file name decides where it belongs. Add `models/src/<name>.sculta`, build it
 | Slot | File | Groups it must have | Most triangles |
 |---|---|---|---|
 | Jacket | `jaket_<id>` | `torso`, `upper_arm_*`, `lower_arm_*` | 2,850 |
-| Helmet | `helm_<id>` | `head`, with its own neck | 5,800 |
+| Helmet | `helm_<id>` | `head` | 5,400 |
 | Gloves | `sarung_<id>` | `hand_*` | 2,600 |
 | Hair | `rambut_<id>` | `head` | 250 |
-| Legs and boots | `pengendara` | `thigh_*`, `shin_*`, `foot_*` | 1,400 |
+| Head, legs and boots | `pengendara` | `head`, `thigh_*`, `shin_*`, `foot_*` | 3,900 |
 
-`*` is `left` and `right`. The rider's left is positive X in the source. Together that is 12,900. The gloves get a large share, because nothing else is as close to the camera in the cockpit.
+`*` is `left` and `right`. The rider's left is positive X in the source. Together that is 15,000. The gloves get a large share, because nothing else is as close to the camera in the cockpit.
 
 - A piece replaces the body's part in every group it has. A rain jacket with `thigh_*` and `shin_*` covers the trousers.
 - Hair is added to the helmet and does not replace it.
 - `sarung_polos` is bare hands, for clothes that are worn without gloves.
-- Headgear that is not a helmet, such as `helm_peci`, is a helmet piece too, with the whole head in it.
+- Headgear that is not a helmet, such as `helm_peci`, is a helmet piece too.
+- Every helmet shares one head with ears from `pengendara`. `client/src/rider/face.ts` paints the eyes, brows, lips, stubble and hairline on it, and the two files use the same heights. Do not put a face in a helmet.
+- Riders pick their skin from `SKIN_COLORS` in `rider-look.ts`. It colours the materials `skin` and `face`, so face, neck and hands match, and a colour for `skin` in a model is not used. Sculta reads colours as sRGB, and a colour in a `DataTexture` drawn here is linear until it is encoded.
 - The jacket folds at the waist, 24 cm above the hips, when the rider falls. `body.ts` splits it there, so give `torso` a ring of points every 9 cm or less around that height.
 - Put the four fingers of a glove in `hand_left/fingers_left` and `hand_right/fingers_right`, with the pivot of `sarung_touring`. They reach for the levers while the thumb holds on. Gloves without these groups still work, but their fingers stay on the grip.
 - The game bends a hand like skin at the wrist and along the knuckles, in `body.ts`. The four fingers can therefore be one mesh with the hand, as in `sarung_polos`, as long as `hand_*/fingers_*` still holds the nails and the pivot. Run a bare hand about 7 cm on into the forearm.
@@ -114,7 +116,7 @@ Measure the outline from the side and rear photos instead of guessing. A real fu
 Start from `helm_racing`, or `helm_half` for an open face. `SIDE` and `BACK` are the two outlines of the shell. Everything else is placed on it by `on_shell`, as a turn from the front, a percentage of the way to the crown and a height above the shell.
 
 - Lay visors, stripes and vents on the shell with `patch` and `stripe`. Cutting the shell with a polygon gives sharp corners, and a box for a vent looks glued on.
-- The glass is see-through, so every helmet needs an opening and a face with eyes behind it. `helm_racing` cuts `_port`, a thick sheet with the outline of the visor, out of the shell. Make it a little smaller than the seal, which hides the cut edge.
+- The glass is see-through, so every helmet needs an opening in front of the shared face. `helm_racing` cuts `_port`, a 15 cm thick sheet with the outline of the visor, out of the shell. A thinner one leaves the face inside the shell. Make it a little smaller than the seal, which hides the cut edge.
 - End a full-face visor at the temple, not halfway along the head, with a thin dark seal and a cover in the shell's colour behind it.
 - Make a peak one wide shell from pivot to pivot, not a board with arms.
 - Let vents and spoilers grow out of the shell with a low `soft`, and put a slim dark slot in them.

@@ -5,7 +5,6 @@ def head(part) = part | rot(4,0,0) | move(0,0.135,1.575) | group("head", pivot=(
 def white(part) = part | mat("helmet", color=(0.93,0.92,0.88), roughness=0.25)
 def dark(part) = part | mat("dark", color=(0.07,0.07,0.08), roughness=0.7)
 def leather(part) = part | mat("leather", color=(0.24,0.12,0.06), roughness=0.7)
-def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
 # Points on the shell from (turn to the left of the front in radians, percent of the way to the crown, metres above the shell).
 def on_shell(rows) = [[(x*(1+g/0.15), y*(1+g/0.15), z*(1+g/0.15)) for (a,u,g) in row for i in [(u*1.28)//1] for t in [u*1.28-i] for (p,q,m,n) in [(SIDE[i],SIDE[min(i+1,128)],BACK[i],BACK[min(i+1,128)])] for (w,f,z,b,pinch) in [(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,m[0]+(n[0]-m[0])*t,m[1]+(n[1]-m[1])*t)] for (x,y) in [(w*sin(a)*(1-pinch*max(cos(a),0)**2), (-f if cos(a)>0 else -b)*cos(a))]] for row in rows]
 
@@ -20,11 +19,6 @@ _stripe_shell = loft([(r[0][2],[(p[0],p[1]) for p in r]) for r in on_shell([[(2*
 stripe = _stripe_shell | intersect(box(0.052,0.40,0.30,at=(0,0.03,0.205))) | smooth(60) | mat("paint", color=(0.78,0.12,0.10), roughness=0.35) | head()
 snaps = [sheet(on_shell([[(side*0.62+0.040*c,75+1.7*v*sqrt(1-0.8*c*c),0.0040-0.0035*max(abs(c),abs(v))**3) for c in [-1,-0.5,0,0.5,1]] for v in [-1,0,1]]), t=0.001) | smooth(60) for side in [1,-1]] | dark() | head()
 
-face = loft([(z,[(rx*cos(2*pi*i/18), y+ry*sin(2*pi*i/18)) for i in range(18)]) for (z,rx,ry,y) in [(-0.185,0.056,0.056,0.024),(-0.152,0.057,0.066,0.010),(-0.136,0.044,0.086,-0.016),(-0.122,0.058,0.096,-0.018),(-0.095,0.069,0.101,-0.017),(-0.060,0.076,0.102,-0.015),(-0.020,0.078,0.100,-0.012),(0.060,0.078,0.098,-0.008)]]) | smooth(60) | skin() | head()
-nose = loft([(z,[(w*cos(2*pi*i/8), -0.106-(d*max(-sin(2*pi*i/8),0))+0.008*max(sin(2*pi*i/8),0)) for i in range(8)]) for (z,w,d) in [(-0.060,0.012,0.012),(-0.052,0.018,0.028),(-0.040,0.014,0.030),(-0.015,0.009,0.018),(0.005,0.008,0.010)]]) | smooth(60) | skin() | head()
-eyes = [ellipsoid(0.0135,0.0050,0.0052,segs=8,rings=4) | rot(0,side*-6,side*22) | move(side*0.032,-0.1025,-0.008) for side in [1,-1]] | smooth(60) | dark() | head()
-brows = [tube([(side*0.014,-0.1115,0.010),(side*0.032,-0.1060,0.0155),(side*0.050,-0.0895,0.010)],r=0.0032,segs=4) for side in [1,-1]] | dark() | head()
-mouth = sheet([[(0.024*c,-0.1165+8*(0.024*c)**2-0.002*(1-c*c)*(1-v*v),-0.084+0.0055*v*(1-0.8*c*c)+0.002*c*c) for c in [-1,-0.6,-0.2,0.2,0.6,1]] for v in [-1,0,1]], t=0.002) | smooth(60) | mat("lips", color=(0.36,0.17,0.13), roughness=0.7) | head()
 # A short visor bent around the brow, down to the nose, that turns on a round cap at each temple.
 visor = sheet(on_shell([[(1.52*c, 46+5*c*c+22*v*(1-0.62*c*c)*sqrt(1-0.6*c**6), 0.011) for i in range(23) for c in [sin(pi*(i/22-0.5))]] for j in range(6) for v in [2*j/5-1]]), t=0.002) | smooth(60) | mat("visor", color=(0.10,0.16,0.28), metallic=0.7, roughness=0.12) | head()
 caps = [loft([(0,circle2d(0.021,segs=16)),(0.012,circle2d(0.020,segs=16)),(0.016,circle2d(0.014,segs=16))]) | smooth(40) | rot(0,side*90,0) | move(side*0.134,-0.008,0.008) for side in [1,-1]] | leather() | head()
