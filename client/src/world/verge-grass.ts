@@ -18,6 +18,8 @@ const EXTRA_FARTHEST = 11;
 const PAD_HALF_LENGTH = 10;
 /** Metres behind the rider that keep their grass, for the mirrors and the camera. */
 const BEHIND = 8;
+/** Cells past the furthest ring that are made before they are needed, one a frame. */
+const CELLS_AHEAD = 6;
 
 /** A ring of grass ahead of the rider. The further ones have fewer tufts. */
 interface Ring {
@@ -192,7 +194,7 @@ export class VergeGrass {
     const first = Math.floor((along - BEHIND) / CELL_LENGTH);
     const ends = rings.map(({ to }) => Math.floor((along + to) / CELL_LENGTH));
     const key = `${isOnFork} ${first} ${ends.join(" ")} ${isFull} ${isDense}`;
-    if (key === this.filledFor) return;
+    if (key === this.filledFor) return this.makeAhead(ends.at(-1)!, isOnFork);
     this.filledFor = key;
     this.setReach(reach);
     const hasExtras = isDense && isFull;
@@ -215,6 +217,15 @@ export class VergeGrass {
       attribute.clearUpdateRanges();
       attribute.addUpdateRange(0, Math.max(count, 1) * attribute.itemSize);
       attribute.needsUpdate = true;
+    }
+  }
+
+  /** Making a cell costs several times more than filling the mesh, so it happens on a frame with nothing to fill. */
+  private makeAhead(last: number, isOnFork: boolean): void {
+    for (let cell = last + 1; cell <= last + CELLS_AHEAD; cell++) {
+      if (this.cells.has(cell * 2 + (isOnFork ? 1 : 0))) continue;
+      this.cell(cell, isOnFork);
+      return;
     }
   }
 

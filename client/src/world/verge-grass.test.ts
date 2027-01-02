@@ -88,3 +88,16 @@ test("clumps stay behind the rail", () => {
   expect(clumps.mesh.count).toBeGreaterThan(0);
   expect(Math.min(...tufts(clumps).map(({ x }) => Math.abs(x)))).toBeGreaterThanOrEqual(BARRIER_OFFSET);
 });
+
+test("grass ahead is made one stretch a frame, before it is needed", () => {
+  const grass = new VergeGrass(road);
+  const made = () => (grass as unknown as { cells: Map<number, unknown> }).cells.size;
+  grass.update(120, true);
+  const atFirst = made();
+  grass.update(120, true);
+  expect(made()).toBe(atFirst + 1);
+  for (let frame = 0; frame < 20; frame++) grass.update(120, true);
+  const ready = made();
+  grass.update(130, true);
+  expect(made()).toBe(ready);
+});
