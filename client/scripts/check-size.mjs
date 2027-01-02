@@ -26,7 +26,7 @@ const choices = [
   ...["jaket_", "helm_", "sarung_", "rambut_"].map(eachPiece),
   // The first SUV body loads with the traffic, the others after it.
   eachPiece("suv"),
-  ["single-cylinder-", "commuter-single-", "sport-single-", "trail-single-", "scooter-two-stroke-", "sport-two-stroke-", "v-twin-"].flatMap(eachPiece),
+  ["single-cylinder-", "commuter-single-", "sport-single-", "trail-single-", "scooter-two-stroke-", "sport-two-stroke-", "v-twin-", "inline-four-"].flatMap(eachPiece),
   ["bend.avif", "cockpit.avif", "convoy.avif"].flatMap(eachPiece),
 ];
 const menuMusic = eachPiece("campfire-guitar-").flat();

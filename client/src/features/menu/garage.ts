@@ -91,7 +91,6 @@ export function createGarage(game: Game, pages: Pages, { openRoute, onLoadFailed
       createChoices({ id: "outfits", title: "Baju", shows: "outfit", choices: OUTFITS.all, current: () => worn().id, choose: (outfit) => change({ outfit }) }),
     ] },
     { id: "helmet", name: "Helm", iconPaths: ICONS.helmet, rows: [
-      createChoices({ id: "helmets", title: "Helm", shows: "helmet", choices: HELMETS, current: () => worn().helmet, choose: (helmet) => change({ helmet }) }),
       createChoices({
         id: "helmet-styles", title: "Motif helm", shows: "name", choices: HELMET_STYLES,
         current: () => HELMET_STYLES[worn().hasPlainHelmet ? 1 : 0]!.id, choose: (helmetStyle) => change({ helmetStyle }),
@@ -106,6 +105,7 @@ export function createGarage(game: Game, pages: Pages, { openRoute, onLoadFailed
           current: () => worn().colors.visor ?? VISOR_COLORS[0]!.id, choose: (visorColor) => change({ visorColor }),
         }),
       ]),
+      createChoices({ id: "helmets", title: "Helm", shows: "helmet", choices: HELMETS, current: () => worn().helmet, choose: (helmet) => change({ helmet }) }),
     ] },
   ]);
 
