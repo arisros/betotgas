@@ -12,6 +12,8 @@ import { waterLand } from "./water-land";
 
 const CELL_LENGTH = 8;
 const FARTHEST = 8;
+/** How far out the tufts of the denser picture go. */
+const EXTRA_FARTHEST = 11;
 /** Metres kept clear around a stop. */
 const PAD_HALF_LENGTH = 10;
 /** Metres behind the rider that keep their grass, for the mirrors and the camera. */
@@ -38,6 +40,8 @@ interface Tuft {
   color: THREE.Color;
   /** Thinning keeps the low ranks, which lie on both sides of the road. */
   rank: number;
+  /** Only the denser picture has it. */
+  isExtra: boolean;
 }
 
 /** One kind of plant that covers the edges of the road. */
@@ -46,6 +50,8 @@ export interface Growth {
   /** Plants tried for each metre of road and side, between the tarmac and the rail and beyond it. */
   insideRail: number;
   beyondRail: number;
+  /** More of them past the rail, for the denser picture. */
+  extra?: number;
   /** Metres. `size` is a share from 0 to 1. */
   height(size: number, isInside: boolean, isLawn: boolean): number;
   /** `patch` is from 0 in fresh grass to 1 in dry grass. */
@@ -59,6 +65,7 @@ const TUFTS: Growth = {
   name: "verge-grass",
   insideRail: 6,
   beyondRail: 16,
+  extra: 12,
   height: (size, isInside, isLawn) => (isInside ? 0.09 + 0.13 * size : isLawn ? 0.1 + 0.08 * size : 0.22 + 0.36 * size ** 2),
   color: (patch, dryness) => new THREE.Color().setHSL(0.21 - 0.07 * patch * dryness, 0.34, 0.44 + 0.22 * dryness),
   create: createVergeTuft,
@@ -87,18 +94,14 @@ function seededRandom(seed: number): () => number {
 
 /** The tufts of one short stretch of one way, the same for every rider. */
 function tuftsOf(road: Road, cell: number, clearance: Clearance, seed: number, growth: Growth): Tuft[] {
-  const random = seededRandom(Math.imul(cell + 1009, 2654435761) + seed);
   const placement = new THREE.Object3D();
   const lake = waterLand(road);
   const river = riverLand(road);
   const dam = road.route.water?.dam;
   const bridges = river ? [river.data.channel.bridge, river.data.river.bridge] : [];
   const tufts: Tuft[] = [];
-  const { insideRail, beyondRail } = growth;
-  const perSide = (insideRail + beyondRail) * CELL_LENGTH;
-  for (let index = 0; index < perSide * 2; index++) {
-    const side = index % 2 ? 1 : -1;
-    const isInside = index % (insideRail + beyondRail) < insideRail;
+  const { insideRail, beyondRail, extra = 0 } = growth;
+  const grow = (random: () => number, side: number, isInside: boolean, farthest: number, rank: number, isExtra: boolean) => {
     const s = (cell + random()) * CELL_LENGTH;
     const spread = random();
     const size = random();
@@ -106,22 +109,22 @@ function tuftsOf(road: Road, cell: number, clearance: Clearance, seed: number, g
     const dryness = random();
     const distance = isInside
       ? TARMAC_HALF_WIDTH + 0.25 + (BARRIER_OFFSET - TARMAC_HALF_WIDTH - 0.25) * Math.sqrt(spread)
-      : BARRIER_OFFSET + (FARTHEST - BARRIER_OFFSET) * spread ** 1.3;
+      : BARRIER_OFFSET + (farthest - BARRIER_OFFSET) * spread ** (isExtra ? 1 : 1.3);
     const d = side * distance;
-    if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1) || road.route.circuit) continue;
+    if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1)) return;
     // A stop has its forecourt here.
-    if (road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PAD_HALF_LENGTH)) continue;
-    if (isOnShopLot(shopLots(road.route), s, side, distance, 0.5)) continue;
-    if (bridges.some((bridge) => s > bridge.start - 4 && s < bridge.end + 4)) continue;
-    if (dam && s > dam.start && s < dam.end) continue;
+    if (road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PAD_HALF_LENGTH)) return;
+    if (isOnShopLot(shopLots(road.route), s, side, distance, 0.5)) return;
+    if (bridges.some((bridge) => s > bridge.start - 4 && s < bridge.end + 4)) return;
+    if (dam && s > dam.start && s < dam.end) return;
     const { x, y, z } = road.toWorld(s, d);
-    if (lake && lake.outside(x, z) < 2) continue;
-    if (river?.isTaken(s, d, 0.3) || clearance.isOnOtherRoad(x, z, 0.4)) continue;
+    if (lake && lake.outside(x, z) < 2) return;
+    if (river?.isTaken(s, d, 0.3) || clearance.isOnOtherRoad(x, z, 0.4)) return;
     const isLawn = lawnShareAt(road, s, d) > 0.25;
     const height = growth.height(size, isInside, isLawn);
     const tea = road.teaShareAt(s);
-    if (tea > 0.5 && distance > 6.5) continue;
-    if (isInPaddy(road, s, side, distance)) continue;
+    if (tea > 0.5 && distance > 6.5) return;
+    if (isInPaddy(road, s, side, distance)) return;
     placement.position.set(x, y + Math.min(bankAt(road, s, d), clearance.ceiling(x, z) - y) - 0.02, z);
     placement.rotation.set(0, turn, 0);
     placement.scale.set(height * (isInside ? 1.7 : 1), height, height * (isInside ? 1.7 : 1));
@@ -130,9 +133,21 @@ function tuftsOf(road: Road, cell: number, clearance: Clearance, seed: number, g
     const patch = 0.5 + 0.5 * Math.sin(s / 13 + side * 2) * Math.sin(s / 5.3 + distance);
     tufts.push({
       matrix: placement.matrix.clone(),
-      rank: Math.floor(index / 2),
+      rank,
+      isExtra,
       color: growth.color(patch, dryness),
     });
+  };
+  const random = seededRandom(Math.imul(cell + 1009, 2654435761) + seed);
+  const perSide = (insideRail + beyondRail) * CELL_LENGTH;
+  for (let index = 0; index < perSide * 2; index++) {
+    const isInside = index % (insideRail + beyondRail) < insideRail;
+    grow(random, index % 2 ? 1 : -1, isInside, FARTHEST, Math.floor(index / 2), false);
+  }
+  // Their own numbers, so the grass of the lighter picture stays where it was.
+  const more = seededRandom(Math.imul(cell + 1009, 2654435761) + seed + 2);
+  for (let index = 0; index < extra * CELL_LENGTH * 2; index++) {
+    grow(more, index % 2 ? 1 : -1, false, EXTRA_FARTHEST, Math.floor(index / 2), true);
   }
   return tufts;
 }
@@ -151,7 +166,7 @@ export class VergeGrass {
   private filledFor = "";
 
   constructor(private readonly road: Road, private readonly growth: Growth = TUFTS) {
-    const capacity = Math.ceil((reachOf(growth.rings.full) + BEHIND) / CELL_LENGTH + 2) * CELL_LENGTH * (growth.insideRail + growth.beyondRail) * 2;
+    const capacity = Math.ceil((reachOf(growth.rings.full) + BEHIND) / CELL_LENGTH + 2) * CELL_LENGTH * (growth.insideRail + growth.beyondRail + (growth.extra ?? 0)) * 2;
     const { geometry, material, setReach } = growth.create();
     this.setReach = setReach;
     this.lasts = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
@@ -169,26 +184,29 @@ export class VergeGrass {
     this.update(0, true);
   }
 
-  update(s: number, isFull: boolean): void {
+  update(s: number, isFull: boolean, isDense = false): void {
     const rings = isFull ? this.growth.rings.full : this.growth.rings.light;
     const reach = reachOf(rings);
     const isOnFork = this.branch !== null && s >= FORK_START;
     const along = isOnFork ? s - FORK_START : s;
     const first = Math.floor((along - BEHIND) / CELL_LENGTH);
     const ends = rings.map(({ to }) => Math.floor((along + to) / CELL_LENGTH));
-    const key = `${isOnFork} ${first} ${ends.join(" ")} ${isFull}`;
+    const key = `${isOnFork} ${first} ${ends.join(" ")} ${isFull} ${isDense}`;
     if (key === this.filledFor) return;
     this.filledFor = key;
     this.setReach(reach);
+    const hasExtras = isDense && isFull;
     const { mesh } = this;
     let count = 0;
     for (let cell = first; cell <= ends.at(-1)!; cell++) {
-      const { stride } = rings[ends.findIndex((end) => cell <= end)]!;
-      for (const { matrix, color, rank } of this.cell(cell, isOnFork)) {
-        if (rank % stride !== 0 || count >= mesh.instanceMatrix.count) continue;
+      const ring = ends.findIndex((end) => cell <= end);
+      const { stride } = rings[ring]!;
+      for (const { matrix, color, rank, isExtra } of this.cell(cell, isOnFork)) {
+        // The extra tufts stop with the first ring.
+        if ((isExtra && (!hasExtras || ring > 0)) || rank % stride !== 0 || count >= mesh.instanceMatrix.count) continue;
         mesh.setMatrixAt(count, matrix);
         mesh.setColorAt(count, color);
-        this.lasts.setX(count, rings.findLast((ring) => rank % ring.stride === 0)!.to / reach);
+        this.lasts.setX(count, (isExtra ? rings[0]! : rings.findLast((each) => rank % each.stride === 0)!).to / reach);
         count++;
       }
     }

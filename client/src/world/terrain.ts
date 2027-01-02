@@ -863,7 +863,8 @@ export function createRoadSurface(road: Road, { clearance, hasCentreLine = true 
   add(ribbon(road, lanes, wetZone.end, road.end, 2, surface), dry);
 
   const verge = landMaterial({ ground: groundTexture(), cliff: cliffTexture() });
-  for (const side of [1, -1] as const) reflected(add(bankGeometry(road, side, clearance), verge));
+  // One mesh for each kind of thing on both sides, which splitting by ground then draws once for each square.
+  reflected(add(mergeGeometries([1, -1].map((side) => bankGeometry(road, side as -1 | 1, clearance))), verge));
 
   // Drawn before other see-through things, so rain and spray stay in front of the road.
   const flat = { transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true };
@@ -885,13 +886,14 @@ export function createRoadSurface(road: Road, { clearance, hasCentreLine = true 
   const zinc = { color: 0xd3d6d6, metalness: 0.35, roughness: 0.55 };
   const rail = new THREE.MeshStandardMaterial({ ...zinc, map: railTexture(), side: THREE.DoubleSide });
   const waves = [[0, 0], [0.12, 0.07], [0.3, 0.07], [0.44, 0.01], [0.56, 0.01], [0.7, 0.07], [0.88, 0.07], [1, 0]] as const;
-  for (const side of [-1, 1]) {
+  const rails = [-1, 1].flatMap((side) => {
     const profile = waves.map(([share, bulge]) => ({
       d: side * (RAIL_OFFSET - bulge),
       y: THREE.MathUtils.lerp(RAIL_BOTTOM, RAIL_TOP, share),
     }));
-    for (const { start, end } of railStretches(road, side, clearance)) add(ribbon(road, profile, start, end, 2), rail);
-  }
+    return railStretches(road, side, clearance).map(({ start, end }) => ribbon(road, profile, start, end, 2));
+  });
+  if (rails.length > 0) add(mergeGeometries(rails), rail);
   group.add(createRailPosts(road, new THREE.MeshStandardMaterial({ ...zinc, color: 0x8f908d }), clearance));
 
   const yellow = new THREE.MeshLambertMaterial({ color: 0xf2b714 });
