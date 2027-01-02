@@ -2,9 +2,10 @@ import * as THREE from "three";
 import type { Road } from "../sim/road/road";
 import type { Stretch } from "../sim/road/route";
 import { clearOfRoad } from "./fork-view";
+import { house } from "./houses";
 import { facingRoad } from "./props";
 import { bankAt, type Terrain } from "./terrain";
-import { house, random, Shapes, shophouse } from "./town";
+import { random, Shapes, shophouse } from "./town";
 import { OSM_HOUSES, OSM_LENGTH } from "./village-houses";
 
 /*
@@ -21,6 +22,9 @@ const VILLAGES: Readonly<Record<string, readonly Stretch[]>> = {
 const CLEAR_OF_TARMAC = 3;
 /** Metres between the middles of two houses. */
 const APART = 7.5;
+
+/** Houses this near are drawn with their porches and fences. */
+const NEAR_THE_WAY = 16;
 
 export interface Plot {
   s: number;
@@ -83,8 +87,8 @@ export function createVillage(view: Road, terrain: Terrain, road: Road): THREE.O
     // A footing, so no house hangs over a slope.
     shapes.box(width, 2.5, 5.5, 0, -1.6, 0, 0x8d877b);
     // Warungs and lodgings stand at the front, homes behind.
-    if (Math.abs(d) < 12 && next() < 0.3) shophouse(shapes, width, next);
-    else house(shapes, width, next);
+    if (Math.abs(d) < 12 && next() < 0.3) shophouse(shapes, width, next, true);
+    else house(shapes, width, next, Math.abs(d) < NEAR_THE_WAY);
   }
   return shapes.meshes();
 }
