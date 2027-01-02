@@ -1,6 +1,6 @@
 import type { EngineSound } from "../content/catalog";
 import type { Telemetry } from "../sim/ride/telemetry";
-import { engineBodyInto } from "./engine-body";
+import { engineBodyInto, playbackDepth } from "./engine-body";
 import { engineLoop } from "./engine-loop";
 import type { EngineLoop, EngineLoops } from "./engine-recording";
 import { PopTrigger, popSamples } from "./exhaust-pops";
@@ -85,7 +85,7 @@ export class EngineVoice {
     gains.forEach((gain, index) => {
       for (const [layers, share] of [[this.pulling, pull], [this.coasting, coast]] as const) {
         const layer = layers[index]!;
-        this.glide(layer.source.playbackRate, rpm / layer.rpm);
+        this.glide(layer.source.playbackRate, (rpm / layer.rpm) * playbackDepth(this.sound));
         this.glide(layer.gain.gain, gain * share);
       }
     });

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { BIKES } from "../content/catalog";
-import { ceilingCurve, overtoneCurve, pitchOfSize } from "./engine-body";
+import { ceilingCurve, overtoneCurve, pitchOfSize, playbackDepth } from "./engine-body";
 
 test("a larger engine sounds deeper", () => {
   expect(pitchOfSize(150)).toBe(1);
@@ -23,4 +23,10 @@ test("the loudest roar stays below full scale", () => {
 test("silence gains no overtones", () => {
   const curve = overtoneCurve();
   expect(curve[(curve.length - 1) / 2]).toBeCloseTo(0, 6);
+});
+
+test("only a four stroke is played deeper than its recording", () => {
+  expect(playbackDepth({})).toBeLessThan(1);
+  expect(playbackDepth({ strokes: 4 })).toBeLessThan(1);
+  expect(playbackDepth({ strokes: 2 })).toBe(1);
 });
