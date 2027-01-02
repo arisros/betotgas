@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { ROUTES } from "../../content/catalog";
 import { restSpots } from "../../sim/road/rest-spots";
 import { createRoad } from "../../sim/road/road";
-import { freePlace, mustMove, Party, placeInOrder, readCall, readGuest } from "./party";
+import { freePlace, isInCharge, mustMove, Party, placeInOrder, readCall, readGuest } from "./party";
 
 const spots = restSpots(createRoad(ROUTES.get("puncak")));
 const guest = (place: number, spot = 0) => ({ spot, place, seconds: 0, pose: 0 });
@@ -48,4 +48,13 @@ test("riders who arrive together all get another place, in any order of arrival"
 test("a call is only for a spot that this route has", () => {
   expect(readCall(0, spots)).toBe(0);
   for (const broken of [null, "0", -1, 0.5, spots.length, {}]) expect(readCall(broken, spots)).toBeNull();
+});
+
+test("the leader is in charge of a spot, and the riders themselves only where the leader is not", () => {
+  const [leader, friend] = [2, 5];
+  const together = new Map([[leader, guest(0)], [friend, guest(1)]]);
+  expect([leader, friend].map((id) => isInCharge(id, leader, together, 0))).toEqual([true, false]);
+  expect(isInCharge(friend, leader, new Map([[friend, guest(1)]]), 0)).toBe(true);
+  expect(isInCharge(friend, leader, new Map([[leader, guest(0, 1)], [friend, guest(1)]]), 0)).toBe(true);
+  expect(isInCharge(-1, null, new Map(), 0)).toBe(true);
 });

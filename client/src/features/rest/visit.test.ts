@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROUTES } from "../../content/catalog";
 import { REST_PLACES, restSpots } from "../../sim/road/rest-spots";
 import { createRoad } from "../../sim/road/road";
-import { momentOf, presenceAt, SETTLED_SECONDS } from "./visit";
+import { firstPoseOf, momentOf, POSES, presenceAt, SETTLED_SECONDS } from "./visit";
 
 const touring = ROUTES.all.filter((route) => !route.circuit);
 
@@ -35,4 +35,14 @@ describe.each(touring.map((route) => [route.id, route] as const))("a visit on %s
 it("hides a rider only while they get off and while they change places", () => {
   for (const hidden of [0, SETTLED_SECONDS]) expect(presenceAt(hidden)).toBe(0);
   for (const seen of [1, SETTLED_SECONDS - 1, SETTLED_SECONDS + 1, 500]) expect(presenceAt(seen)).toBe(1);
+});
+
+it("keeps the pose a rider chose, wherever they stand", () => {
+  const [spot] = restSpots(createRoad(touring[0]!));
+  const poseAt = (place: number, pose: number, isCrowded: boolean) => momentOf(spot!, { spot: 0, place, pose, seconds: 1000 }, isCrowded).rest;
+  for (let pose = 1; pose <= POSES.length; pose++) {
+    const chosen = Array.from({ length: REST_PLACES }, (_, place) => poseAt(place, pose, place % 2 === 0));
+    expect(new Set(chosen.map((rest) => rest.act === "picture" && rest.pose)).size).toBe(1);
+  }
+  expect(new Set([0, 1, 2, 3, 4].map(firstPoseOf)).size).toBe(5);
 });

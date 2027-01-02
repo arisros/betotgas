@@ -1,4 +1,4 @@
-import { LOW_POSES, PICTURE_POSES, STRETCH_SECONDS, type Rest } from "../../rider/stances";
+import { PICTURE_POSES, STRETCH_SECONDS, type PicturePose, type Rest } from "../../rider/stances";
 import type { RestPlace, RestSpot } from "../../sim/road/rest-spots";
 import type { Guest } from "./party";
 
@@ -9,7 +9,14 @@ const BESIDE_BIKE = 1.8;
 /** So nobody in a group moves together. */
 const OUT_OF_STEP = 1.37;
 
-const STANDING_POSES = PICTURE_POSES.filter((pose) => !LOW_POSES.includes(pose));
+const POSE_NAMES: Record<PicturePose, string> = {
+  wide: "Rentang tangan", folded: "Sedekap", behind: "Tangan di belakang", peace: "Peace", peaceBack: "Peace balik",
+  thumbChest: "Jempol di dada", thumbAhead: "Jempol ke depan", metal: "Metal silang",
+};
+/** What a rider can choose from. The first one is the pose 1. */
+export const POSES = PICTURE_POSES.map((pose) => POSE_NAMES[pose]);
+/** So a group that only takes the picture does not all stand the same way. */
+export const firstPoseOf = (place: number) => 1 + ((place * 3 + 3) % POSES.length);
 
 export interface Moment extends RestPlace {
   rest: Rest;
@@ -36,8 +43,8 @@ export function momentOf(spot: RestSpot, guest: Guest, isCrowded = false): Momen
   const own = seconds + index * OUT_OF_STEP;
   if (isPosing(guest)) {
     // The front row is low only when somebody stands behind it.
-    const poses = isCrowded && place.seat ? LOW_POSES : STANDING_POSES;
-    return { ...place.picture, rest: { act: "picture", seconds: own, pose: poses[(index + pose - 1) % poses.length]! }, isSettled: true };
+    const isLow = isCrowded && place.seat !== undefined;
+    return { ...place.picture, rest: { act: "picture", seconds: own, pose: PICTURE_POSES[(pose - 1) % PICTURE_POSES.length]!, isLow }, isSettled: true };
   }
   const { s, d, facing, seat } = place;
   const rest: Rest = seat ? { act: spot.hasCoffee ? "drink" : "sit", seconds: own, seat } : { act: "stand", seconds: own };

@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 import { ROUTES } from "../../content/catalog";
-import { REST_PLACES, REST_REACH, restSpotAt, restSpots, type RestPlace } from "./rest-spots";
+import { REST_PLACES, REST_REACH, restSpotAt, restSpots, rideOffAt, type RestPlace } from "./rest-spots";
 import { createRoad } from "./road";
 import { buildingFrontage } from "./roadside";
 
@@ -30,6 +30,16 @@ describe.each(touring.map((route) => [route.id, route] as const))("%s", (_, rout
       });
       parking.forEach((bike, index) => {
         for (const other of parking.slice(index + 1)) expect(apart(bike, other), name).toBeGreaterThan(1);
+      });
+    }
+  });
+
+  it("lets a full room set off together, each from their own place at the edge of the road", () => {
+    for (const spot of spots) {
+      const bikes = Array.from({ length: REST_PLACES }, (_, place) => ({ ...rideOffAt(road, spot, place), facing: 0 }));
+      bikes.forEach((bike, index) => {
+        expect(bike.d * spot.side, spot.name).toBeLessThan(road.edgeAt(bike.s, spot.side));
+        for (const other of bikes.slice(index + 1)) expect(apart(bike, other), spot.name).toBeGreaterThan(1.5);
       });
     }
   });

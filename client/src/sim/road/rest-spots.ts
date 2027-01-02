@@ -91,6 +91,15 @@ function outlookTo(road: Road, s: number, d: number, sight: Sight): number {
   return Math.atan2(Math.sin(turn), Math.cos(turn));
 }
 
+/** Metres between the bikes of riders who set off together. */
+const RIDE_OFF_SPACING = 2.2;
+
+/** Where the bike of a rider waits at the edge of the road when they set off again. */
+export function rideOffAt(road: Road, { s: middle, side }: Pick<RestSpot, "s" | "side">, place: number): Pick<RestPlace, "s" | "d"> {
+  const s = middle + 1 + fromMiddle(place) * RIDE_OFF_SPACING;
+  return { s, d: side * (road.halfWidthAt(s) + 1.6) };
+}
+
 /** Every place to rest on a route, in the order they are passed. */
 export function restSpots(road: Road): RestSpot[] {
   return (road.route.photoSpots ?? []).map((spot): RestSpot => {

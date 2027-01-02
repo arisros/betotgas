@@ -5,7 +5,7 @@ import type { Game } from "../../game/game";
 import { createCrown } from "../../rider/crown";
 import { onFoot, standOnFoot } from "../../rider/on-foot";
 import { RiderView } from "../../rider/rider-view";
-import { stanceOf } from "../../rider/stances";
+import { mixStances, stanceOf, type Rest, type Stance } from "../../rider/stances";
 import type { Moment } from "./visit";
 
 /** The soles sink this little into the paving, so nobody floats on a slope. */
@@ -19,6 +19,9 @@ function createCup(): THREE.Mesh {
   cup.position.set(0, -0.026, -0.06);
   return cup;
 }
+
+/** Seconds to change from one pose into another. */
+const POSE_CHANGE = 0.45;
 
 /** A copy that can fade by itself. Its shader changes are not copied by `clone`. */
 function fading(source: THREE.Material): THREE.Material {
@@ -34,6 +37,8 @@ export class Walker {
   private readonly view: RiderView;
   private readonly cup = createCup();
   private readonly dyes: THREE.Material[] = [];
+  private change: { to: string; from: Stance | null; at: number } = { to: "", from: null, at: 0 };
+  private stance: Stance | null = null;
   private readonly fades: { material: THREE.Material; opacity: number }[] = [];
 
   constructor(private readonly game: Game, look: RiderProfile, readonly isDetailed: boolean) {
@@ -55,14 +60,24 @@ export class Walker {
     const { x, y, z } = road.toWorld(s, d);
     this.view.root.position.set(x, Math.max(y, this.game.groundHeight(x, z)) - SUNK, z);
     this.view.root.rotation.y = -(road.at(s).heading + facing);
-    if (this.isDetailed) standOnFoot(this.view, stanceOf(rest));
-    else this.view.stand(stanceOf(rest));
+    const stance = this.stanceFor(rest);
+    if (this.isDetailed) standOnFoot(this.view, stance);
+    else this.view.stand(stance);
     this.fade(presence);
     const hasCup = rest.act === "drink";
     if (hasCup) this.view.takeOffHelmet(createCrown);
     else this.view.putOnHelmet();
     if (hasCup && !this.cup.parent) this.view.rightHand.add(this.cup);
     this.cup.visible = hasCup;
+  }
+
+  /** Moves the arms from one pose to the next, where the rider stays on the spot. */
+  private stanceFor(rest: Rest): Stance {
+    const to = rest.act === "picture" ? rest.pose : "";
+    if (to !== this.change.to) this.change = { to, from: to && this.change.to ? this.stance : null, at: rest.seconds };
+    const { from, at } = this.change;
+    const share = THREE.MathUtils.smoothstep(rest.seconds - at, 0, POSE_CHANGE);
+    return (this.stance = from && share < 1 ? mixStances(from, stanceOf(rest), share) : stanceOf(rest));
   }
 
   private fade(presence: number): void {

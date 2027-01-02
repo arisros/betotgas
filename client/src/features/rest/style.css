@@ -1,4 +1,4 @@
-#rest-bar {
+#rest-bar, #rest-poses {
   position: absolute;
   left: 50%;
   bottom: var(--bottom);
@@ -10,6 +10,10 @@
   max-width: calc(100vw - 36px);
   transform: translateX(-50%);
 }
+#rest-bar[hidden], #rest-poses[hidden] { display: none; }
+#rest-poses > button { padding-inline: 1rem; }
+#rest-poses > .done { border: 2px solid var(--paper); }
+#rest-poses > [aria-pressed="true"] { background: var(--paper); color: var(--asphalt); }
 /* Upright, the brakes and the throttle fill the bottom while riding. */
 @media (max-width: 480px) {
   body:not(.is-resting) #rest-bar { bottom: 44%; }
@@ -19,8 +23,8 @@ body:not(.is-resting) #rest-bar > :not(#rest-start) { display: none; }
 #rest-name { align-self: center; padding: 0.55rem 0.9rem; font: 600 1.15rem/1 var(--display); }
 
 /* Hidden this way, a button that is still held can hear the finger lift. */
-body.is-resting #controls > * { opacity: 0; pointer-events: none; }
-body.is-resting #hud > :not(#rest-bar, #rest-fade, #rest-count, #rest-sign, #notice, #photo-preview) { visibility: hidden; }
+body.is-resting #controls > :not(#intercom-ride) { opacity: 0; pointer-events: none; }
+body.is-resting #hud > :not(#rest-bar, #rest-poses, #rest-fade, #rest-count, #rest-sign, #notice, #photo-preview) { visibility: hidden; }
 
 /* The sign at the road, which the leader holds up for everybody. */
 #rest-sign {
@@ -40,6 +44,30 @@ body.is-resting #hud > :not(#rest-bar, #rest-fade, #rest-count, #rest-sign, #not
 #rest-sign b { font: 600 1.7rem/1.05 var(--display); }
 #rest-sign span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rest-sign i { position: absolute; right: 10px; bottom: 6px; left: 10px; height: 4px; border-radius: 2px; background: #fff; transform: scaleX(var(--left, 1)); transform-origin: left; }
+/* A question for a leader who rides, so it is out of the way of the thumbs. */
+#rest-question {
+  position: absolute;
+  top: calc(var(--top) + 4px);
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: min(300px, 80vw);
+  padding: 10px 12px 14px;
+  text-align: center;
+  background: var(--asphalt);
+  border: 1.5px solid var(--rim);
+  border-radius: 14px;
+  transform: translateX(-50%);
+}
+#rest-question[hidden] { display: none; }
+#rest-question p { display: grid; grid-column: 1 / -1; }
+#rest-question b { font: 600 1.4rem/1.1 var(--display); }
+#rest-question button { min-height: 52px; }
+#rest-question i { position: absolute; right: 12px; bottom: 5px; left: 12px; height: 4px; border-radius: 2px; background: var(--paper); transform: scaleX(var(--left, 1)); transform-origin: left; }
+@media (max-width: 600px) and (min-height: 461px) { #rest-question { top: calc(var(--top) + 128px); } }
+
 /* Upright, the speed and the points fill the top. */
 @media (max-width: 600px) and (min-height: 461px) { #rest-sign { top: calc(var(--top) + 128px); max-width: 80vw; } }
 

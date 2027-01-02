@@ -73,6 +73,10 @@ export function placeInOrder(ownId: number, riders: Iterable<number>, guests: Re
   return free[arriving.indexOf(ownId)] ?? 0;
 }
 
+/** The leader takes the picture and says when everybody rides on. Each rider does so alone while the leader is somewhere else. */
+export const isInCharge = (id: number, leaderId: number | null, guests: ReadonlyMap<number, Guest>, spot: number): boolean =>
+  leaderId === null || id === leaderId || guests.get(leaderId)?.spot !== spot;
+
 /** Two riders can take one place in the same moment. The one with the higher id moves on. */
 export function mustMove(ownId: number, own: Guest, guests: ReadonlyMap<number, Guest>): boolean {
   return [...guests].some(([id, guest]) => id < ownId && guest.spot === own.spot && guest.place === own.place);

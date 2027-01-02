@@ -1,12 +1,12 @@
 import type { Game } from "../../game/game";
 import type { RiderProfile } from "../../content/rider-profile";
 import { BENCH, type RestSpot } from "../../sim/road/rest-spots";
-import { filmGroup, filmStretch, filmView } from "./film";
+import { filmGroup, filmPose, filmStretch, filmView } from "./film";
 import type { Guest } from "./party";
 import { isPosing, momentOf, presenceAt, SETTLED_SECONDS } from "./visit";
 import { Walker } from "./walker";
 
-export { FADE_SECONDS, presenceAt, SETTLED_SECONDS } from "./visit";
+export { firstPoseOf, POSES, presenceAt, SETTLED_SECONDS } from "./visit";
 
 /** Everybody on foot. Loaded when somebody first rests, so the poses stay out of the first download. */
 export class RestScene {
@@ -53,7 +53,7 @@ export class RestScene {
   }
 
   /** Places the camera, or returns false while this rider is not there yet. */
-  film(ownId: number, guests: ReadonlyMap<number, Guest>): boolean {
+  film(ownId: number, guests: ReadonlyMap<number, Guest>, isChoosing: boolean): boolean {
     const own = guests.get(ownId)!;
     const spot = this.spots[own.spot]!;
     const walker = this.walkers.get(ownId);
@@ -68,7 +68,8 @@ export class RestScene {
       .filter((guest) => guest.spot === own.spot && isPosing(guest) === isPosing(own))
       .map((guest) => momentOf(spot, guest, isCrowded))
       .filter(({ isSettled }) => isSettled);
-    if (isPosing(own)) filmGroup(this.game, spot, settled, own.seconds);
+    if (isPosing(own) && isChoosing) filmPose(this.game, spot, moment, own.seconds);
+    else if (isPosing(own)) filmGroup(this.game, spot, settled, own.seconds);
     else filmView(this.game, spot, settled, own.seconds - SETTLED_SECONDS);
     return true;
   }

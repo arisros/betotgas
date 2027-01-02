@@ -131,6 +131,14 @@ export function filmStretch(game: Game, spot: RestSpot, rider: THREE.Vector3, se
   shoot(lens(game), 54);
 }
 
+/** One rider who chooses a pose, above the buttons and near enough to see the fingers. */
+export function filmPose(game: Game, spot: RestSpot, rider: RestPlace, seconds: number): void {
+  aim(game, spot, [rider]);
+  from(group, -3, 0.35 * Math.sin(seconds * 0.4), 1.4);
+  from(group, 0, 0, 0.6, target);
+  shoot(lens(game), 50);
+}
+
 /** Everyone posing in the lower half of the picture, and what they came to see above them. */
 export function filmGroup(game: Game, spot: RestSpot, places: readonly RestPlace[], seconds: number): void {
   const halfWidth = aim(game, spot, places) / 2 + PICTURE.margin;
