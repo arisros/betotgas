@@ -386,7 +386,8 @@ export class Joints {
       this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
       this.liftShoulder(side);
       this.gestureTurn.setFromEuler(angles.set(0, 0, -outward(side) * arm.roll));
-      turn[`hand_${side}`].copy(turn[`lower_arm_${side}`]).multiply(this.gestureTurn);
+      turn[`hand_${side}`].copy(turn[`lower_arm_${side}`]).multiply(this.gestureTurn)
+        .multiply(this.gestureTurn.setFromEuler(angles.set(0, outward(side) * arm.wrist, 0)));
       this.placeFingers(side, 0);
 
       this.carry(`thigh_${side}`);

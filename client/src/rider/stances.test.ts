@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, test } from "vitest";
 import { Joints, SIDES, type RestJoints } from "./joints";
-import { LOW_POSES, PICTURE_POSES, STRETCH_SECONDS, stanceOf, type Rest } from "./stances";
+import { PICTURE_POSES, STRETCH_SECONDS, stanceOf, type Rest } from "./stances";
 
 const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const REST: RestJoints = {
@@ -31,7 +31,8 @@ const everyRest: [string, Rest[]][] = [
   ["stretch", times(STRETCH_SECONDS).map((seconds) => ({ act: "stretch", seconds }))],
   ["sit", times(10).map((seconds) => ({ act: "sit", seconds, seat: SEAT }))],
   ["drink", times(12).map((seconds) => ({ act: "drink", seconds, seat: SEAT }))],
-  ...PICTURE_POSES.map((pose): [string, Rest[]] => [pose, times(4).map((seconds) => ({ act: "picture", seconds, pose }))]),
+  ...PICTURE_POSES.map((pose): [string, Rest[]] => [pose, times(4).map((seconds) => ({ act: "picture", seconds, pose, isLow: false }))]),
+  ...PICTURE_POSES.map((pose): [string, Rest[]] => [`${pose} on one knee`, times(4).map((seconds) => ({ act: "picture", seconds, pose, isLow: true }))]),
 ];
 
 describe.each(everyRest)("%s", (_, rests) => {
@@ -81,7 +82,34 @@ test("a cup goes to the mouth and down again", () => {
 });
 
 test("the front row of a group picture stays below the faces behind it", () => {
-  const headOf = (pose: (typeof PICTURE_POSES)[number]) => jointsIn({ act: "picture", seconds: 0, pose }).position.head.y;
-  const standing = Math.min(...PICTURE_POSES.filter((pose) => !LOW_POSES.includes(pose)).map(headOf));
-  for (const pose of LOW_POSES) expect(headOf(pose)).toBeLessThan(standing - 0.25);
+  const headOf = (isLow: boolean) => PICTURE_POSES.map((pose) => jointsIn({ act: "picture", seconds: 0, pose, isLow }).position.head.y);
+  expect(Math.max(...headOf(true))).toBeLessThan(Math.min(...headOf(false)) - 0.25);
+});
+
+/** Where the palm of a hand faces. Ahead of the rider is negative. */
+const palmAhead = (pose: (typeof PICTURE_POSES)[number]) =>
+  new THREE.Vector3(0, -1, 0).applyQuaternion(jointsIn({ act: "picture", seconds: 0, pose, isLow: false }).turn.hand_right).z;
+const handIn = (pose: (typeof PICTURE_POSES)[number], side: "left" | "right" = "right") =>
+  jointsIn({ act: "picture", seconds: 0, pose, isLow: false }).position[`hand_${side}`];
+
+test("a peace sign shows its palm, or the back of the hand", () => {
+  expect(palmAhead("peace")).toBeLessThan(-0.8);
+  expect(palmAhead("peaceBack")).toBeGreaterThan(0.8);
+});
+
+test("a thumb points up, before the chest or held out", () => {
+  for (const pose of ["thumbChest", "thumbAhead"] as const) {
+    const { turn } = jointsIn({ act: "picture", seconds: 0, pose, isLow: false });
+    expect(new THREE.Vector3(-1, 0, 0).applyQuaternion(turn.hand_right).y).toBeGreaterThan(0.9);
+  }
+  expect(handIn("thumbAhead").z).toBeLessThan(handIn("thumbChest").z - 0.1);
+});
+
+test("the wrists cross in front of the chest, and meet behind the back", () => {
+  for (const pose of ["metal", "folded"] as const) {
+    expect(handIn(pose, "right").x).toBeLessThan(handIn(pose, "left").x);
+    expect(handIn(pose).z).toBeLessThan(0);
+  }
+  expect(handIn("behind").z).toBeGreaterThan(0.05);
+  expect(handIn("behind", "left").distanceTo(handIn("behind", "right"))).toBeLessThan(0.15);
 });

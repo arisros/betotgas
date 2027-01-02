@@ -5,6 +5,7 @@ import type { Models } from "../content/models";
 import type { WornOutfit } from "../content/rider-look";
 import { bodyPlanOf, type BodyPlan } from "./body";
 import { onFoot } from "./on-foot";
+import { HAND_SHAPES, handShape, SHOULDER_SHAPE } from "./shapes";
 
 const files = import.meta.glob<string>("../content/models/*.glb", { query: "?url&inline", import: "default" });
 
@@ -14,9 +15,8 @@ async function piece(name: string): Promise<THREE.Object3D> {
   return (await new GLTFLoader().parseAsync(bytes.buffer, "")).scene;
 }
 
-const LOOSE_LEFT = 0;
-const FLAT_LEFT = 1;
-const SHOULDER_RIGHT = 5;
+const LOOSE_LEFT = handShape("left", "loose");
+const FLAT_LEFT = handShape("left", "flat");
 
 /** The fingertip of a hand is its foremost point once it is flat. */
 function reachOf({ limbs, rest }: BodyPlan, shape: number | null): number {
@@ -50,9 +50,9 @@ describe.each(["sarung_touring", "sarung_polos", "sarung_gowes-audax"])("%s", as
     expect(flat).toBeLessThan(0.2);
   });
 
-  test("keeps the skin in one piece when the hand opens", () => {
+  test.each(HAND_SHAPES)("keeps the skin in one piece in the shape %s", (shape) => {
     for (const { geometry } of plan.limbs) {
-      const moved = geometry.morphAttributes.position?.[FLAT_LEFT];
+      const moved = geometry.morphAttributes.position?.[handShape("left", shape)];
       if (!moved) continue;
       const drawn = geometry.getAttribute("position");
       const index = geometry.getIndex();
@@ -102,7 +102,7 @@ describe.each(["sarung_touring", "sarung_polos", "sarung_gowes-audax"])("%s", as
   test("lifts the jacket with the shoulder on that side only", () => {
     for (const { geometry } of plan.torso) {
       const drawn = geometry.getAttribute("position");
-      const moved = geometry.morphAttributes.position![SHOULDER_RIGHT]!;
+      const moved = geometry.morphAttributes.position![SHOULDER_SHAPE.right]!;
       for (let vertex = 0; vertex < drawn.count; vertex++) {
         if (drawn.getX(vertex) < 0) expect(moved.getY(vertex)).toBe(0);
       }

@@ -9,8 +9,14 @@ export interface ArmStance {
   elbowAhead: number;
   /** Radians the hand rolls about the forearm. 0 has the palm to the back on a hanging arm, and a quarter turn to the leg. */
   roll: number;
+  /** Radians the hand bends at the wrist, towards the thumb. */
+  wrist: number;
   /** 0 is a fist and 1 a flat hand. */
   open: number;
+  /** From 0 to 1, how much the hand makes each of these signs. */
+  peace: number;
+  metal: number;
+  thumb: number;
 }
 
 /** A foot, in metres from the ground below the hips. */
@@ -53,7 +59,7 @@ export interface Stance {
 
 type Numbers<Part> = { [Name in keyof Part]?: Part[Name] extends number ? number : Numbers<Part[Name]> };
 
-const HANGING: ArmStance = { aside: 0.2, up: -0.95, ahead: 0.08, elbowAside: 0.35, elbowUp: 0, elbowAhead: -1, roll: 1.3, open: 0.35 };
+const HANGING: ArmStance = { aside: 0.2, up: -0.95, ahead: 0.08, elbowAside: 0.35, elbowUp: 0, elbowAhead: -1, roll: 1.3, wrist: 0, open: 0.35, peace: 0, metal: 0, thumb: 0 };
 const PLANTED: LegStance = { aside: 0.13, ahead: 0, up: 0, heel: 0, kneeAside: 0.12 };
 export const STANDING: Stance = {
   hips: 1, seated: 0, seat: 0, hipsAhead: 0, hipsRight: 0,
@@ -149,48 +155,55 @@ function along(keys: readonly Key[], from: Stance, seconds: number): Stance {
   return before;
 }
 
-/** How riders stand for a picture. The first two also fit a front row, which has to be low. */
+const SPREAD = { aside: 0.85, up: 0.38, ahead: 0.12, elbowAside: 0, elbowUp: -1, elbowAhead: -0.3, roll: 1, open: 1 };
+const CROSSED = { aside: -0.42, up: -0.12, ahead: 0.5, elbowAside: 0.7, elbowUp: -1, elbowAhead: 0, roll: 2.15, metal: 1 };
+
+/** How riders stand for a picture, as people do on tour in Indonesia. */
 const PICTURES = {
-  squat: stance({
-    hips: 0.42, hipsAhead: -0.12, lean: 0.3, chestLean: 0.1, nod: -0.2,
-    left: { ...ON_KNEE, ahead: 0.72, up: -0.45 }, right: { aside: 0.25, up: 0.5, ahead: 0.35, elbowAside: 0.7, elbowUp: -0.8, elbowAhead: 0, roll: -0.25, open: 1 },
-    leftLeg: { aside: 0.2, ahead: 0.1, heel: 0.45, kneeAside: 0.5 }, rightLeg: { aside: 0.2, ahead: 0.16, heel: 0.35, kneeAside: 0.5 },
+  wide: stance({ chestLean: -0.1, nod: -0.1, leftLeg: { aside: 0.2 }, rightLeg: { aside: 0.2 }, left: SPREAD, right: SPREAD }),
+  folded: stance({
+    chestLean: -0.05, leftLeg: { aside: 0.17 }, rightLeg: { aside: 0.17 },
+    left: { aside: -0.44, up: -0.34, ahead: 0.44, elbowAside: 1, elbowUp: -0.8, elbowAhead: 0.3, roll: 1.55, open: 0.45 },
+    right: { aside: -0.4, up: -0.43, ahead: 0.34, elbowAside: 1, elbowUp: -0.8, elbowAhead: 0.3, roll: 1.5, open: 0.3 },
   }),
-  kneel: stance({
-    hips: 0.56, lean: 0.06, left: { ...ON_KNEE, ahead: 0.62, up: -0.5 }, right: ON_HIP,
-    leftLeg: { aside: 0.14, ahead: 0.34, kneeAside: 0.15 }, rightLeg: { aside: 0.12, ahead: -0.36, up: 0.1, heel: 1.25, kneeAside: 0.1 },
+  behind: stance({
+    chestLean: -0.08, leftLeg: { aside: 0.16 }, rightLeg: { aside: 0.16 },
+    left: { aside: -0.28, up: -0.74, ahead: -0.34, elbowAside: 1, elbowUp: 0, elbowAhead: -0.5, roll: 0.85, open: 0.5 },
+    right: { aside: -0.28, up: -0.66, ahead: -0.38, elbowAside: 1, elbowUp: 0, elbowAhead: -0.5, roll: 0.9, open: 0.1 },
   }),
-  proud: HANDS_ON_HIPS,
-  cheer: stance({
-    hipsRight: 0.03, chestLean: -0.06, nod: -0.08, left: ON_HIP,
-    right: { aside: 0.28, up: 0.88, ahead: 0.12, elbowAside: 1, elbowUp: 0, elbowAhead: 0.2, roll: -0.25, open: 1 },
+  peace: stance({
+    hipsRight: 0.03, headTilt: 0.06,
+    right: { aside: 0.2, up: 0.14, ahead: 0.45, elbowAside: 0.5, elbowUp: -1, elbowAhead: 0, roll: -0.3, peace: 1 },
   }),
-  wave: stance({
-    hipsRight: -0.03, headTilt: 0.08, right: { aside: 0.42, up: 0.52, ahead: 0.25, elbowAside: 0.8, elbowUp: -0.7, elbowAhead: -0.1, roll: -0.25, open: 1 },
+  peaceBack: stance({
+    hipsRight: -0.03, headTilt: -0.06,
+    right: { aside: 0.1, up: 0.02, ahead: 0.48, elbowAside: 0.7, elbowUp: -1, elbowAhead: 0, roll: 2.6, peace: 1 },
   }),
-  wide: stance({
-    chestLean: -0.1, nod: -0.1, leftLeg: { aside: 0.2 }, rightLeg: { aside: 0.2 },
-    left: { aside: 0.85, up: 0.38, ahead: 0.12, elbowAside: 0, elbowUp: -1, elbowAhead: -0.3, roll: 1, open: 1 },
-    right: { aside: 0.85, up: 0.38, ahead: 0.12, elbowAside: 0, elbowUp: -1, elbowAhead: -0.3, roll: 1, open: 1 },
+  thumbChest: stance({
+    hipsRight: 0.02,
+    right: { aside: -0.22, up: -0.3, ahead: 0.52, elbowAside: 0.8, elbowUp: -0.8, elbowAhead: 0, roll: 1.6, wrist: -0.3, thumb: 1 },
   }),
-  /** Holds the phone that takes the picture. */
-  selfie: stance({
-    turn: -0.2, chestTurn: -0.1, lean: -0.03, look: 0.15, headTilt: -0.1,
-    right: { aside: 0.18, up: 0.3, ahead: 0.9, elbowAside: 0.5, elbowUp: -1, elbowAhead: 0, roll: -0.2, open: 0.1 },
+  thumbAhead: stance({
+    lean: 0.03, chestTurn: -0.12,
+    right: { aside: 0.02, up: -0.12, ahead: 0.9, elbowAside: 0.3, elbowUp: -1, elbowAhead: 0, roll: 1.55, wrist: -0.35, thumb: 1 },
   }),
+  metal: stance({ chestLean: -0.06, nod: -0.06, leftLeg: { aside: 0.18 }, rightLeg: { aside: 0.18 }, left: CROSSED, right: { ...CROSSED, ahead: 0.62 } }),
 } satisfies Record<string, Stance>;
 export type PicturePose = keyof typeof PICTURES;
 export const PICTURE_POSES = Object.keys(PICTURES) as PicturePose[];
-export const LOW_POSES: readonly PicturePose[] = ["squat", "kneel"];
+
+/** On one knee, so those behind can be seen. */
+const KNEELING = {
+  hips: 0.56, leftLeg: { aside: 0.14, ahead: 0.34, kneeAside: 0.15 }, rightLeg: { aside: 0.12, ahead: -0.36, up: 0.1, heel: 1.25, kneeAside: 0.1 },
+};
 
 /** What a rider does off the bike. Everything follows from these numbers, so every phone shows the same. */
 export type Rest =
   | { act: "stand" | "stretch"; seconds: number }
   | { act: "sit" | "drink"; seconds: number; seat: number }
-  | { act: "picture"; seconds: number; pose: PicturePose };
+  | { act: "picture"; seconds: number; pose: PicturePose; isLow: boolean };
 
 const BREATHS_PER_SECOND = 0.26;
-const WAVES_PER_SECOND = 1.4;
 
 function breathing(still: Stance, seconds: number): Stance {
   const breath = Math.sin(seconds * BREATHS_PER_SECOND * 2 * Math.PI);
@@ -208,11 +221,7 @@ export function stanceOf(rest: Rest): Stance {
       return breathing({ ...SITTING, seat: rest.seat, look: 0.3 * Math.sin(seconds * 0.4) }, seconds);
     case "drink":
       return breathing({ ...along(DRINKS, HOLDING_CUP, seconds % DRINK_SECONDS), seat: rest.seat }, seconds);
-    case "picture": {
-      const still = PICTURES[rest.pose];
-      if (rest.pose !== "wave") return breathing(still, seconds);
-      const swing = Math.sin(seconds * WAVES_PER_SECOND * 2 * Math.PI);
-      return breathing({ ...still, right: { ...still.right, aside: still.right.aside + 0.1 * swing } }, seconds);
-    }
+    case "picture":
+      return breathing(rest.isLow ? stance(KNEELING, PICTURES[rest.pose]) : PICTURES[rest.pose], seconds);
   }
 }

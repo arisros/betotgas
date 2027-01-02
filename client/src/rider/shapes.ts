@@ -5,9 +5,13 @@ export interface Shape {
   normal: Float32Array;
 }
 
-/** What a body off the bike can change into: a loose and a flat hand on the left and on the right, then the left and the right shoulder. */
-const SHAPES = 6;
-export const SHOULDER_SHAPE = { left: 4, right: 5 } as const;
+/** What each hand can change into from a fist around the grip. */
+export const HAND_SHAPES = ["loose", "flat", "peace", "metal", "thumb"] as const;
+export type HandShape = (typeof HAND_SHAPES)[number];
+/** The shapes of the left hand, those of the right hand, then the left and the right shoulder. */
+export const handShape = (side: "left" | "right", shape: HandShape) => (side === "left" ? 0 : HAND_SHAPES.length) + HAND_SHAPES.indexOf(shape);
+export const SHOULDER_SHAPE = { left: 2 * HAND_SHAPES.length, right: 2 * HAND_SHAPES.length + 1 } as const;
+const SHAPES = SHOULDER_SHAPE.right + 1;
 
 export function emptyShapes(vertices: number): Shape[] {
   return Array.from({ length: SHAPES }, () => ({ position: new Float32Array(vertices * 3), normal: new Float32Array(vertices * 3) }));
