@@ -140,7 +140,8 @@ function lonely(kind: "tree" | "grass") {
 test("a version fades in over the same distances as the finer one fades out, with the same shader", () => {
   const shaders = lonely("tree").levels.map(({ material }) => compiled(material as THREE.Material));
   expect(shaders).toHaveLength(3);
-  for (const [finer, coarser] of [[shaders[0]!, shaders[1]!], [shaders[1]!, shaders[2]!]]) {
+  for (const [index, coarser] of shaders.slice(1).entries()) {
+    const finer = shaders[index]!;
     expect(coarser.uniforms.fadeEnter!.value).toEqual(finer.uniforms.fadeLeave!.value);
     expect(coarser.vertexShader).toBe(finer.vertexShader);
     expect(coarser.fragmentShader).toBe(finer.fragmentShader);
