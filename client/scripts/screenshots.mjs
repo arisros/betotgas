@@ -53,13 +53,13 @@ for (const { name, s, speed, keys = [], taps = [], settings = {}, profile = {}, 
   await page.addInitScript((choices) => localStorage.setItem("betotgas-settings", JSON.stringify(choices)), { ...PHONE_SETTINGS, ...settings });
   await page.addInitScript((look) => localStorage.setItem("betotgas-profile", JSON.stringify(look)), profile);
   await page.goto(`${address}?route=${route}&with=${feature}`);
-  await page.waitForFunction(() => document.body.dataset.screen === "menu", null, { timeout: 90_000 });
+  await page.waitForFunction(() => document.body.dataset.screen === "menu");
   await page.fill("#rider-name", "Aris");
   await page.click("#tab-bike");
   await page.check(`#bikes input[value="${bike}"]`, { force: true });
   await page.click("#ride-alone");
   // Another bike than the one that loads first is downloaded before the ride.
-  await page.waitForFunction(() => document.body.dataset.screen === "ride", null, { timeout: 60_000 });
+  await page.waitForFunction(() => document.body.dataset.screen === "ride");
   for (const key of keys) await page.keyboard.press(key);
   for (const selector of taps) await page.click(selector);
   for (const key of [hold, steer]) if (key) await page.keyboard.down(key);
@@ -77,7 +77,7 @@ for (const { name, s, speed, keys = [], taps = [], settings = {}, profile = {}, 
       requestAnimationFrame(() => requestAnimationFrame(done));
     }), FRAME_MS);
   }
-  await page.screenshot({ path: `${outDir}/${name}.png`, timeout: 60_000 });
+  await page.screenshot({ path: `${outDir}/${name}.png` });
   await page.close();
   console.log(name);
 }
