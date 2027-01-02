@@ -20,6 +20,8 @@ export default {
     { s: 3071, name: "Babakanpeundeuy" }, { s: 3962, name: "Tugu Ciboleger" },
   ],
   photoSpots: [
+    { name: "Lembah Bambu", s: 520, side: -1 },
+    { name: "Lembah Babakan", s: 2900, side: 1 },
     { name: "Lembah Kipar", s: 2030, side: -1 },
     { name: "Rumah Baduy", s: 3833, side: 1 },
     { name: "Tugu Ciboleger", s: 3966, side: -1 },

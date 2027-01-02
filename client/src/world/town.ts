@@ -492,6 +492,7 @@ function createSquare(road: Road, terrain: Terrain, shapes: Shapes, outline: THR
         const isShade = s === start + 6 && start !== townOf(road)!.square![1]?.start;
         trees.push(treeAt(road, terrain, isShade ? "trembesi" : "pohon_rimbun", s, -15, size * (isShade ? 10 : 6), s));
       }
+      if (isOnLot(road.lots, s, -1, 13, 5)) continue;
       shapes.box(1.8, 0.1, 0.5, 4, 0.45, 0, 0x8a5a32);
       shapes.box(1.8, 0.45, 0.08, 4, 0.75, -0.24, 0x8a5a32);
       for (const leg of [3.3, 4.7]) shapes.box(0.1, 0.45, 0.4, leg, 0.22, 0, STEEL);
@@ -503,6 +504,7 @@ function createSquare(road: Road, terrain: Terrain, shapes: Shapes, outline: THR
   }
   // Sellers with their carts along the pavement of the square.
   for (let s = 8070; s < 8290; s += 19) {
+    if (isOnLot(road.lots, s, -1, 8.6, 1)) continue;
     place(s, -8.6, Math.PI / 2);
     shapes.box(1.5, 0.9, 0.8, 0, 0.85, 0, pick(WALLS, next));
     for (const x of [-0.5, 0.5]) shapes.add(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 8).rotateX(Math.PI / 2).translate(x, 0.3, 0.45), 0x222426);
@@ -594,12 +596,12 @@ function createSquare(road: Road, terrain: Terrain, shapes: Shapes, outline: THR
 const WHEEL = { s: 8332, d: -22, radius: 9.5, hub: 11.5, cabins: 17 };
 const CABIN_COLORS = [0xc0140f, 0xf2b90f, 0x2465b5, 0x2f8f4e, 0xd6488f];
 
-/** The ferris wheel of the square, with its seventeen cabins. It stands still, side on to the road. */
+/** The ferris wheel of the square, with its seventeen cabins. It stands still, turned to the riders who come into town. */
 function createFerrisWheel(road: Road, terrain: Terrain): THREE.Object3D[] {
   const shapes = new Shapes();
   const { x, z } = road.toWorld(WHEEL.s, WHEEL.d);
   const { radius, hub, cabins } = WHEEL;
-  shapes.at(x, terrain.groundAt(x, z), z, facingRoad(-1) - road.at(WHEEL.s).heading - 0.45);
+  shapes.at(x, terrain.groundAt(x, z), z, facingRoad(-1) - road.at(WHEEL.s).heading - 1);
   for (const face of [-0.9, 0.9]) {
     shapes.add(new THREE.TorusGeometry(radius, 0.14, 5, cabins * 2).translate(0, hub, face), 0xe8e6e0);
     shapes.add(new THREE.TorusGeometry(radius * 0.55, 0.08, 4, cabins).translate(0, hub, face), 0xf2b90f);

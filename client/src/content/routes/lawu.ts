@@ -24,7 +24,8 @@ export default {
   photoSpots: [
     { name: "Gondosuli", s: 300, side: -1 },
     { name: "Hutan Pinus Lawu", s: 1090, side: 1 },
-    { name: "Cemoro Sewu", s: 3724, side: -1, sight: { s: 3724, d: -24, height: 5 } },
+    { name: "Lereng Lawu", s: 2000, side: -1, sight: { s: 2060, d: -60, height: 2 } },
+    { name: "Cemoro Sewu", s: 3700, side: -1, sight: { s: 3724, d: -24, height: 5 } },
   ],
   buildings: [
     { model: "gerbang_cemoro_sewu", s: 3724, d: -23.5, turn: -0.6, height: 0.6, radius: 7.5 },
