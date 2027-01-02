@@ -1,6 +1,7 @@
 import type { EngineSound } from "../content/catalog";
 import { oncePerContext } from "./once-per-context";
 import commuterSingleUrl from "./recordings/commuter-single.mp3?url";
+import inlineFourUrl from "./recordings/inline-four.mp3?url";
 import scooterTwoStrokeUrl from "./recordings/scooter-two-stroke.mp3?url";
 import singleCylinderUrl from "./recordings/single-cylinder.mp3?url";
 import sportSingleUrl from "./recordings/sport-single.mp3?url";
@@ -87,15 +88,16 @@ export const SPORT_TWO_STROKE: Recording = {
   ],
 };
 
-/** These three files have their loops in the same places, each with five engine speeds of its own. */
-const singleOf = (url: string, rpms: readonly [number, number, number, number, number]): Recording => {
+/** These four files have their loops in the same places, each with five engine speeds of its own. */
+const fiveSpeedsOf = (url: string, rpms: readonly [number, number, number, number, number]): Recording => {
   const spansFrom = (starts: readonly number[]) => rpms.map((rpm, layer) => ({ rpm, start: starts[layer]!, seconds: layer === 0 ? 2.4 : 1.2 }));
   return { url, pulling: spansFrom([0.1, 2.7, 4.1, 5.5, 6.9]), coasting: spansFrom([8.3, 10.9, 12.3, 13.7, 15.1]) };
 };
 
-export const SPORT_SINGLE = singleOf(sportSingleUrl, [1600, 3600, 6200, 9400, 13000]);
-export const COMMUTER_SINGLE = singleOf(commuterSingleUrl, [1350, 2600, 4200, 6100, 8400]);
-export const TRAIL_SINGLE = singleOf(trailSingleUrl, [1400, 2900, 4600, 6900, 9500]);
+export const SPORT_SINGLE = fiveSpeedsOf(sportSingleUrl, [1600, 3600, 6200, 9400, 13000]);
+export const COMMUTER_SINGLE = fiveSpeedsOf(commuterSingleUrl, [1350, 2600, 4200, 6100, 8400]);
+export const TRAIL_SINGLE = fiveSpeedsOf(trailSingleUrl, [1400, 2900, 4600, 6900, 9500]);
+export const INLINE_FOUR = fiveSpeedsOf(inlineFourUrl, [1600, 4000, 7000, 10700, 15000]);
 
 export const V_TWIN: Recording = {
   url: vTwinUrl,
@@ -143,6 +145,7 @@ const loaderOf = ({ url, pulling, coasting }: Recording) => oncePerContext(async
 const loadSingleCylinder = loaderOf(SINGLE_CYLINDER);
 const namedLoaders: Record<NonNullable<EngineSound["recording"]>, ReturnType<typeof loaderOf>> = {
   "commuter-single": loaderOf(COMMUTER_SINGLE),
+  "inline-four": loaderOf(INLINE_FOUR),
   "scooter-two-stroke": loaderOf(SCOOTER_TWO_STROKE),
   "sport-single": loaderOf(SPORT_SINGLE),
   "sport-two-stroke": loaderOf(SPORT_TWO_STROKE),

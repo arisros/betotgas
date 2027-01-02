@@ -31,3 +31,22 @@ test.each(BIKES.all.map(({ id }) => id))("the menu promises what the %s does on 
   expect(promised.secondsToHundred === null).toBe(secondsToHundred === null);
   expect(Math.abs((promised.secondsToHundred ?? 0) - (secondsToHundred ?? 0))).toBeLessThan(0.5);
 });
+
+test("the race bike is at least 1.75 times as fast as any other, and steady flat out", () => {
+  const { tuning } = BIKES.get("elang");
+  const { topSpeed } = performanceOf(tuning);
+  const others = BIKES.all.filter(({ id }) => id !== "elang").map((bike) => performanceOf(bike.tuning).topSpeed);
+  expect(topSpeed).toBeGreaterThan(Math.max(...others) * 1.75);
+
+  const { bumpHeight, gripAt, steadyGripAt } = createRoad(ROUTES.get("mandalika"));
+  const circuit = { ...flatRoad, bumpHeight, gripAt, steadyGripAt };
+  let onBumps = { ...startingState(), speed: topSpeed };
+  let flicked = { ...startingState(), speed: topSpeed };
+  for (let seconds = 0; seconds < 20; seconds += STEP_SECONDS) {
+    onBumps = { ...step(onBumps, fullThrottle, circuit, tuning), d: 0, heading: 0 };
+    const steer = Math.floor(seconds / 0.75) % 2 ? 1 : -1;
+    flicked = { ...step(flicked, { ...fullThrottle, steer }, flatRoad, tuning), d: 0, heading: 0 };
+  }
+  expect(onBumps.crashes).toBe(0);
+  expect(flicked.crashes).toBe(0);
+});

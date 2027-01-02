@@ -164,6 +164,36 @@ function lowBars(lean: number): RiderPose {
   return pose;
 }
 
+test("on low bars a racer lies beside the tank, with the outer arm over it and the inner knee out", () => {
+  const joints = new Joints(REST);
+  const headAt = (lean: number) => {
+    joints.solve({ ...lowBars(lean), posture: calm });
+    return joints.position.head.y;
+  };
+  const upright = headAt(0);
+  for (const lean of [0.95, -0.95]) {
+    expect(headAt(lean)).toBeLessThan(upright - 0.15);
+    const { position } = joints;
+    const [inner, outer, inside] = lean > 0 ? (["right", "left", 1] as const) : (["left", "right", -1] as const);
+    expect(position[`shin_${inner}`].x * inside).toBeGreaterThan(position[`foot_${inner}`].x * inside + 0.08);
+    expect(position[`lower_arm_${outer}`].y).toBeGreaterThan(position[`hand_${outer}`].y + 0.05);
+    expect(position.head.x * inside).toBeLessThan(0.55);
+    expect(Math.abs(position[`shin_${outer}`].x)).toBeLessThan(Math.abs(position[`foot_${outer}`].x) + 0.02);
+  }
+});
+
+test("a racer's wrists stay nearly straight while hanging off, also with the throttle open", () => {
+  const joints = new Joints(REST);
+  for (const lean of [-0.95, -0.7, 0.7, 0.95]) for (const throttle of [0, 1]) {
+    joints.solve({ ...lowBars(lean), leansAhead: 0.42, posture: calm, hold: { ...resting, throttle } });
+    for (const side of SIDES) {
+      const forearm = joints.position[`hand_${side}`].clone().sub(joints.position[`lower_arm_${side}`]);
+      const hand = at(0, 0, -1).applyQuaternion(joints.turn[`hand_${side}`]);
+      expect(THREE.MathUtils.radToDeg(hand.angleTo(forearm)), `${side} at ${lean}, throttle ${throttle}`).toBeLessThan(40);
+    }
+  }
+});
+
 test("braking into a bend takes the inner foot off its rest on low bars only, and puts it back once the bike is low", () => {
   const joints = new Joints(REST);
   const footAt = (pose: RiderPose, side: "left" | "right") => {

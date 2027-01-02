@@ -99,7 +99,8 @@ A feature may not import another one, so the frame is repeated in each `style.cs
 - A tap target is 48 px high. 44 px is the least, and only on a phone on its side.
 - Keep `--left`, `--right`, `--top` and `--bottom` as the distance to the edge. They hold the notch.
 - Gaps are 8 px inside a group and 12 to 16 px between groups.
-- A list that is too wide scrolls sideways in one row. A list that is too tall scrolls inside its panel with a header that stays. The page itself never scrolls.
+- Cards to choose from stand in a grid of three columns with at most four rows in sight, and the rest scrolls down. `createChoices` does this by itself. What belongs to the choice, such as a name, numbers and colours, stays above the grid and does not scroll away.
+- A list that is too tall scrolls inside its panel with a header that stays. The page itself never scrolls.
 
 ## Screens and sizes
 
@@ -147,6 +148,7 @@ The owner saw these and said no. Do not bring them back without a new reason.
 - One form with a name, a code, six tabs and two buttons.
 - `Bareng` for the button of a room, and `Ikut Touring` on the home screen, which sounds like joining one that exists.
 - A pause menu that covers the bike.
+- Bikes, clothes and helmets in one row that scrolls sideways. Most of them were out of sight.
 - A red loading screen, and a drawn landscape behind it. Real pictures of the game are better.
 
 ## Check a change
