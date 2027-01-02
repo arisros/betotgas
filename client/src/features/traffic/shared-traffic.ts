@@ -2,6 +2,8 @@ import { FASTEST_BUS } from "../../sim/traffic/bus";
 import { FASTEST_SUV, type SuvState } from "../../sim/traffic/suv";
 import { FASTEST_CONVOY, MAX_CONVOY_BIKES } from "../../sim/traffic/convoy";
 import { BARRIER_OFFSET } from "../../sim/road/road";
+import type { VehicleKind } from "../../sim/traffic/fleet";
+import { isSwitchedOff } from "../../sim/traffic/items";
 import type { PutuPhase } from "../../sim/traffic/putu";
 import type { Traffic } from "../../sim/traffic/traffic";
 
@@ -158,27 +160,30 @@ export class SharedTraffic {
     message.places.forEach((place, index) => {
       this.traffic.correct(message.first + index, place === OFF_ROAD ? null : place / 10, message.speeds[index]! / 100);
     });
-    if (message.bus === null) this.traffic.bus?.correct(null, 0, 0, BUS_JUMP_DISTANCE);
-    else if (message.bus) {
+    // The sender may not know yet what is switched off in the room.
+    const { off, bus, suvs, convoy } = this.traffic;
+    const follows = (kind: VehicleKind, isHere: boolean | undefined) => isHere === true || !isSwitchedOff(off, kind);
+    if (message.bus === null) bus?.correct(null, 0, 0, BUS_JUMP_DISTANCE);
+    else if (message.bus && follows("bus", bus?.vehicle.isOnRoad)) {
       const [place, speed, d] = message.bus;
       const expected = place / 10 + (speed / 100) * BUS_NEWS_SECONDS;
-      this.traffic.bus?.correct(Math.min(expected, this.roadLength), speed / 100, d / 100, BUS_JUMP_DISTANCE);
+      bus?.correct(Math.min(expected, this.roadLength), speed / 100, d / 100, BUS_JUMP_DISTANCE);
     }
-    if (message.suvs) {
-      this.traffic.suvs.correct(message.suvs.map((state): SuvState => {
+    if (message.suvs && follows("suv", suvs.vehicles.some(({ isOnRoad }) => isOnRoad))) {
+      suvs.correct(message.suvs.map((state): SuvState => {
         if (!state) return state;
         const [place, speed, d, passed] = state;
         const expected = place / 10 + (speed / 100) * BUS_NEWS_SECONDS;
         return [Math.min(expected, this.roadLength), speed / 100, d / 100, passed];
       }), BUS_JUMP_DISTANCE);
     }
-    if (message.convoy === null) this.traffic.convoy.correct(null, false, BUS_JUMP_DISTANCE);
-    else if (message.convoy) {
+    if (message.convoy === null) convoy.correct(null, false, BUS_JUMP_DISTANCE);
+    else if (message.convoy && follows("scooter", convoy.isOnRoad)) {
       const states = message.convoy.map(([place, speed, d]) => {
         const expected = place / 10 + (speed / 100) * BUS_NEWS_SECONDS;
         return [Math.min(expected, this.roadLength), speed / 100, d / 100] as const;
       });
-      this.traffic.convoy.correct(states, message.convoySignal === 1, BUS_JUMP_DISTANCE);
+      convoy.correct(states, message.convoySignal === 1, BUS_JUMP_DISTANCE);
     }
     if (message.putu) {
       const [index, phaseCode, dCm, sDm, fallTenth] = message.putu;

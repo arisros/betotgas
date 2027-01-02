@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { ROUTES } from "../../content/catalog";
 import { createRoad } from "../../sim/road/road";
+import { TRAFFIC_ITEMS } from "../../sim/traffic/items";
 import { drivenLength, Traffic, type RoadUser } from "../../sim/traffic/traffic";
 import { SharedTraffic } from "./shared-traffic";
 
@@ -74,6 +75,24 @@ const inFrontOf = (phone: Phone): RoadUser => {
   const vehicle = phone.traffic.vehicles[2]!;
   return { s: vehicle.place + 25, d: vehicle.d, speed: 0, isDown: false };
 };
+
+test("a phone on an empty road stays empty beside a phone with all the traffic", () => {
+  const room = new TestRoom(0, LAWU);
+  const wild = room.join(1);
+  const empty = room.join(9);
+  empty.traffic.off = new Set(TRAFFIC_ITEMS);
+  const rider = { s: 400, d: -1.8, speed: 15, isDown: false };
+  wild.riders = [rider];
+  empty.riders = [rider];
+  const isBusy = ({ traffic }: Phone) => traffic.everyVehicle.some((vehicle) => vehicle.isOnRoad && Math.abs(traffic.shownAt(vehicle) - rider.s) > 250);
+  let busySeconds = 0;
+  for (let second = 0; second < 60; second++) {
+    room.run(1);
+    if (isBusy(empty)) busySeconds++;
+  }
+  expect([isBusy(wild), busySeconds]).toEqual([true, 0]);
+  expect(empty.shared.isFollowing(room.now)).toBe(true);
+});
 
 test("a phone that joins late sees the traffic that is already there", () => {
   const room = new TestRoom();

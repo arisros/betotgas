@@ -186,6 +186,8 @@ export class PutuVendor {
   vendorStartD = PUTU_START_D + VENDOR_OFFSET;
   vendorJump = 0;
   cakes: ScatteredCake[] = [];
+  /** Set when a rider does not want the vendor on the road. */
+  isHome = false;
   private readonly seed: string;
 
   constructor(road: Road, seed: string) {
@@ -195,7 +197,7 @@ export class PutuVendor {
   }
 
   get isActive(): boolean {
-    return this.index < this.crossings.length;
+    return !this.isHome && this.index < this.crossings.length;
   }
 
   /** True while the cart is still upright and steaming. Stops abruptly once knocked over. */
