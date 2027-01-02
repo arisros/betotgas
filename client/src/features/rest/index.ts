@@ -9,8 +9,9 @@ import type { RestScene } from "./rest-scene";
 const HERE = "rest.here";
 const PHOTO = "rest.photo";
 const REPEAT_MS = 2000;
-/** Metres per second under which a bike counts as stopped. */
+/** Metres per second under which a bike counts as stopped, and above which it rides on. */
 const STOPPED = 0.6;
+const ROLLING = 1.5;
 /** Metres off the tarmac before the rider can get off. */
 const PULLED_OFF = 0.6;
 const FADE_SECONDS = 0.6;
@@ -172,13 +173,14 @@ export default {
 
     const findSpot = () => {
       const { s, d, speed, crashSecondsLeft } = game.ride;
-      const isPulledOff = Math.abs(speed) < STOPPED && crashSecondsLeft === 0 && Math.abs(d) > road.halfWidthAt(s) + PULLED_OFF;
+      const isPulledOff = Math.abs(speed) < (near ? ROLLING : STOPPED) && crashSecondsLeft === 0 && Math.abs(d) > road.halfWidthAt(s) + PULLED_OFF;
       return game.screen === "ride" && !own && isPulledOff && !road.isOnFork(s) ? restSpotAt(spots, s, d) : undefined;
     };
     game.onFrame((seconds, now) => {
       near = findSpot();
       if (near) load();
       button("start").hidden = !near || !tools;
+      document.body.classList.toggle("can-rest", !button("start").hidden);
       if (near) button("start").textContent = near.hasCoffee ? "Turun & ngopi" : "Turun & foto";
       if (!own) return;
       if (game.roomCode && now - sentAt > REPEAT_MS) {

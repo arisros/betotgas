@@ -15,6 +15,9 @@
   body:not(.is-resting) #rest-bar { bottom: 44%; }
 }
 body:not(.is-resting) #rest-bar > :not(#rest-start) { display: none; }
+/* The place to steer lies over the HUD and would take the touch. */
+body.can-rest #hud { z-index: 1; }
+#rest-start { min-height: 64px; padding: 0 2rem; font-size: 1.35rem; }
 #rest-name { align-self: center; padding: 0.55rem 0.9rem; font: 600 1.15rem/1 var(--display); }
 
 /* Hidden this way, a button that is still held can hear the finger lift. */
