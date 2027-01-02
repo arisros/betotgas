@@ -87,9 +87,13 @@ const HEAD_STAYS_LEVEL = 0.55;
 /** Radians of lean from which a rider climbs off the seat like a racer, and at which they hang off completely. */
 const HANGS_OFF = { from: 0.38, fully: 0.9 };
 /** How a racer hangs off: hips beside the seat, knee and elbow reaching for the road. */
-const HANGING_OFF = { hipsAside: 0.09, hipsDown: 0.03, roll: -0.05, turn: 0.04, lean: 0.16, kneeAside: 0.34, kneeUp: 0.14, elbowAside: 0.1, elbowDown: 0.1 };
+const HANGING_OFF = { hipsAside: 0.12, hipsDown: 0.03, roll: -0.05, turn: 0.04, lean: 0.16, kneeAside: 0.34, kneeUp: 0.14, elbowAside: 0.1, elbowDown: 0.1 };
 /** On low bars the chest also goes down beside the tank, with the chin near the inner hand, the outer arm over the tank and the outer knee against it. */
-const BESIDE_TANK = { lean: 0.34, hipsBack: 0.01, headDown: 0.75, kneeIn: 0.07, outerElbowUp: 0.4, outerElbowAside: 0.1 };
+const BESIDE_TANK = { lean: 0.34, hipsBack: 0.07, headDown: 0.75, kneeIn: 0.07 };
+/** The outer elbow points out and back, so the forearm stays in line with the hand. */
+const OUTER_ELBOW = new THREE.Vector3(0.34, 0.16, 0.2);
+/** Share of the bend of a racer's wrist that the hand takes away by turning around the grip. */
+const HAND_FOLLOWS_ARM = 0.7;
 /** Metres the middle of the inner knee and elbow stay above the road. A slider and a sleeve are about this thick. */
 const KNEE_ABOVE_ROAD = 0.08;
 const ELBOW_ABOVE_ROAD = 0.06;
@@ -114,6 +118,8 @@ const THROTTLE_ELBOW = new THREE.Vector3(-0.055, -0.06, 0);
 const FINGERS_STRETCH = 0.018;
 const FINGERS_OPEN = 0.9;
 const ACROSS = new THREE.Vector3(1, 0, 0);
+const AHEAD = new THREE.Vector3(0, 0, -1);
+const STILL = new THREE.Quaternion();
 /** Metres the knuckles lie further back for every metre towards the end of the grip. */
 export const KNUCKLE_SLANT = 0.4;
 const KNUCKLE_LINE: Record<Side, THREE.Vector3> = {
@@ -302,16 +308,27 @@ export class Joints {
       const inside = Math.max(outward(side) * hangsOff, 0);
       this.pole.x += inside * HANGING_OFF.elbowAside;
       this.pole.y -= inside * HANGING_OFF.elbowDown;
-      if (inside === 0) {
-        this.pole.x += besideTank * BESIDE_TANK.outerElbowAside;
-        this.pole.y += besideTank * BESIDE_TANK.outerElbowUp;
-      }
+      if (inside === 0) this.pole.lerp(OUTER_ELBOW, besideTank);
       this.pole.x *= outward(side);
       this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
       if (inside > 0) this.clearRoad(side, "upper_arm", "lower_arm", "hand", this.armLength, ELBOW_IN, ELBOW_ABOVE_ROAD, bikeLean);
+      if (hangsOff !== 0) this.straightenWrist(side, pose[`${side}Hand`], Math.abs(hangsOff) * HAND_FOLLOWS_ARM * (side === "right" ? 1 - raised : 1));
       this.openKnee(side, inside, Math.max(outward(side) * bend, 0) * (1 - standing), side === "left" ? planted : 0, inside > 0 ? 0 : besideTank);
       if (inside > 0) this.clearRoad(side, "thigh", "shin", "foot", this.legLength, KNEE, KNEE_ABOVE_ROAD, bikeLean);
     }
+  }
+
+  /** Turns the hand around the grip towards the line of the forearm. */
+  private straightenWrist(side: Side, grip: THREE.Vector3, share: number): void {
+    const hand = this.position[`hand_${side}`];
+    const turn = this.turn[`hand_${side}`];
+    const forearm = this.direction.subVectors(hand, this.position[`lower_arm_${side}`]).normalize();
+    const ahead = this.openPole.copy(AHEAD).applyQuaternion(turn);
+    const follow = this.gestureTurn.setFromUnitVectors(ahead, forearm).slerp(STILL, 1 - share);
+    turn.premultiply(follow);
+    hand.sub(grip).applyQuaternion(follow).add(grip);
+    this.placeFingers(side);
+    this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
   }
 
   /** Turns an open knee or elbow back towards `closed`, just far enough to stay above the road. */
