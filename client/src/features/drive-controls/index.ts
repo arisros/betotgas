@@ -61,9 +61,9 @@ export default {
     });
     game.onKey("KeyF", toggleStanding);
 
-    addGearButtons(game);
     addLayoutSetting();
     addSteeringSettings(controls, find(pad, "span"));
+    addGearButtons(game);
     retireSteeringHint(pad, controls);
   },
 } satisfies Feature;
