@@ -30,13 +30,15 @@ const choices = [
   ["bend.avif", "cockpit.avif", "convoy.avif"].flatMap(eachPiece),
 ];
 const menuMusic = eachPiece("campfire-guitar-").flat();
+// Loaded when a rider first stops at a place to rest.
+const resting = eachPiece("rest-scene-").flat();
 const later = new Set(choices.flatMap((options) => {
   const [heaviest = [], ...others] = options.sort((a, b) => sizeOf(b) - sizeOf(a));
   return others.flat().filter((file) => !heaviest.includes(file));
-}).concat(menuMusic));
+}).concat(menuMusic, resting));
 const firstLoad = files.filter((file) => !later.has(file));
 
 console.table(firstLoad.slice(0, 10));
-console.log(`Other bikes, clothes, routes and the menu music are ${sizeOf([...later])} kB, downloaded when they are needed`);
+console.log(`Other bikes, clothes, routes, the menu music and the rests are ${sizeOf([...later])} kB, downloaded when they are needed`);
 console.log(`First load is ${sizeOf(firstLoad)} kB of ${MAX_FIRST_LOAD_BYTES / 1000} kB, before compression`);
 if (sizeOf(firstLoad) * 1000 > MAX_FIRST_LOAD_BYTES) process.exit(1);
