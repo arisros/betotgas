@@ -112,11 +112,6 @@ export class Grounding {
 
   constructor(private readonly scene: THREE.Scene) {}
 
-  setOn(isOn: boolean): void {
-    this.isOn = isOn;
-    this.framesUntilLook = 0;
-  }
-
   setShadowReach(metres: number): void {
     this.shadowReach = metres;
     this.framesUntilLook = 0;

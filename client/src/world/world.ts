@@ -99,7 +99,7 @@ export class World {
     this.teaShoots.visible = hasFullPlants;
     setLeafLight(hasFullPlants);
     surfaceDetail.value = this.root.parent?.userData.hasFullSurfaces === false ? 0 : 1;
-    landRelief.value = this.root.parent?.userData.hasOldLand ? 0 : surfaceDetail.value;
+    landRelief.value = surfaceDetail.value;
     const isWet = this.road.surfaceAt(s, 0) === "wet";
     this.spray.update(rearWheel, this.road.at(s).heading, speed, isWet, seconds);
     this.friction.update(rubs, seconds);

@@ -128,10 +128,6 @@ export class Game {
     this.frameListeners.push(listener);
   }
 
-  setGrounding(isOn: boolean): void {
-    this.atmosphere.grounding.setOn(isOn);
-  }
-
   onKey(code: string, action: () => void): void {
     window.addEventListener("keydown", (event) => {
       if (event.code === code && !event.repeat && this.isPlaying) action();
