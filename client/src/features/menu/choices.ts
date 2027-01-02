@@ -44,11 +44,12 @@ export function stack(rows: readonly Choices[]): Choices {
   return { element, refresh: () => rows.forEach((row) => row.refresh()) };
 }
 
-/** A row of cards to pick one from. */
+/** Cards to pick one from: three beside each other, or dots of paint in a row. */
 export function createChoices({ id: groupId, title, choices, shows, current, detail, choose }: Question): Choices {
-  const element = build(`<fieldset class="choices"><legend></legend></fieldset>`);
+  const element = build(`<div class="choices" role="radiogroup"></div>`);
   element.id = groupId;
-  find(element, "legend").textContent = title;
+  element.classList.toggle("is-grid", shows !== "color");
+  element.setAttribute("aria-label", title);
   const radios = choices.map(({ id, name }) => {
     const card = build(`<label class="card"><input type="radio" /><span><b></b></span></label>`);
     const radio = find<HTMLInputElement>(card, "input");
