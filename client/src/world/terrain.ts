@@ -52,6 +52,8 @@ const VALLEY: readonly (readonly [number, number])[] = [[5.8, -0.1], [8, -0.9], 
 const PAD_HEIGHT = -0.12;
 /** Where the land is level with the road, the hills wait this far before they rise. */
 const FLAT_RISE = [30, 90] as const;
+/** Around a circuit, where the stands need level ground. */
+const CIRCUIT_RISE = [110, 230] as const;
 /** Metres that lift the coarse land up to just under level ground. */
 const FLAT_LIFT = 1.6;
 /** Metres from the centre line to where the drawn banks end. */
@@ -240,6 +242,7 @@ export function createTerrain(road: Road): Terrain {
   const town = townOf(road);
   const townShare = ({ way, s }: (typeof samples)[number]) =>
     town && way === road ? smoothstep(s, town.start - 60, town.start + 60) : 0;
+  const [flatTo, risenAt] = road.route.circuit ? CIRCUIT_RISE : FLAT_RISE;
   const surfaceAt = (x: number, z: number) => {
     let nearest = Infinity;
     let nearestSample = 0;
@@ -278,10 +281,10 @@ export function createTerrain(road: Road): Terrain {
     const { tea } = samples[nearestSample]!;
     const built = townShare(samples[nearestSample]!) * (1 - smoothstep(Math.sqrt(nearest), ...TOWN_REACH));
     const distance = Math.sqrt(nearest);
-    const wild = smoothstep(distance, 20, 95);
+    const wild = road.route.circuit ? smoothstep(distance, flatTo, risenAt) : smoothstep(distance, 20, 95);
     const garden = land.gardenAt(x, z);
     const flat = flatSum / weightSum;
-    const rise = THREE.MathUtils.lerp(smoothstep(distance, 10, 32), smoothstep(distance, ...FLAT_RISE), flat);
+    const rise = THREE.MathUtils.lerp(smoothstep(distance, 10, 32), smoothstep(distance, flatTo, risenAt), flat);
     const slope = THREE.MathUtils.lerp(
       -13 * smoothstep(distance, 9, 34) + wild * (hills(x, z) * 0.5 - 6),
       THREE.MathUtils.lerp(11 * rise + FLAT_LIFT * flat + wild * (hills(x, z) + 16), gardenHeight(distance), garden),
@@ -844,7 +847,7 @@ export function createRoadSurface(road: Road, { clearance, hasCentreLine = true 
   // Drawn before other see-through things, so rain and spray stay in front of the road.
   const flat = { transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true };
   const damage = new THREE.MeshLambertMaterial({ ...flat, map: damageTexture(), polygonOffsetFactor: -1 });
-  add(damageGeometry(road), damage).renderOrder = -2;
+  if (!road.route.circuit) add(damageGeometry(road), damage).renderOrder = -2;
 
   const paint = new THREE.MeshLambertMaterial({ ...flat, map: paintWearTexture(), polygonOffsetFactor: -2 });
   const worn = { color: (s: number, d: number) => [1, 1, 1, 0.55 + 0.45 * smoothstep(noise(s / 6, d + 100), 0.2, 0.6)] };

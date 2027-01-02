@@ -114,7 +114,7 @@ function tuftsOf(road: Road, cell: number, clearance: Clearance, seed: number, g
       ? TARMAC_HALF_WIDTH + 0.25 + (BARRIER_OFFSET - TARMAC_HALF_WIDTH - 0.25) * Math.sqrt(spread)
       : BARRIER_OFFSET + (FARTHEST - BARRIER_OFFSET) * spread ** 1.3;
     const d = side * distance;
-    if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1)) continue;
+    if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1) || road.route.circuit) continue;
     // A stop has its forecourt here.
     if (road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PAD_HALF_LENGTH)) continue;
     if (isOnShopLot(shopLots(road.route), s, side, distance, 0.5)) continue;

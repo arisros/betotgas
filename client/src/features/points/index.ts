@@ -34,7 +34,7 @@ export default {
     slots.settings.view.append(settingRow("Poin dan flow", visibility, [["shown", "Tampil"], ["hidden", "Sembunyi"]]));
     visibility.watch((value) => (meter.hidden = value === "hidden"));
 
-    let score = new FlowScore(game.ride.s);
+    let score = new FlowScore(game.ride.s, game.road.route.circuit?.halfWidth);
     let lastScreen = game.screen;
     const showResult = () => {
       const best = bestScoresFrom(game.progress.get(PROGRESS_PART));
@@ -46,7 +46,7 @@ export default {
         : `Rekor lo ${written.format(best[route] ?? 0)}`;
     };
     game.events.on("screen", (screen) => {
-      if (screen === "ride" && lastScreen !== "pause") score = new FlowScore(game.ride.s);
+      if (screen === "ride" && lastScreen !== "pause") score = new FlowScore(game.ride.s, game.road.route.circuit?.halfWidth);
       if (screen === "finish" && lastScreen === "ride") showResult();
       lastScreen = screen;
     });
