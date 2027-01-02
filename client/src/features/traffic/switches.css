@@ -1,0 +1,35 @@
+.traffic-summary { display: flex; align-items: center; justify-content: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.traffic-summary[hidden] { display: none; }
+.traffic-summary .icon { flex: none; width: 1.3em; height: 1.3em; }
+p.traffic-summary { min-height: 44px; font: 600 1.1rem/1.2 var(--display); }
+body[data-screen="lobby"] #corner > .traffic-summary { display: none; }
+
+#traffic-sheet {
+  width: min(100% - 32px, 560px);
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 0 20px 20px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  color: inherit;
+  background: var(--asphalt);
+  border: 0;
+  border-radius: 14px;
+}
+#traffic-sheet header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 20px 0 12px; background: var(--asphalt); }
+#traffic-sheet h2 { flex: 1; font-size: 2rem; line-height: 1; white-space: nowrap; }
+#traffic-sheet .switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#traffic-sheet [role="switch"] { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding-inline: 14px; text-align: left; }
+#traffic-sheet [role="switch"] b { font: inherit; }
+#traffic-sheet [role="switch"][aria-checked="true"] { background: var(--paper); color: var(--asphalt); }
+#traffic-sheet [role="switch"][aria-checked="false"] span { opacity: 0.75; }
+
+@media (max-height: 340px) {
+  #traffic-sheet { width: calc(100% - 32px); }
+  #traffic-sheet .switches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 440px) {
+  #traffic-sheet h2 { flex-basis: 100%; }
+  #traffic-sheet header button { flex: 1; }
+  #traffic-sheet [role="switch"] { padding-inline: 10px; }
+}

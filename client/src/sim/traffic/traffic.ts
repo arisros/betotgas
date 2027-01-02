@@ -2,6 +2,7 @@ import type { Road } from "../road/road";
 import { Bus, BUS_ROUTES } from "./bus";
 import { Convoy } from "./convoy";
 import { createFleet, KINDS, type Vehicle, type VehicleKind } from "./fleet";
+import { isSwitchedOff, type SwitchedOff } from "./items";
 import { moveOver, type Obstacle, type Overtaker } from "./overtaker";
 import { PUTU_HALF_D, PUTU_HALF_S, PutuVendor } from "./putu";
 import { lineToStopAt } from "./signals";
@@ -85,8 +86,13 @@ export class Traffic {
   private readonly limits: Record<VehicleKind, Record<1 | -1, Float64Array>>;
   private leftoverSeconds = 0;
 
-  /** `clock` gives the seconds since 1 January 1970, for the traffic lights. Without one they stay green. */
-  constructor(private readonly road: Road, seed: string, private readonly clock: () => number = () => 0) {
+  /**
+   * `clock` gives the seconds since 1 January 1970, for the traffic lights. Without one they stay green.
+   * `off` can change during a ride, and then vehicles come and go where nobody sees it.
+   */
+  constructor(
+    private readonly road: Road, seed: string, private readonly clock: () => number = () => 0, public off: SwitchedOff = new Set(),
+  ) {
     const limitsOf = (kind: VehicleKind) => ({
       1: speedLimits(road, KINDS[kind].bendComfort, 1),
       [-1]: speedLimits(road, KINDS[kind].bendComfort, -1),
@@ -103,6 +109,7 @@ export class Traffic {
     this.convoy = new Convoy(road, seed);
     this.putu = new PutuVendor(road, seed);
     for (const vehicle of this.vehicles) vehicle.speed = this.freeSpeed(vehicle);
+    this.followSwitches([]);
   }
 
   /** Every vehicle that can be seen and hit: the fleet, the bus, the SUVs, then the convoy. */
@@ -120,28 +127,30 @@ export class Traffic {
   update(seconds: number, riders: readonly RoadUser[], letsIn: boolean): void {
     this.leftoverSeconds += seconds;
     const clock = this.clock();
+    const lets = (kind: VehicleKind) => letsIn && !isSwitchedOff(this.off, kind);
     while (this.leftoverSeconds >= STEP_SECONDS) {
       // The clock at this step, so a long frame does not see one light throughout.
       const at = clock - this.leftoverSeconds + STEP_SECONDS;
       for (const direction of DIRECTIONS) this.drive(direction, riders, at);
       // One list for all of them, as this runs every step. Each leaves itself out.
       const around = [...this.vehicles, ...this.convoy.vehicles, ...this.overtakers.map((one) => one.vehicle)];
-      this.bus?.step(STEP_SECONDS, riders, around, letsIn, at);
-      this.suvs.step(STEP_SECONDS, riders, around, letsIn, at, this.putuBlockers());
-      this.convoy.step(STEP_SECONDS, riders, [...this.vehicles, ...this.overtakers.map((one) => one.vehicle)], letsIn, at);
+      this.bus?.step(STEP_SECONDS, riders, around, lets("bus"), at);
+      this.suvs.step(STEP_SECONDS, riders, around, lets("suv"), at, this.putuBlockers());
+      this.convoy.step(STEP_SECONDS, riders, [...this.vehicles, ...this.overtakers.map((one) => one.vehicle)], lets("scooter"), at);
       this.putu.step(STEP_SECONDS, riders, letsIn);
       for (const vehicle of this.vehicles) moveOver(this.road, STEP_SECONDS, vehicle, riders, this.overtakers);
       this.leftoverSeconds -= STEP_SECONDS;
     }
     const driftLeft = Math.exp(-seconds / DRIFT_FADE_SECONDS);
     for (const vehicle of this.everyVehicle) vehicle.drift *= driftLeft;
-    if (letsIn) for (const vehicle of this.vehicles) if (!vehicle.isOnRoad) this.enter(vehicle, riders);
+    this.followSwitches(riders);
+    for (const vehicle of this.vehicles) if (!vehicle.isOnRoad && lets(vehicle.kind)) this.enter(vehicle, riders);
   }
 
   /** Takes over what another phone says. A place of null means the vehicle is off the road. */
   correct(index: number, place: number | null, speed: number): void {
     const vehicle = this.vehicles[index]!;
-    if (place === null) {
+    if (place === null || (!vehicle.isOnRoad && isSwitchedOff(this.off, vehicle.kind))) {
       vehicle.isOnRoad = false;
       return;
     }
@@ -171,6 +180,18 @@ export class Traffic {
       }
     }
     return fastest;
+  }
+
+  /** Takes away what is switched off, and lets the putu vendor come or go, out of sight of the riders. */
+  private followSwitches(riders: readonly RoadUser[]): void {
+    const isUnseen = (s: number) => riders.every((rider) => Math.abs(rider.s - s) > OUT_OF_SIGHT);
+    const mustLeave = (vehicle: Vehicle) =>
+      vehicle.isOnRoad && isSwitchedOff(this.off, vehicle.kind) && isUnseen(alongRoad(this.road, vehicle.direction, vehicle.place));
+    for (const vehicle of this.vehicles) if (mustLeave(vehicle)) vehicle.isOnRoad = false;
+    for (const one of this.overtakers) if (mustLeave(one.vehicle)) one.correct(null, 0, 0, 0);
+    if (this.convoy.vehicles.every(mustLeave)) this.convoy.correct(null, false, 0);
+    const isHome = this.off.has("putu");
+    if (this.putu.isHome !== isHome && isUnseen(this.putu.s)) this.putu.isHome = isHome;
   }
 
   private freeSpeed({ kind, direction, place, speed, cruise }: Vehicle): number {

@@ -19,6 +19,7 @@ import { HazardSigns, offerWarnings } from "./hazard-sign";
 import { hazardsAround } from "./hazards";
 import { PutuView } from "./putu-view";
 import { PLACES_MESSAGE, SharedTraffic } from "./shared-traffic";
+import { offerSwitches } from "./switches";
 
 /** A longer gap between frames means the phone was asleep. */
 const ASLEEP_MS = 1000;
@@ -69,8 +70,12 @@ function mount(game: Game): void {
   let lastFrame = 0;
   let lastRideSeconds = 0;
 
+  const switches = offerSwitches(game, (off) => {
+    if (game.isPlaying) traffic.off = off;
+    else startOver();
+  });
   const startOver = () => {
-    traffic = new Traffic(road, `${road.route.id}/${game.roomCode ?? Math.random()}`, () => Date.now() / 1000);
+    traffic = new Traffic(road, `${road.route.id}/${game.roomCode ?? Math.random()}`, () => Date.now() / 1000, switches.off);
     shared = new SharedTraffic(traffic, road.route.id, drivenLength(road), Math.floor(Math.random() * TOKENS));
     shared.restart(performance.now(), Date.now());
     contacts.reset();
