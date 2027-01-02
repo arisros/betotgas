@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { chances, cloudOf, drawData, surfaceDetail, type Cloud } from "../content/surfaces";
+import { chances, cloudOf, type Cloud } from "../content/noise";
+import { drawData, surfaceDetail } from "../content/surfaces";
 
 let stains: THREE.DataTexture | undefined;
 

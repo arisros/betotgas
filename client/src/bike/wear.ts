@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { chances, cloudOf, drawData, type Cloud } from "../content/surfaces";
+import { chances, cloudOf, type Cloud } from "../content/noise";
+import { drawData } from "../content/surfaces";
 
 /** Metres of bodywork that one picture of wear covers. */
 const WEAR_TILE = 0.6;

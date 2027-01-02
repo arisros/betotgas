@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { chances, cloudOf, drawData, type Cloud } from "../content/surfaces";
+import { chances, cloudOf, type Cloud } from "../content/noise";
+import { drawData } from "../content/surfaces";
 import { windTime } from "./foliage";
 
 const SIZE = 256;
