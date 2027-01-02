@@ -564,6 +564,7 @@ pub fn monitor_page(monitor: Monitor, rooms: SharedRooms) -> Router {
         )
         .route("/live", get(live))
         .route("/report", get(report))
+        .route("/tried-paths", get(tried_paths))
         .layer(Extension(rooms))
         .with_state(monitor)
 }
@@ -605,19 +606,37 @@ async fn report(State(monitor): State<Monitor>, Query(query): Query<ReportQuery>
     let offset = query
         .utc_offset_minutes
         .clamp(-MAX_UTC_OFFSET_MINUTES, MAX_UTC_OFFSET_MINUTES);
-    let report = spawn_blocking(move || {
+    answer_from_history(monitor, move |history| {
+        history.report(unix_seconds(), offset)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct TriedPathsQuery {
+    address: IpAddr,
+}
+
+async fn tried_paths(
+    State(monitor): State<Monitor>,
+    Query(query): Query<TriedPathsQuery>,
+) -> Response {
+    answer_from_history(monitor, move |history| history.tried_paths(query.address)).await
+}
+
+async fn answer_from_history<T: Serialize + Send + 'static>(
+    monitor: Monitor,
+    read: impl FnOnce(&History) -> StoreResult<T> + Send + 'static,
+) -> Response {
+    let answer = spawn_blocking(move || {
         let history = monitor.0.history.as_ref()?;
-        Some(
-            history
-                .report(unix_seconds(), offset)
-                .map_err(|error| error.to_string()),
-        )
+        Some(read(history).map_err(|error| error.to_string()))
     });
-    match report.await {
-        Ok(Some(Ok(report))) => Json(report).into_response(),
+    match answer.await {
+        Ok(Some(Ok(answer))) => Json(answer).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Ok(Some(Err(error))) => {
-            eprintln!("the report failed: {error}");
+            eprintln!("reading the history failed: {error}");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),

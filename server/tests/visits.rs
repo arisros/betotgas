@@ -108,6 +108,15 @@ impl Server {
     }
 }
 
+async fn get(server: &str, path: String) -> String {
+    let mut stream = TcpStream::connect(server).await.unwrap();
+    let request = format!("GET {path} HTTP/1.1\r\nhost: monitor\r\nconnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    answer
+}
+
 async fn send(socket: &mut Socket, message: Value) {
     let text = message.to_string();
     socket.send(Message::text(text)).await.unwrap();
@@ -286,6 +295,35 @@ async fn a_stolen_password_gives_the_thief_away_also_after_a_restart() {
     assert_eq!(worst["address"], "198.51.100.4");
     assert_eq!(worst["bait_given_to"], "203.0.113.8");
     assert!(!live.to_string().contains(password));
+}
+
+#[tokio::test]
+async fn the_monitor_lists_every_path_an_intruder_tried() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(Some(folder.path())).await;
+    for path in ["GET /.env", "GET /dump.sql", "GET /.env"] {
+        server.request(path, "203.0.113.8", "").await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let tried = |address: &str| get(&server.monitor, format!("/tried-paths?address={address}"));
+    let answer = tried("203.0.113.8").await;
+    let paths: Value = serde_json::from_str(answer.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    let mut hits: Vec<_> = paths
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tried| (tried["path"].as_str().unwrap(), tried["hits"].as_u64()))
+        .collect();
+    hits.sort_unstable();
+    assert_eq!(hits, [("/.env", Some(2)), ("/dump.sql", Some(1))]);
+    assert!(tried("nonsense").await.starts_with("HTTP/1.1 400"));
+
+    let forgetful = start_server(None).await;
+    let answer = get(&forgetful.monitor, "/tried-paths?address=::1".into()).await;
+    assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+    let on_game_port = get(&server.game, "/tried-paths?address=203.0.113.8".into()).await;
+    assert!(on_game_port.starts_with("HTTP/1.1 404"), "{on_game_port}");
 }
 
 #[tokio::test]

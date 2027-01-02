@@ -1,5 +1,6 @@
 use std::{
     fs,
+    net::IpAddr,
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, SyncSender, sync_channel},
     thread,
@@ -17,7 +18,6 @@ use crate::{
 const DATABASE: &str = "stats.db";
 const WAITING_ENTRIES: usize = 4096;
 const ENTRIES_PER_TRANSACTION: usize = 512;
-const SCHEMA_VERSION: u32 = 1;
 const DAY_SECONDS: i64 = 86_400;
 /// Names and addresses of players, which only events and open questions need.
 const PERSONAL_KEPT_SECONDS: i64 = 14 * DAY_SECONDS;
@@ -31,8 +31,12 @@ const CLEAN_INTERVAL_SECONDS: i64 = 3600;
 const REPORTED_DAYS: i64 = 30;
 const REPORTED_HOURS: i64 = 48;
 const RANKED_ROWS: u32 = 8;
+/// A scanner that makes up endless paths cannot push out what the others tried.
+const MOST_PATHS_PER_INTRUDER: u32 = 1000;
 
-const SCHEMA: &str = "
+/// Each entry runs once, in order. Add to the end and never change one that has been released.
+const MIGRATIONS: [&str; 2] = [
+    "
     CREATE TABLE visits (
         id INTEGER PRIMARY KEY,
         page BLOB NOT NULL UNIQUE,
@@ -92,7 +96,21 @@ const SCHEMA: &str = "
         alone INTEGER NOT NULL,
         in_rooms INTEGER NOT NULL
     ) STRICT;
-";
+",
+    "
+    CREATE TABLE intruder_paths (
+        id INTEGER PRIMARY KEY,
+        address TEXT NOT NULL,
+        path TEXT NOT NULL,
+        hits INTEGER NOT NULL,
+        first_at INTEGER NOT NULL,
+        last_at INTEGER NOT NULL,
+        UNIQUE (address, path)
+    ) STRICT;
+    INSERT INTO intruder_paths (address, path, hits, first_at, last_at)
+    SELECT address, last_path, 1, last_at, last_at FROM intruders;
+",
+];
 
 /// Random bytes a phone makes for each page load, so a visit survives a lost connection.
 pub type PageKey = [u8; 16];
@@ -148,6 +166,14 @@ pub enum Entry {
     StillRunning {
         at: i64,
     },
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct TriedPath {
+    pub path: String,
+    pub hits: u32,
+    pub first_at: i64,
+    pub last_at: i64,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -269,6 +295,23 @@ impl History {
         Ok(intruders)
     }
 
+    pub fn tried_paths(&self, address: IpAddr) -> StoreResult<Vec<TriedPath>> {
+        let connection = self.reader()?;
+        let mut statement = connection.prepare(
+            "SELECT path, hits, first_at, last_at FROM intruder_paths
+             WHERE address = ?1 ORDER BY last_at DESC, id DESC",
+        )?;
+        let paths = statement.query_map([address.to_string()], |row| {
+            Ok(TriedPath {
+                path: row.get(0)?,
+                hits: row.get(1)?,
+                first_at: row.get(2)?,
+                last_at: row.get(3)?,
+            })
+        })?;
+        Ok(paths.collect::<Result<_, _>>()?)
+    }
+
     /// Days start at midnight in the time zone of whoever reads the report.
     pub fn report(&self, now: i64, utc_offset_minutes: i32) -> StoreResult<Report> {
         let connection = self.reader()?;
@@ -356,16 +399,15 @@ fn day_of(row: &Row) -> rusqlite::Result<Day> {
 
 fn prepare(connection: &mut Connection) -> StoreResult<()> {
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    match version {
-        SCHEMA_VERSION => {}
-        0 => {
-            let transaction = connection.transaction()?;
-            transaction.execute_batch(SCHEMA)?;
-            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            transaction.commit()?;
-        }
-        _ => return Err("the statistics were made by a newer server".into()),
+    let missing = MIGRATIONS
+        .get(version as usize..)
+        .ok_or("the statistics were made by a newer server")?;
+    let transaction = connection.transaction()?;
+    for migration in missing {
+        transaction.execute_batch(migration)?;
     }
+    transaction.pragma_update(None, "user_version", MIGRATIONS.len() as u32)?;
+    transaction.commit()?;
     // A server that was killed could not end the visits it had open.
     connection.execute_batch(
         "UPDATE rides SET ended_at = max(started_at, (SELECT last_seen_at FROM visits WHERE id = visit_id))
@@ -380,10 +422,12 @@ fn clean(connection: &Connection, now: i64, most_rows: i64) -> rusqlite::Result<
         "UPDATE visits SET address = NULL WHERE address IS NOT NULL AND last_seen_at < ?1",
         [now - PERSONAL_KEPT_SECONDS],
     )?;
-    connection.execute(
-        "DELETE FROM intruders WHERE last_at < ?1",
-        [now - INTRUDERS_KEPT_SECONDS],
-    )?;
+    for table in ["intruders", "intruder_paths"] {
+        connection.execute(
+            &format!("DELETE FROM {table} WHERE last_at < ?1"),
+            [now - INTRUDERS_KEPT_SECONDS],
+        )?;
+    }
     connection.execute(
         "DELETE FROM events WHERE at < ?1",
         [now - PERSONAL_KEPT_SECONDS],
@@ -394,7 +438,7 @@ fn clean(connection: &Connection, now: i64, most_rows: i64) -> rusqlite::Result<
             [now - COUNTS_KEPT_SECONDS],
         )?;
     }
-    for table in ["events", "visits", "rides"] {
+    for table in ["events", "visits", "rides", "intruder_paths"] {
         connection.execute(
             &format!("DELETE FROM {table} WHERE id <= (SELECT max(id) FROM {table}) - ?1"),
             [most_rows],
@@ -485,25 +529,41 @@ fn write(transaction: &Transaction, entry: Entry) -> rusqlite::Result<()> {
                 event.address
             ],
         ),
-        Entry::Intruded(intruder) => run(
-            "INSERT OR REPLACE INTO intruders (address, city, country, device, first_at, last_at,
-                 hits, last_path, bait, took_bait, used_bait, bait_given_to)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-            params![
-                intruder.address.to_string(),
-                intruder.city,
-                intruder.country,
-                intruder.device,
-                intruder.first_at,
-                intruder.last_at,
-                intruder.hits,
-                intruder.last_path,
-                intruder.bait,
-                intruder.took_bait,
-                intruder.used_bait,
-                intruder.bait_given_to.map(|address| address.to_string())
-            ],
-        ),
+        Entry::Intruded(intruder) => {
+            let address = intruder.address.to_string();
+            run(
+                "INSERT OR REPLACE INTO intruders (address, city, country, device, first_at, last_at,
+                     hits, last_path, bait, took_bait, used_bait, bait_given_to)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    address,
+                    intruder.city,
+                    intruder.country,
+                    intruder.device,
+                    intruder.first_at,
+                    intruder.last_at,
+                    intruder.hits,
+                    intruder.last_path,
+                    intruder.bait,
+                    intruder.took_bait,
+                    intruder.used_bait,
+                    intruder.bait_given_to.map(|address| address.to_string())
+                ],
+            )?;
+            run(
+                "INSERT INTO intruder_paths (address, path, hits, first_at, last_at)
+                 SELECT ?1, ?2, 1, ?3, ?3
+                 WHERE (SELECT count(*) FROM intruder_paths WHERE address = ?1) < ?4
+                     OR EXISTS (SELECT 1 FROM intruder_paths WHERE address = ?1 AND path = ?2)
+                 ON CONFLICT (address, path) DO UPDATE SET hits = hits + 1, last_at = excluded.last_at",
+                params![
+                    address,
+                    intruder.last_path,
+                    intruder.last_at,
+                    MOST_PATHS_PER_INTRUDER
+                ],
+            )
+        }
         Entry::Sampled {
             at,
             in_menu,
@@ -704,6 +764,71 @@ mod tests {
         assert_eq!(count(&history, "SELECT ended_at FROM visits"), NOW + 90);
         assert_eq!(count(&history, "SELECT ended_at FROM rides"), NOW + 90);
         assert_eq!(history.latest_events(5).unwrap()[0].name, "written");
+    }
+
+    fn intruder(path: &str, at: i64) -> Intruder {
+        Intruder {
+            address: "203.0.113.7".parse().unwrap(),
+            city: String::new(),
+            country: "NL".into(),
+            device: "Linux".into(),
+            first_at: at,
+            last_at: at,
+            hits: 1,
+            last_path: path.into(),
+            bait: String::new(),
+            took_bait: false,
+            used_bait: false,
+            bait_given_to: None,
+        }
+    }
+
+    #[test]
+    fn every_path_an_intruder_tried_is_counted_up_to_a_limit() {
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::open(folder.path(), NOW).unwrap();
+        let tries = (0..=MOST_PATHS_PER_INTRUDER).map(|index| format!("/{index}.php"));
+        write_all(
+            &history,
+            tries.map(|path| Entry::Intruded(intruder(&path, NOW))),
+        );
+        write_all(&history, [Entry::Intruded(intruder("/0.php", NOW + 60))]);
+        let address = intruder("/", NOW).address;
+        let paths = history.tried_paths(address).unwrap();
+        assert_eq!(paths.len(), MOST_PATHS_PER_INTRUDER as usize);
+        assert_eq!(
+            paths[0],
+            TriedPath {
+                path: "/0.php".into(),
+                hits: 2,
+                first_at: NOW,
+                last_at: NOW + 60,
+            }
+        );
+        let other = "203.0.113.8".parse().unwrap();
+        assert_eq!(history.tried_paths(other).unwrap(), []);
+
+        let connection = Connection::open(&history.database).unwrap();
+        clean(&connection, NOW + INTRUDERS_KEPT_SECONDS + 1, MOST_ROWS).unwrap();
+        assert_eq!(history.tried_paths(address).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn statistics_from_before_paths_were_kept_start_with_the_last_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let old = Connection::open(folder.path().join(DATABASE)).unwrap();
+        old.execute_batch(MIGRATIONS[0]).unwrap();
+        old.pragma_update(None, "user_version", 1).unwrap();
+        old.execute(
+            "INSERT INTO intruders VALUES ('203.0.113.7', '', '', '', ?1, ?1, 878, '/.env', '', 1, 0, NULL)",
+            [NOW],
+        )
+        .unwrap();
+        drop(old);
+        let history = History::open(folder.path(), NOW).unwrap();
+        assert_eq!(history.intruders().unwrap()[0].hits, 878);
+        let paths = history.tried_paths("203.0.113.7".parse().unwrap()).unwrap();
+        assert_eq!((&*paths[0].path, paths[0].hits), ("/.env", 1));
     }
 
     #[test]
