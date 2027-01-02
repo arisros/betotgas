@@ -11,6 +11,7 @@ import { makeFace, makeHair } from "./face";
 import { BONES, Joints, SIDES, type JointName } from "./joints";
 import { LimpBody } from "./limp-body";
 import type { Posture } from "./poise";
+import { Ponytail } from "./ponytail";
 import { proportionsOf, shapeTorsoPoint } from "./proportions";
 import { makeSkin } from "./skin";
 import { makeVisorGlass } from "./visor-glass";
@@ -18,6 +19,7 @@ import { makeVisorGlass } from "./visor-glass";
 const BODY_BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.2);
 const BACK_CURVE = 1.1;
 const CLOTH: ReadonlySet<string> = new Set(["jacket", "fabric", "denim"]);
+const LEATHER: ReadonlySet<string> = new Set(["leather", "boot", "boot_trim"]);
 /** The rest of a head lies inside this outline, so drawing it again for the shadow is wasted. */
 const SHADOW_OF_THE_HEAD: ReadonlySet<string> = new Set(["helmet", "paint", "hair"]);
 /** Measured from the neck of the seated body, so shorter riders see the road from lower down. */
@@ -81,6 +83,7 @@ const LIMB_SHAPES: readonly (readonly [from: JointName, to: JointName, radius: n
     [`upper_arm_${side}`, `lower_arm_${side}`, 0.055], [`lower_arm_${side}`, `hand_${side}`, 0.045],
   ] as const),
 ];
+const STILL_AIR = {};
 const HEAD_RADIUS = 0.13;
 const HEAD_MIDDLE = new THREE.Vector3(0, 0.12, 0);
 export const LIMB_CAPSULES = LIMB_SHAPES.length + 1;
@@ -122,7 +125,9 @@ export class RiderView {
   private readonly skinned: THREE.SkinnedMesh[] = [];
   /** The head and torso, which would block the view from the rider's own eyes. */
   private readonly hiddenInCockpit: THREE.Object3D[] = [this.head];
+  private readonly tail: Ponytail | null = null;
   private limp: LimpBody | null = null;
+  private hairInWind: Pick<Posture, "wind" | "gust"> = STILL_AIR;
   private isCockpit = false;
   /** A rider who gets up after a fall skips the rest of a wave that began on the ground. */
   private mayWave = true;
@@ -140,6 +145,11 @@ export class RiderView {
       // The clear shield of a half face lies over the visor.
       if (material === "visor") mesh.renderOrder = -1;
       this.head.add(mesh);
+    }
+
+    if (plan.tail) {
+      this.tail = new Ponytail(plan.tail.layers.map(({ geometry, material }) => ({ geometry, material: materials.get(material)! })), plan.tail.tie);
+      this.head.add(this.tail.root);
     }
 
     const hiddenTorso: THREE.Object3D[] = [];
@@ -171,6 +181,7 @@ export class RiderView {
   update(pose: RiderPose): void {
     this.mayWave ||= !pose.posture?.gesture?.wave;
     this.joints.solve(pose, this.mayWave);
+    this.hairInWind = pose.posture ?? STILL_AIR;
     this.showJoints();
     if (pose.leansAhead) this.eye.position.copy(this.joints.position.head).add(LEANING_EYE);
     else if (pose.standsUpright) this.eye.position.copy(this.neck).lerp(this.joints.position.head, pose.standing).add(SEATED_EYE);
@@ -208,6 +219,7 @@ export class RiderView {
     this.headLift.set(0, HELMET_CLEARS_COLLAR, 0).applyQuaternion(turn.head);
     this.head.position.copy(position.head).add(this.headLift);
     this.head.quaternion.copy(turn.head);
+    this.tail?.hang(turn.head, turn.chest, this.hairInWind);
     BONES.forEach((name, index) => {
       const bone = this.bones[index]!;
       bone.position.copy(position[name]);
@@ -234,6 +246,7 @@ export class RiderView {
 
   dispose(): void {
     this.skeleton.dispose();
+    this.tail?.dispose();
     for (const material of this.clothes) material.dispose();
   }
 
@@ -254,7 +267,7 @@ export class RiderView {
       }
       // After the colour, because a clone leaves the shader changes behind.
       if (CLOTH.has(name) || name === "sarong") finishCloth(material);
-      if (name === "leather") finishLeather(material);
+      if (LEATHER.has(name)) finishLeather(material);
       if (name === "skin") makeSkin(material);
       if (name === "face") makeFace(material, body);
       if (name === "hair") makeHair(material);
