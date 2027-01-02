@@ -187,7 +187,7 @@ export function house(shapes: Shapes, width: number, next: () => number): void {
   if (height > 4) for (const x of [-width / 4, width / 4]) shapes.window(1.4, 1.1, x, 4.2, front);
 }
 
-function shophouse(shapes: Shapes, width: number, next: () => number): void {
+export function shophouse(shapes: Shapes, width: number, next: () => number): void {
   const floors = 2 + (next() < 0.3 ? 1 : 0);
   const height = floors * 3.1;
   const depth = 7;

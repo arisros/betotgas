@@ -7,6 +7,7 @@ import { bankAt, lawnShareAt, type Terrain } from "./terrain";
 import { riverLand } from "./river-land";
 import { isInPaddy } from "./paddy-land";
 import { isAtJunction, isInTown, isValleyView } from "./town-stretch";
+import { isOnVillagePlot } from "./village";
 import { waterLand } from "./water-land";
 
 const CHUNK_LENGTH = 70;
@@ -263,6 +264,7 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         const { x, y, z } = road.toWorld(s, side * distance);
         if (distance > 16 && terrain.distanceToRoad(x, z) < nearest) continue;
         if (clearance?.isOnOtherRoad(x, z, leafReach + 1)) continue;
+        if (isOnVillagePlot(road, x, z, isLow ? 0 : leafReach)) continue;
         if (lawnShareAt(road, s, side * distance) > 0.25 && (kind !== "grass" || distance > 7)) continue;
         const bank = distance < 24 ? y + bankAt(road, s, side * distance) : -Infinity;
         placement.position.set(x, Math.max(bank, terrain.heightAt(x, z)) - 0.06, z).sub(middle);
