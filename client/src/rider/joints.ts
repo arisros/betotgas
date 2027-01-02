@@ -66,7 +66,7 @@ const NOD = THREE.MathUtils.degToRad(8);
 const TORSO_TURN_SHARE = 0.6;
 const LONGEST_REACH = 0.97;
 const MOST_EXTRA_LEAN = 0.5;
-const REACH_STEPS = 4;
+const REACH_STEPS = 6;
 const ANKLE_HEIGHT = 0.12;
 const WRIST_FROM_GRIP = new THREE.Vector3(0.005, 0.023, 0.04);
 const SEATED_ELBOW = new THREE.Vector3(0.035, -0.12, 0.06);
@@ -81,6 +81,21 @@ const TORSO_TURN_TO_INSIDE = 0.12;
 const INNER_KNEE_OPENS = 0.17;
 /** Riders keep their eyes near the horizon while the bike drops away. */
 const HEAD_STAYS_LEVEL = 0.55;
+/** Radians of lean from which a rider climbs off the seat like a racer, and at which they hang off completely. */
+const HANGS_OFF = { from: 0.42, fully: 0.95 };
+/** How a racer hangs off: hips beside the seat, chest low and inside, knee and elbow reaching for the road. */
+const HANGING_OFF = { hipsAside: 0.13, hipsDown: 0.03, roll: 0.2, turn: 0.1, lean: 0.16, kneeAside: 0.3, kneeDown: 0.1, elbowAside: 0.1, elbowDown: 0.05 };
+/** Metres the middle of the inner knee stays above the road, and how the knee closes when it gets lower. */
+const KNEE_ABOVE_ROAD = 0.1;
+const KNEE_STEPS = 6;
+const KNEE_CLOSES = 1.5;
+/** Metres the hips come back towards the bike for every metre the outer arm is too short. */
+const ARM_PULLS_BACK = 1.1;
+/** A racer on low bars takes the inner foot off its rest while braking into a bend. */
+const LOOSE_FOOT = new THREE.Vector3(0.43, 0.3, -0.12);
+const LOOSE_FOOT_TOE = 0.35;
+const LOOSE_FOOT_LEAN = { from: 0.03, fully: 0.2, back: 0.3, gone: 0.52 };
+const LOOSE_FOOT_BARS = 0.7;
 /** On the pegs the bike leans under a rider who stays upright. */
 const STANDING_HANGS_OUT = -0.8;
 
@@ -123,6 +138,7 @@ const FINGERS_STRAIGHT = 1.5;
 const WAVE_LOOK = 0.3;
 const RESTING_GESTURE: Gesture = { footDown: 0, stride: 0, strideLift: 0, wave: 0, waveSwing: 0 };
 
+const between = (value: number, from: number, to: number) => THREE.MathUtils.clamp((value - from) / (to - from), 0, 1);
 const eased = (share: number) => share * share * (3 - 2 * share);
 const outward = (side: Side) => (side === "left" ? -1 : 1);
 
@@ -197,12 +213,14 @@ export class Joints {
     const barAngle = Math.atan2(leftHand.z - rightHand.z, rightHand.x - leftHand.x);
     const bend = THREE.MathUtils.clamp(bikeLean / FULL_LEAN, -1, 1);
     const toRight = bend * THREE.MathUtils.lerp(1, STANDING_HANGS_OUT, standing);
+    const hangsOff = Math.sign(bikeLean) * eased(between(Math.abs(bikeLean), HANGS_OFF.from, HANGS_OFF.fully)) * (1 - standing);
     const aiming = standsUpright ? eased(standing) * eased(aim) : 0;
-    const torsoTurn = barAngle * TORSO_TURN_SHARE - bend * TORSO_TURN_TO_INSIDE + aiming * AIM_TURN;
+    const torsoTurn = barAngle * TORSO_TURN_SHARE - bend * TORSO_TURN_TO_INSIDE - hangsOff * HANGING_OFF.turn + aiming * AIM_TURN;
 
     position.torso.copy(rest.torso).addScaledVector(standsUpright ? UPRIGHT_HIP_SHIFT : lowestFoot ? PEDALLING_HIP_SHIFT : STANDING_HIP_SHIFT, standing);
     position.torso.y -= seatDrop * (1 - standing);
-    position.torso.x += toRight * HIP_TO_INSIDE - planted * HIPS_TO_PLANTED_FOOT;
+    position.torso.x += toRight * HIP_TO_INSIDE + hangsOff * HANGING_OFF.hipsAside - planted * HIPS_TO_PLANTED_FOOT;
+    position.torso.y -= Math.abs(hangsOff) * HANGING_OFF.hipsDown;
     for (const side of SIDES) {
       const hand = position[`hand_${side}`];
       hand.copy(WRIST_FROM_GRIP);
@@ -219,8 +237,8 @@ export class Joints {
     const armLength = this.armLength.upper + this.armLength.lower;
     const longestArm = armLength * LONGEST_REACH;
     const shoulderHeight = rest.upper_arm_left.y - rest.torso.y;
-    const lean = THREE.MathUtils.lerp(seatedLean, standsUpright ? THREE.MathUtils.lerp(UPRIGHT_LEAN, AIM_LEAN, aiming) : STANDING_LEAN, standing);
-    const torsoRoll = planted * PLANTED_ROLL - toRight * TORSO_ROLL_TO_INSIDE;
+    const lean = THREE.MathUtils.lerp(seatedLean, standsUpright ? THREE.MathUtils.lerp(UPRIGHT_LEAN, AIM_LEAN, aiming) : STANDING_LEAN, standing) + Math.abs(hangsOff) * HANGING_OFF.lean;
+    const torsoRoll = planted * PLANTED_ROLL - toRight * TORSO_ROLL_TO_INSIDE - hangsOff * HANGING_OFF.roll;
     const leanTo = (angle: number) => {
       turn.torso.setFromEuler(this.angles.set(-angle, torsoTurn, torsoRoll));
       turn.chest.setFromEuler(this.angles.set(-angle - curl, torsoTurn, torsoRoll));
@@ -233,6 +251,7 @@ export class Joints {
       position.torso.z += this.slideToBars(armLength * THREE.MathUtils.lerp(THREE.MathUtils.lerp(RELAXED_STRETCH, TUCKED_STRETCH, tuck), HANGING_STRETCH, posture.hang), posture.hang) * (1 - standing);
     }
     this.plantFoot(planted, stride, strideLift, bikeLean);
+    if (!lowestFoot && lowBars > LOOSE_FOOT_BARS) this.loosenFoot((posture?.legOut ?? 0) * (1 - standing) * (1 - planted), bikeLean);
     this.lowerHipsToReachFeet(planted, lowestFoot);
     let extraLean = 0;
     for (let step = 0; step < REACH_STEPS; step++) {
@@ -242,6 +261,12 @@ export class Joints {
         missing = Math.max(missing, position[`upper_arm_${side}`].distanceTo(position[`hand_${side}`]) - longestArm);
       }
       if (missing === 0) break;
+      if (hangsOff !== 0) {
+        // The outer arm keeps its hand on the grip, so the hips go only as far aside as it reaches.
+        const aside = Math.min(missing * ARM_PULLS_BACK, Math.abs(position.torso.x));
+        position.torso.x -= Math.sign(hangsOff) * aside;
+        for (const side of SIDES) this.carry(`thigh_${side}`);
+      }
       if (seatDrop > 0) {
         const room = position.torso.z - (rest.torso.z - LOW_SEAT_HIPS_FORWARD);
         const moved = THREE.MathUtils.clamp(missing * 1.5, 0, Math.max(room, 0)) * (1 - standing);
@@ -265,13 +290,20 @@ export class Joints {
     for (const side of SIDES) {
       this.pole.lerpVectors(SEATED_ELBOW, TUCKED_ELBOW, tuck).lerp(standsUpright ? UPRIGHT_ELBOW : STANDING_ELBOW, standing).lerp(AIM_ELBOWS[side], aiming);
       if (side === "right" && gripRoll === 0) this.pole.addScaledVector(THROTTLE_ELBOW, hold.throttle * (1 - standing)).lerp(RAISED_ELBOW, raised);
+      const inside = Math.max(outward(side) * hangsOff, 0);
+      this.pole.x += inside * HANGING_OFF.elbowAside;
+      this.pole.y -= inside * HANGING_OFF.elbowDown;
       this.pole.x *= outward(side);
       this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
-      this.pole.copy(KNEE);
-      if (side === "left") this.pole.lerp(PLANTED_KNEE, planted);
-      this.pole.x += Math.max(outward(side) * bend, 0) * (1 - standing) * INNER_KNEE_OPENS;
-      this.pole.x *= outward(side);
-      this.reach(side, "thigh", "shin", "foot", this.legLength);
+      this.openKnee(side, inside, Math.max(outward(side) * bend, 0) * (1 - standing), side === "left" ? planted : 0);
+      for (let step = 0; step < KNEE_STEPS && inside > 0; step++) {
+        const knee = position[`shin_${side}`];
+        const tooLow = KNEE_ABOVE_ROAD - (knee.y * Math.cos(bikeLean) - Math.abs(knee.x) * Math.sin(Math.abs(bikeLean)));
+        if (tooLow <= 0) break;
+        this.pole.x -= outward(side) * tooLow * KNEE_CLOSES;
+        this.pole.y += tooLow * KNEE_CLOSES;
+        this.reach(side, "thigh", "shin", "foot", this.legLength);
+      }
     }
   }
 
@@ -296,6 +328,29 @@ export class Joints {
     foot.y = THREE.MathUtils.lerp(foot.y, ground + ankleHeight + strideLift, planted ** 2);
     foot.z = THREE.MathUtils.lerp(foot.z, this.position.torso.z - PLANTED_FOOT.ahead - stride, planted);
     this.turn.foot_left.slerp(this.gestureTurn.setFromAxisAngle(ACROSS, -TIPTOE), planted);
+  }
+
+  /** Bends the leg, with the knee further out the more the rider hangs to its side. */
+  private openKnee(side: Side, inside: number, bend: number, planted: number): void {
+    this.pole.copy(KNEE).lerp(PLANTED_KNEE, planted);
+    this.pole.x += bend * INNER_KNEE_OPENS + inside * HANGING_OFF.kneeAside;
+    this.pole.y -= inside * HANGING_OFF.kneeDown;
+    this.pole.x *= outward(side);
+    this.reach(side, "thigh", "shin", "foot", this.legLength);
+  }
+
+  /** Lets the inner leg hang beside the bike on the way into a bend, and puts it back before the bike is low. */
+  private loosenFoot(legOut: number, bikeLean: number): void {
+    const { from, fully, back, gone } = LOOSE_FOOT_LEAN;
+    const lean = Math.abs(bikeLean);
+    const loose = eased(legOut) * eased(between(lean, from, fully)) * (1 - eased(between(lean, back, gone)));
+    if (loose === 0) return;
+    const side: Side = bikeLean < 0 ? "left" : "right";
+    const foot = this.position[`foot_${side}`];
+    foot.x = THREE.MathUtils.lerp(foot.x, outward(side) * LOOSE_FOOT.x, loose);
+    foot.y = THREE.MathUtils.lerp(foot.y, LOOSE_FOOT.y, loose);
+    foot.z = THREE.MathUtils.lerp(foot.z, LOOSE_FOOT.z, loose);
+    this.turn[`foot_${side}`].slerp(this.gestureTurn.setFromAxisAngle(ACROSS, LOOSE_FOOT_TOE), loose);
   }
 
   /** Takes both hands from the grips to where they would hold a rifle. */

@@ -124,6 +124,60 @@ test("a seated rider hangs into the bend and opens the inner knee", () => {
   }
 });
 
+const calm = { tuck: 0, sway: 0, lift: 0, hang: 0, nod: 0 };
+/** Metres a joint is above the road beside a bike that leans to the right. */
+const aboveRoad = ({ x, y }: THREE.Vector3, lean: number) => y * Math.cos(lean) - x * Math.sin(lean);
+
+test("the lower the bike, the further the rider hangs off, with the knee and the elbow close to the road but never in it", () => {
+  const joints = new Joints(REST);
+  const hips: number[] = [];
+  for (const lean of [0.3, 0.6, 0.75, 1]) {
+    joints.solve({ ...poseAt(0, 0, lean), posture: calm });
+    const { torso, shin_right: knee, lower_arm_right: elbow } = joints.position;
+    hips.push(torso.x);
+    expect(aboveRoad(knee, lean)).toBeGreaterThan(0.06);
+    expect(aboveRoad(elbow, lean)).toBeGreaterThan(0.05);
+  }
+  expect(hips[1]).toBeGreaterThan(hips[0]! + 0.02);
+  // From here on the outer arm is straight.
+  expect(Math.min(...hips.slice(2))).toBeGreaterThan(0.11);
+  expect(aboveRoad(joints.position.shin_right, 1)).toBeLessThan(0.3);
+});
+
+test("leaning over moves every joint in small steps, also with a loose leg", () => {
+  const joints = new Joints(REST);
+  for (const legOut of [0, 1]) {
+    let last: RestJoints | null = null;
+    for (let lean = -1; lean <= 1; lean += 0.01) {
+      joints.solve({ ...lowBars(lean), posture: { ...calm, legOut } });
+      const now = Object.fromEntries(Object.entries(joints.position).map(([name, place]) => [name, place.clone()])) as RestJoints;
+      if (last) for (const name of Object.keys(now) as (keyof RestJoints)[]) expect(now[name].distanceTo(last[name]), name).toBeLessThan(0.05);
+      last = now;
+    }
+  }
+});
+
+/** The low grips of a sport bike. */
+function lowBars(lean: number): RiderPose {
+  const pose = poseAt(0, 0, lean);
+  pose.leftHand.y = pose.rightHand.y = 0.95;
+  return pose;
+}
+
+test("braking into a bend takes the inner foot off its rest on low bars only, and puts it back once the bike is low", () => {
+  const joints = new Joints(REST);
+  const footAt = (pose: RiderPose, side: "left" | "right") => {
+    joints.solve({ ...pose, posture: { ...calm, legOut: 1 } });
+    return Math.abs(joints.position[`foot_${side}`].x);
+  };
+  expect(footAt(lowBars(0.25), "right")).toBeGreaterThan(0.4);
+  expect(footAt(lowBars(0.25), "left")).toBeCloseTo(0.19);
+  expect(footAt(lowBars(-0.25), "left")).toBeGreaterThan(0.4);
+  expect(footAt(lowBars(0), "right")).toBeCloseTo(0.19);
+  expect(footAt(lowBars(0.6), "right")).toBeCloseTo(0.19);
+  expect(footAt({ ...poseAt(0, 0, 0.25), leftHand: at(-0.32, 1.13, -0.21), rightHand: at(0.32, 1.13, -0.21) }, "right")).toBeCloseTo(0.19);
+});
+
 test("a standing rider stays upright while the bike leans under them", () => {
   const joints = new Joints(REST);
   joints.solve(poseAt(1, 0, 0.7));
