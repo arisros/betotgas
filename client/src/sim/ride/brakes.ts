@@ -1,3 +1,5 @@
+import { GRAVITY } from "./crash";
+
 /** What the brakes of one wheel can take. Heat is 0 when cold and 1 when it cannot get hotter. */
 interface WheelBrake {
   /** Joules per kilogram of bike and rider that heat it from 0 to 1. */
@@ -6,10 +8,12 @@ interface WheelBrake {
   sidewaysLoss: number;
   /** Lock per second that the engine and the road turn back at least. Nothing drives a front wheel. */
   freesPerSecond: number;
+  /** Share of the grip the rider's fingers let a leaned tyre use on a wet road. Infinity leaves the lever to the rider. */
+  wetUse: number;
 }
 
-export const FRONT_WHEEL: WheelBrake = { heatCapacity: 900, sidewaysLoss: 0.85, freesPerSecond: 0 };
-export const REAR_WHEEL: WheelBrake = { heatCapacity: 430, sidewaysLoss: 0.3, freesPerSecond: 5 };
+export const FRONT_WHEEL: WheelBrake = { heatCapacity: 900, sidewaysLoss: 0.85, freesPerSecond: 0, wetUse: 1.3 };
+export const REAR_WHEEL: WheelBrake = { heatCapacity: 430, sidewaysLoss: 0.3, freesPerSecond: 5, wetUse: Infinity };
 
 /** Heat up to which the brakes lose nothing, and the share of their power that is gone at full heat. */
 export const FADE_START = 0.5;
@@ -27,6 +31,25 @@ export const LOCKED_BRAKE_LOSS = 0.2;
 export const HARDEST_BRAKE_USE = 1.2;
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
+
+/** The same share on a dry road, below the one at which a tyre slides. */
+const DRY_USE = 0.94;
+const DRY_ROAD = 0.9;
+/** Radians of lean from which a rider feels for the grip, and from which they only ask what is left of it. */
+const FEELS_GRIP = { from: 0.08, fully: 0.25 };
+
+/** What one tyre has to give while the bike leans. `roadGrip` is that of the road alone. */
+interface LeanedTyre { load: number; grip: number; cornering: number; lean: number; demandCost: number; roadGrip: number; lock: number }
+
+/** In a bend the fingers squeeze only as hard as the tyre can take besides the cornering, and let go of a wheel that locks. An upright bike gets all of it. */
+export function easedInBend(force: number, { load, grip, cornering, lean, demandCost, roadGrip, lock }: LeanedTyre, { wetUse }: WheelBrake): number {
+  const use = roadGrip >= DRY_ROAD ? DRY_USE : wetUse;
+  if (use === Infinity) return force;
+  const sideways = cornering / GRAVITY / grip;
+  const held = (Math.sqrt(Math.max(use ** 2 - sideways ** 2, 0)) * load * grip * (1 - lock)) / demandCost;
+  const feeling = clamp((Math.abs(lean) - FEELS_GRIP.from) / (FEELS_GRIP.fully - FEELS_GRIP.from), 0, 1);
+  return held >= force ? force : force + (held - force) * feeling;
+}
 
 /** Share of its force a brake still has. Even the hottest one keeps enough to stop the bike. */
 export function brakePower(heat: number): number {

@@ -74,11 +74,11 @@ test("steering right leans and moves right", () => {
   expect(state.d).toBeGreaterThan(startingState().d);
 });
 
-test("full front brake while leaned over crashes in the wet but not the dry", () => {
+test("full front brake while leaned over slides in the wet and holds in the dry", () => {
   const leaning = { ...startingState(), speed: kmh(50), lean: 0.55 };
   const input = { steer: 0.95, frontBrake: 1 };
-  expect(rideFor(0.8, leaning, input, wetRoad).crashes).toBe(1);
-  expect(rideFor(0.4, leaning, { steer: 0.8, frontBrake: 0.4 }).crashes).toBe(0);
+  expect(rideFor(0.8, leaning, input, wetRoad).frontSlide).toBeGreaterThan(0.7);
+  expect(rideFor(0.8, leaning, input)).toMatchObject({ crashes: 0, frontSlide: 0 });
 });
 
 test("full front brake in a straight line slides in the wet without crashing", () => {

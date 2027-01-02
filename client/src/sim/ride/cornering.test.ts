@@ -67,10 +67,34 @@ test("a sliding front runs wide and grips again when the rider eases off", () =>
   expect(state.crashes).toBe(0);
 });
 
-test("the front brake at full lean drops the bike only when it is grabbed", () => {
-  for (const { id, tuning } of BIKES.all) {
-    expect(cornerWith({ input: { frontBrake: 0.35 }, tuning }).state.crashes, id).toBe(0);
-    expect(cornerWith({ input: { frontBrake: 1 }, tuning }).state.crashes, id).toBe(1);
+test.each(BIKES.all)("full brakes in the middle of a dry bend slow $id and hold it", ({ tuning }) => {
+  for (const speed of [40, 60, 90]) for (const curvature of [0, TIGHT_BEND]) {
+    for (const brakes of [{ frontBrake: 1 }, { rearBrake: 1 }, { frontBrake: 1, rearBrake: 1 }]) {
+      const { state, deepestSlide } = cornerWith({ input: brakes, tuning, curvature, speed: kmh(speed), seconds: 1 });
+      expect(state.crashes).toBe(0);
+      expect(deepestSlide).toBeLessThan(0.7);
+    }
+    const coasted = cornerWith({ input: {}, tuning, curvature, speed: kmh(speed), seconds: 1 }).state.speed;
+    const braked = cornerWith({ input: { frontBrake: 1, rearBrake: 1 }, tuning, curvature, speed: kmh(speed), seconds: 1 }).state;
+    expect(coasted - braked.speed).toBeGreaterThan(kmh(8));
+    expect(braked.lean).toBeGreaterThan(tuning.maxLean * 0.5);
+  }
+});
+
+/** Brakes fully on a straight, keeps the levers in and turns into a bend. */
+function trailBrake(tuning: BikeTuning, speed: number, secondsUpright: number): RideState {
+  let state: RideState = { ...startingState(), speed };
+  for (let time = 0; time < 3 && state.speed > 3 && state.crashes === 0; time += STEP_SECONDS) {
+    const isIn = time > secondsUpright;
+    const input = { ...coast, steer: isIn ? 1 : 0, frontBrake: 1, rearBrake: 1 };
+    state = { ...step(state, input, bendingRoad(isIn ? TIGHT_BEND : 0), tuning), d: 0, heading: 0 };
+  }
+  return state;
+}
+
+test.each(BIKES.all)("$id turns into a dry bend with the brakes still on", ({ tuning }) => {
+  for (const speed of [50, 80, 110, 140]) for (const secondsUpright of [0, 0.4, 1]) {
+    expect(trailBrake(tuning, kmh(speed), secondsUpright).crashes, `${speed} km/h after ${secondsUpright} s`).toBe(0);
   }
 });
 
