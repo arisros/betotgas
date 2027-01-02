@@ -32,6 +32,7 @@ import { GRASS_CLUMPS, VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
 import { createShopLots } from "./shop-lots";
 import { createPlayground, createTown } from "./town";
+import { TownTrees, streetTrees, type TreeAt } from "./town-trees";
 import { createRoadSurface, createTerrain, type Terrain } from "./terrain";
 import { createWater } from "./water";
 import { weathered } from "./weathered";
@@ -62,6 +63,7 @@ export class World {
   private isDense = true;
   private readonly teaShoots: THREE.Group;
   private readonly playground: ReturnType<typeof createPlayground>;
+  private readonly townTrees: TownTrees;
   private readonly reflector: Reflector;
 
   private readonly road: Road;
@@ -84,17 +86,20 @@ export class World {
     const water = createWater(road);
     this.reflector = new Reflector(road, water);
     this.root.userData.reflector = this.reflector;
+    const trees: TreeAt[] = streetTrees(road, terrain);
     this.scenery.add(
       terrain.mesh, createRoadSurface(road, { clearance, hasCentreLine: !isCircuit }), createPotholes(road), createGravel(road), plantRoadside(road, terrain, clearance),
       plantHills(road, terrain, clearance), weathered(createProps(road, models)), ...createShopLots(road), ...createFork(road, terrain, models),
       ...(isCircuit ? createCircuit(ridden, terrain) : [weathered(createPlazas(road, models)), createPowerLine(road)]), tea, shoots, water, weathered(createRiver(road, terrain)),
-      weathered(createTown(road, terrain)), createSights(road, terrain),
+      weathered(createTown(road, terrain, trees)), createSights(road, terrain, trees),
     );
+    this.townTrees = new TownTrees(models.trees ?? new Map(), trees);
     splitLargeMeshes(this.scenery);
     this.scenery.settle();
     this.root.add(
       this.scenery, this.rain.lines, this.spray.root, this.friction.root, this.paragliders.root, this.grillSmoke.points,
-      this.crossTraffic.root, ...this.vergeGrass.map(({ mesh }) => mesh), ...this.vergeDetails.meshes,
+      this.crossTraffic.root, this.townTrees.root, ...this.vergeGrass.map(({ mesh }) => mesh),
+      ...this.vergeDetails.meshes,
     );
     if (this.playground) this.root.add(this.playground.root);
   }
@@ -114,6 +119,7 @@ export class World {
     for (const grass of this.vergeGrass) grass.update(s, hasFullPlants, hasDenseScenery);
     this.vergeDetails.update(s, hasDenseScenery);
     this.teaShoots.visible = hasFullPlants;
+    this.townTrees.update(s);
     setLeafLight(hasFullPlants);
     surfaceDetail.value = this.root.parent?.userData.hasFullSurfaces === false ? 0 : 1;
     landRelief.value = surfaceDetail.value;
