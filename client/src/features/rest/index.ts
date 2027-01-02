@@ -229,7 +229,8 @@ export default {
       if (!own) return;
       own = null;
       countdown = holdLeft = goLeft = null;
-      sign.hidden = true;
+      // A call to another spot goes on, and so does its sign.
+      sign.hidden = trip === null;
       count.textContent = "";
       document.body.classList.remove("is-resting");
       isChoosing = false;
