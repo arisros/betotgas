@@ -28,6 +28,7 @@ export function addGearButtons(game: Game): void {
   slots.controls.append(...buttons);
   slots.settings.controls.append(settingRow("Gigi motor kopling", gearbox, [["automatic", "Otomatis"], ["manual", "Manual"]]));
   gearbox.watch((value) => (controls.isManual = value === "manual"));
+  game.events.on("screen", () => controls.gearPedal.release());
   game.onFrame(() => {
     const isHidden = !controls.isManual || !hasClutch(game.bikeSpec.tuning);
     for (const button of buttons) {
