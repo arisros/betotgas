@@ -12,7 +12,7 @@ import { CameraRig } from "../render/camera-rig";
 import { Mirrors } from "../render/mirrors";
 import { Stage } from "../render/stage";
 import { arrivalInput, autopilotInput } from "../sim/ride/autopilot";
-import { startingState, step, STEP_SECONDS, type RideInput, type RideState } from "../sim/ride/bike";
+import { rideOnWith, startingState, step, STEP_SECONDS, type RideInput, type RideState } from "../sim/ride/bike";
 import type { Solid } from "../sim/ride/ragdoll";
 import { telemetryOf, type Telemetry } from "../sim/ride/telemetry";
 import { createRoad, LANE_CENTER } from "../sim/road/road";
@@ -174,6 +174,7 @@ export class Game {
     if (!this.models.looks.has(this.profile)) return;
     this.bike.dispose();
     this.bikeSpec = BIKES.get(this.profile.bike);
+    this.ride = rideOnWith(this.ride, this.bikeSpec.tuning);
     this.bike = this.createBike();
     this.events.emit("profile", undefined);
   }

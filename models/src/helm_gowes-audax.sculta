@@ -4,7 +4,6 @@ BACK = nurbs([(0.124,0,-0.128),(0.140,0,-0.116),(0.156,0,-0.074),(0.165,0,-0.020
 def head(part) = part | rot(4,0,0) | move(0,0.135,1.575) | group("head", pivot=(0,0.135,1.575))
 def shell_color(part) = part | mat("helmet", color=(0.045,0.05,0.06), roughness=0.3)
 def dark(part) = part | mat("dark", color=(0.07,0.07,0.08), roughness=0.7)
-def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
 # Points on the shell from (turn to the left of the front in radians, percent of the way to the crown, metres above the shell).
 def on_shell(rows) = [[(x*(1+g/0.15), y*(1+g/0.15), z*(1+g/0.15)) for (a,u,g) in row for i in [(u*1.28)//1] for t in [u*1.28-i] for (p,q,m,n) in [(SIDE[i],SIDE[min(i+1,128)],BACK[i],BACK[min(i+1,128)])] for (w,f,z,b,pinch) in [(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,m[0]+(n[0]-m[0])*t,m[1]+(n[1]-m[1])*t)] for (x,y) in [(w*sin(a)*(1-pinch*max(cos(a),0)**2), (-f if cos(a)>0 else -b)*cos(a))]] for row in rows]
 
@@ -20,14 +19,7 @@ crown = sheet(on_shell([[(2*pi*i/28,u,0.004+tail(2*pi*i/28,u)*(1 if u<96 else 0)
 rim = [tube(on_shell([[(side*a,u,0.004+tail(a,u)) for (a,u) in EDGE_LEFT]])[0],r=0.0046,segs=4) | smooth(60) for side in [1,-1]] | dark() | head()
 liner = sheet(on_shell([[(a,u+rise,g) for (a,u) in EDGE] for (rise,g) in [(0.6,-0.001),(1.5,-0.018),(12,-0.045)]]), t=0.002, closed=true) | smooth(60) | dark() | head()
 inner = sheet(on_shell([[(2*pi*i/18,u,-0.010+0.5*tail(2*pi*i/18,min(u,96))) for i in range(18)] for u in [58,74,88,99.6]]), t=0.002, closed=true) | smooth(60) | dark() | head()
-hair = sheet(on_shell([[(a,u,-0.036) for i in range(21) for a in [1.42+(2*pi-2.84)*i/20]] for u in [12,24,36,50]]), t=0.012) | smooth(60) | mat("hair", color=(0.035,0.028,0.025), roughness=0.85) | head()
-ears = [ellipsoid(0.010,0.020,0.030,segs=8,rings=6) | rot(8,0,side*14) | move(side*0.084,0.004,-0.030) for side in [1,-1]] | smooth(60) | skin() | head()
 
-face = loft([(z,[(rx*cos(2*pi*i/18), y+ry*sin(2*pi*i/18)) for i in range(18)]) for (z,rx,ry,y) in [(-0.185,0.056,0.056,0.024),(-0.152,0.057,0.066,0.010),(-0.136,0.044,0.086,-0.016),(-0.122,0.058,0.096,-0.018),(-0.095,0.069,0.101,-0.017),(-0.060,0.076,0.102,-0.015),(-0.020,0.078,0.100,-0.012),(0.060,0.078,0.098,-0.008)]]) | smooth(60) | skin() | head()
-nose = loft([(z,[(w*cos(2*pi*i/8), -0.106-(d*max(-sin(2*pi*i/8),0))+0.008*max(sin(2*pi*i/8),0)) for i in range(8)]) for (z,w,d) in [(-0.060,0.012,0.012),(-0.052,0.018,0.028),(-0.040,0.014,0.030),(-0.015,0.009,0.018),(0.005,0.008,0.010)]]) | smooth(60) | skin() | head()
-eyes = [ellipsoid(0.0135,0.0050,0.0052,segs=8,rings=4) | rot(0,side*-6,side*22) | move(side*0.032,-0.1025,-0.008) for side in [1,-1]] | smooth(60) | dark() | head()
-brows = [tube([(side*0.014,-0.1115,0.010),(side*0.032,-0.1060,0.0155),(side*0.050,-0.0895,0.010)],r=0.0032,segs=4) for side in [1,-1]] | dark() | head()
-mouth = sheet([[(0.024*c,-0.1165+8*(0.024*c)**2-0.002*(1-c*c)*(1-v*v),-0.084+0.0055*v*(1-0.8*c*c)+0.002*c*c) for c in [-1,-0.6,-0.2,0.2,0.6,1]] for v in [-1,0,1]], t=0.002) | smooth(60) | mat("lips", color=(0.36,0.17,0.13), roughness=0.7) | head()
 # Round glasses in a thin wire frame. The lenses are clear, so only the frame is drawn.
 rims = [tube([(side*0.036+0.0215*cos(2*pi*i/14),-0.122+0.010*abs(cos(2*pi*i/14)+side*1.0)*(0.5 if side*cos(2*pi*i/14)>0 else 0.15),-0.010+0.0185*sin(2*pi*i/14)) for i in range(15)],r=0.0015,segs=4) for side in [1,-1]] | mat("wire", color=(0.55,0.50,0.42), metallic=0.8, roughness=0.3) | head()
 bridge = tube([(-0.0145,-0.121,-0.006),(0,-0.128,-0.002),(0.0145,-0.121,-0.006)],r=0.0015,segs=4) | mat("wire", color=(0.55,0.50,0.42), metallic=0.8, roughness=0.3) | head()

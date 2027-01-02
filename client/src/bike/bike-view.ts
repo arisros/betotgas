@@ -13,6 +13,7 @@ import type { Rub } from "../sim/ride/rub";
 import type { Telemetry } from "../sim/ride/telemetry";
 import type { Road } from "../sim/road/road";
 import { Clock } from "./clock";
+import { BodyShade } from "./body-shade";
 import { forkAngle, holdGrips, lookIntoBend, placeDashboard, restingRider } from "./contacts";
 import { ControlParts, type Controls } from "./controls";
 import { Dashboard } from "./dashboard";
@@ -40,7 +41,7 @@ const GETS_UP_PER_SECOND = 8;
 const HANDS_OFF: Controls = { engineLoad: 0, clutch: 0, gearPedal: 0, frontBrake: 0, rearBrake: 0 };
 const FRIEND_BRAKES: Controls = { ...HANDS_OFF, frontBrake: 0.7, rearBrake: 0.7 };
 const SLIDE_LAMP_FROM = 0.1;
-const TAIL_BLOOM = 0.25;
+const TAIL_BLOOM = 0.1;
 const BRAKE_BLOOM = 0.7;
 
 /** The bloom behind a tail lamp, dim until the brake is on. */
@@ -148,6 +149,7 @@ export class BikeView {
   private readonly brakeBlooms: THREE.Object3D[] = [];
   private readonly tag: THREE.Sprite | null;
   private readonly mirrorGlass: THREE.MeshBasicMaterial | null = null;
+  private readonly bodyShade: BodyShade | null = null;
   /** Looks back from behind the tail, so the bike itself is out of the picture. */
   private readonly rearViewPoint = new THREE.Object3D();
   private isCockpit = false;
@@ -164,7 +166,9 @@ export class BikeView {
     this.suspension = new Suspension(this.wheelbase, fit.suspension);
     this.dashboard = new Dashboard(faceOf(look.bike, tuning.hasSteplessGearbox), { ...sound, gears: tuning.hasSteplessGearbox ? 0 : tuning.gearSpeeds.length });
     this.riderPose = restingRider(this.fit);
-    const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.25 });
+    const paint = isFriend
+      ? new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.25 })
+      : new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
     const fabric = new THREE.MeshStandardMaterial({ color, roughness: 0.88 });
     const glass = new THREE.MeshStandardMaterial({
       color: 0x9fb0b6, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false,
@@ -177,7 +181,11 @@ export class BikeView {
       copy.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
         node.castShadow = node.material.name !== "glass";
-        if (node.material.name === "glass") node.material = glass;
+        if (node.material.name === "glass") {
+          // A model with a smoked screen brings its own shade.
+          if (node.material.transparent) glass.color.copy(node.material.color), (glass.opacity = node.material.opacity);
+          node.material = glass;
+        }
         if (node.material.name === "paint") node.material = paint;
         if (node.material.name === "fabric") node.material = fabric;
         if (node.material.name === "brake") node.material = this.brakeLight;
@@ -236,6 +244,11 @@ export class BikeView {
       facingForward(this.near, this.far, this.lights.beam), this.rider.root, this.plate.mesh, this.dashboard.mesh,
       this.rearViewPoint,
     );
+    if (!isFriend) {
+      this.bodyShade = new BodyShade(bikeModels.near, this.near, bike, this.rider, this.ownMaterials, this.runningGear.materials);
+      this.ownMaterials.push(...this.bodyShade.materials);
+      this.root.userData.bodyShade = this.bodyShade.strength;
+    }
     this.thrown = new Thrown(this.rider, bike);
     this.rubs = new Rubs(this.root, this.leaning, this.fit, this.wheelbase / 2, this.thrown);
     this.pitching.position.set(0, wheelRadius, this.wheelbase / 2);
@@ -246,6 +259,11 @@ export class BikeView {
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.4), sharedShadow);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
+    shadow.userData.isSoftBlob = true;
+    Object.assign(this.root.userData, {
+      takesShadow: true,
+      grounding: { halfWidth: 0.16, halfLength: this.wheelbase / 2 + 0.2, touchX: 0, touchZ: this.wheelbase / 2, darkness: 0.75 },
+    });
     this.root.rotation.order = "YXZ";
     this.root.add(this.leaning, shadow);
 
@@ -274,6 +292,7 @@ export class BikeView {
     this.leaning.position.y = (frontHeight + rearHeight) / 2 +Math.abs(this.leftoverLean / FALLEN_LEAN) * 0.15;
 
     this.pitching.rotation.x = pose.wheelie;
+    this.root.userData.grounding.frontLift = this.wheelbase * Math.sin(Math.max(pose.wheelie, 0));
     this.fork.rotation.y = forkAngle(pose.steer, pose.speed);
     placeDashboard(this.dashboard.mesh, this.fit, this.fork.rotation.y);
     holdGrips(this.riderPose, this.fit, this.fork.rotation.y);
@@ -321,6 +340,7 @@ export class BikeView {
       this.runningGear.roll(pose.speed * seconds);
       this.runningGear.move(travel, pose.wheelie);
     }
+    this.bodyShade?.update();
     this.brakeLight.emissiveIntensity = pose.isBraking ? 2.5 : 0.4;
     for (const bloom of this.brakeBlooms) bloom.userData.glow.strength = pose.isBraking ? BRAKE_BLOOM : TAIL_BLOOM;
   }

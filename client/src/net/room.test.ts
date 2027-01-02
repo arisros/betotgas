@@ -4,7 +4,7 @@ import { Room, type RoomEvents } from "./room";
 
 const profile: RiderProfile = {
   name: "Aris", color: "#d8342b", bike: "matic", outfit: "touring", plate: "", body: "", helmet: "", build: "",
-  helmetStyle: "", helmetColor: "", visorColor: "",
+  helmetStyle: "", helmetColor: "", visorColor: "", skinColor: "",
 };
 const events: RoomEvents = { onRoster: vi.fn(), onStates: vi.fn(), onMessage: vi.fn(), onConnectionChange: vi.fn(), onRejected: vi.fn() };
 

@@ -5,6 +5,7 @@ import type { BikeSpec } from "../catalog";
 export default {
   id: "adventure",
   name: "Adventure 150",
+  color: "#9aa0a6",
   near,
   far,
   sound: {
@@ -32,16 +33,18 @@ export default {
   },
   horn: { hertz: [335, 422], brightness: 1500 },
   fit: {
-    wheelRadius: 0.3,
+    wheelRadius: 0.315,
+    frontWheelRadius: 0.335,
     rightGrip: [0.32, 1.135, -0.112],
     rightFootrest: [0.18, 0.384, 0.215],
+    seatDrop: 0.05,
     dashboard: { position: [0, 1.139, -0.395], tilt: -0.56 },
-    plate: { position: [0, 0.709, 0.947], tilt: -0.49 },
+    plate: { position: [0, 0.678, 0.95], tilt: -0.49 },
     suspension: {
       rake: 0.396,
       armPivot: [0.42, -0.16],
       armParts: ["swing_arm", "hugger", "chain"],
-      shockTop: [0.66, -0.275],
+      shockTop: [0.62, -0.268],
       shockFoot: [0.4, -0.225],
       shockParts: ["shock"],
     },

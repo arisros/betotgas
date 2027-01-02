@@ -2,22 +2,22 @@ import * as THREE from "three";
 import { NAME_LAYER } from "../bike/bike-view";
 import { Graphics,type GraphicsLevel, type Quality } from "./graphics";
 import { MotionBlur } from "./motion-blur";
+import { chipOf, isModestPhone } from "./phone-class";
 import { Reflections } from "./reflections";
-import { SpeedStreaks } from "./speed-streaks";
 
 /** Owns the canvas and the scene, and lowers the graphics when the phone is slow. */
 export class Stage {
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.06, 340);
   readonly scene = new THREE.Scene();
   readonly renderer: THREE.WebGLRenderer;
-  private readonly graphics = new Graphics();
+  private readonly graphics: Graphics;
   private readonly motionBlur: MotionBlur;
   private readonly reflections: Reflections;
-  private readonly streaks: SpeedStreaks;
   private readonly qualityListeners: ((quality: Quality) => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.graphics = new Graphics(isModestPhone(navigator.userAgent, chipOf(this.renderer.getContext())));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -27,8 +27,6 @@ export class Stage {
     this.onQuality((quality) => this.reflections.setQuality(quality));
     this.motionBlur = new MotionBlur(this.renderer);
     this.onQuality((quality) => this.motionBlur.setQuality(quality));
-    this.streaks = new SpeedStreaks(this.renderer);
-    this.onQuality((quality) => this.streaks.setQuality(quality));
     // The world reads it from here, since the game does not hand the graphics level to it.
     this.onQuality(({ hasFullPlants }) => (this.scene.userData.hasFullPlants = hasFullPlants));
     this.onQuality(({ hasFullSurfaces }) => (this.scene.userData.hasFullSurfaces = hasFullSurfaces));
@@ -68,7 +66,6 @@ export class Stage {
     alsoDraw();
     this.reflections.warmUp(this.camera);
     this.motionBlur.warmUp(this.camera, sharp);
-    this.streaks.warmUp();
     restore();
   }
 
@@ -78,8 +75,6 @@ export class Stage {
     this.reflections.update(this.camera);
     this.renderer.render(this.scene, this.camera);
     this.motionBlur.draw(this.camera, sharp, frameSeconds);
-    // After the blur, so that the streaks stay crisp.
-    this.streaks.draw(this.camera, this.motionBlur.velocity, frameSeconds);
     if (this.graphics.measure(frameSeconds)) this.applyQuality();
   }
 

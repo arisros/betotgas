@@ -2,15 +2,19 @@ import * as THREE from "three";
 import type { RouteSpec } from "../sim/road/route";
 import type { Air } from "./air";
 import cloudsUrl from "./clouds.webp?url";
+import { aroundHorizon, RELIEF_GLSL, reliefUniforms } from "./mountain-relief";
 import { SKY_LAYER } from "./reflections";
 
 const SKY_RADIUS = 300;
-const RIDGE_SEGMENTS = 160;
+const RIDGE_SEGMENTS = 900;
+/** Metres up a mountain that one picture of its slopes covers. */
+const TALLEST = 62;
 
+/** `strength` is how clearly the slopes show through the air before them. */
 const RIDGES = [
-  { radius: 290, base: -40, height: 74, roughness: 1 },
-  { radius: 270, base: -40, height: 52, roughness: 1.7 },
-  { radius: 250, base: -50, height: 34, roughness: 2.6 },
+  { radius: 290, base: -40, height: 74, roughness: 1, strength: 0.5 },
+  { radius: 270, base: -40, height: 52, roughness: 1.3, strength: 0.8 },
+  { radius: 250, base: -50, height: 34, roughness: 1.7, strength: 1 },
 ] as const;
 
 const MOUNTAIN_RADIUS = 296;
@@ -149,10 +153,18 @@ function createDome(air: Air, haze: THREE.Color): THREE.Mesh<THREE.BufferGeometr
   return dome;
 }
 
-function ridgeHeight(turn: number, roughness: number): number {
-  const wave = (frequency: number, shift: number) => Math.abs(Math.sin(turn * frequency * roughness + shift));
-  return 0.35 + 0.35 * wave(1.5, 0.4) + 0.2 * wave(4, 1.1) + 0.12 * wave(11, 2.2) + 0.05 * wave(31, 0.7);
+/** Broad mountains with sharper summits on them, and a crest of trees. */
+function ridgeLine(roughness: number, seed: number): (share: number) => number {
+  const [broad, summits, shoulders, knolls, trees] = [7, 17, 41, 97, 420].map((cells, index) =>
+    aroundHorizon(Math.round(cells * roughness), seed * 10 + index)) as [Wave, Wave, Wave, Wave, Wave];
+  return (share) => {
+    const summit = (1 - Math.abs(2 * summits(share) - 1)) ** 1.4;
+    const mass = broad(share);
+    return 0.28 + 0.42 * mass + (0.16 + 0.2 * mass) * summit + 0.1 * shoulders(share) + 0.045 * knolls(share) + 0.014 * trees(share);
+  };
 }
+
+type Wave = (share: number) => number;
 
 /** Shares of the two colours of a mountain in each row, in rain and on a clear day. From the valley to the top. */
 const ROWS = [
@@ -165,19 +177,20 @@ const ROWS = [
  */
 function createSilhouette(
   air: Air, radius: number, base: number, top: THREE.Color, clearTop: THREE.Color, peaks: readonly (readonly [number, number])[],
-  weather: { value: number },
+  weather: { value: number }, strength: number,
 ) {
   const positions: number[] = [];
   const shares: number[] = [];
+  const places: number[] = [];
   const indices: number[] = [];
   peaks.forEach(([turn, peak], segment) => {
     const x = Math.sin(turn) * radius;
     const z = Math.cos(turn) * radius;
-    // Spurs and gullies, lighter and darker, so a slope of forest is not one flat colour.
-    const spur = 1 + 0.16 * Math.sin(turn * 29) * Math.sin(turn * 11 + radius);
     [base, 2, 2 + (peak - 2) * SLOPE_ROW, peak].forEach((y, row) => {
       positions.push(x, y, z);
-      shares.push(...ROWS[row]!, row === 2 ? spur : 1);
+      shares.push(...ROWS[row]!);
+      // Metres, and not a share of each peak, so the slopes do not stretch under a high one.
+      places.push(turn / (Math.PI * 2), (y - 2) / TALLEST);
     });
     if (segment === peaks.length - 1) return;
     for (const row of [0, 1, 2]) {
@@ -187,31 +200,36 @@ function createSilhouette(
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("shares", new THREE.Float32BufferAttribute(shares, 3));
+  geometry.setAttribute("shares", new THREE.Float32BufferAttribute(shares, 2));
+  geometry.setAttribute("place", new THREE.Float32BufferAttribute(places, 2));
   geometry.setIndex(indices);
   const material = new THREE.ShaderMaterial({
     fog: false, side: THREE.DoubleSide, depthWrite: false,
     uniforms: {
-      ...sunUniforms, weather, seen: { value: 1 },
+      ...sunUniforms, weather, seen: { value: 1 }, ...reliefUniforms(strength, radius * 0.37),
       haze: { value: air.haze }, distanceColor: { value: air.clear.distance }, top: { value: top }, clearTop: { value: clearTop },
     },
     vertexShader: `
-      attribute vec3 shares;
+      attribute vec2 shares, place;
       uniform vec3 haze, distanceColor, top, clearTop;
       uniform float weather;
-      varying vec3 color;
+      varying vec3 color, glow;
+      varying vec2 vPlace;
       ${SUN_GLOW_GLSL}
       void main() {
-        vec3 clear = mix(distanceColor, clearTop, shares.y) * shares.z;
-        color = mix(clear, mix(haze, top, shares.x), weather)
-          + mix(${CLEAR_GLOW.toFixed(2)}, 1.0, weather) * sunGlow(normalize(position));
+        vPlace = place;
+        color = mix(mix(distanceColor, clearTop, shares.y), mix(haze, top, shares.x), weather);
+        glow = mix(${CLEAR_GLOW.toFixed(2)}, 1.0, weather) * sunGlow(normalize(position));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
-      uniform float seen;
-      varying vec3 color;
+      uniform vec3 haze, distanceColor, sunWay;
+      uniform float seen, weather;
+      varying vec3 color, glow;
+      varying vec2 vPlace;
+      ${RELIEF_GLSL}
       void main() {
-        gl_FragColor = vec4(color, seen);
+        gl_FragColor = vec4(asMountain(color, mix(distanceColor, haze, weather), vPlace, weather) + glow, seen);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -220,14 +238,14 @@ function createSilhouette(
 }
 
 function createRidge(air: Air, index: number, weather: { value: number }) {
-  const { radius, base, height, roughness } = RIDGES[index]!;
+  const { radius, base, height, roughness, strength } = RIDGES[index]!;
+  const line = ridgeLine(roughness, index + 1);
   const peaks = Array.from({ length: RIDGE_SEGMENTS + 1 }, (_, segment) => {
-    const seamless = Math.min(segment, RIDGE_SEGMENTS - segment) / RIDGE_SEGMENTS;
-    const peak = height * air.ridgeHeight * ridgeHeight(seamless * Math.PI * 2 + index, roughness);
-    return [(segment / RIDGE_SEGMENTS) * Math.PI * 2, peak] as const;
+    const share = segment / RIDGE_SEGMENTS;
+    return [share * Math.PI * 2, height * air.ridgeHeight * line(share)] as const;
   });
   const ridge = createSilhouette(
-    air, radius, base, air.ridges[index]!, air.clear.ridges[index]!, peaks, weather,
+    air, radius, base, air.ridges[index]!, air.clear.ridges[index]!, peaks, weather, strength,
   );
   ridge.renderOrder = -8 + index;
   return ridge;
@@ -244,7 +262,7 @@ function createMountain(air: Air, { bearing, rise }: NonNullable<RouteSpec["moun
     const share = slope ** 1.6 * (1 - 0.06 * Math.max(across, 0)) + (gullies - shoulder) * slope;
     return [Math.PI - bearing - across * MOUNTAIN_REACH, 2 + height * share] as const;
   });
-  const mountain = createSilhouette(air, MOUNTAIN_RADIUS, -40, air.mountain, air.clear.mountain, peaks, weather);
+  const mountain = createSilhouette(air, MOUNTAIN_RADIUS, -40, air.mountain, air.clear.mountain, peaks, weather, 0.7);
   mountain.renderOrder = -9;
   return mountain;
 }
@@ -259,7 +277,7 @@ function createSkyline(air: Air, rises: NonNullable<RouteSpec["skyline"]>, weath
     return [Math.PI - (segment / SKYLINE_SEGMENTS) * Math.PI * 2, 2 + Math.tan(rise) * MOUNTAIN_RADIUS + trees] as const;
   });
   const color = air.ridges[2].clone().lerp(new THREE.Color(FOREST_FAR), 0.6);
-  const hills = createSilhouette(air, MOUNTAIN_RADIUS, -40, color, air.clear.forest, peaks, weather);
+  const hills = createSilhouette(air, MOUNTAIN_RADIUS, -40, color, air.clear.forest, peaks, weather, 1);
   hills.renderOrder = -5;
   return hills;
 }

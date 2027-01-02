@@ -66,7 +66,7 @@ export const GRASS_CLUMPS: Growth = {
   insideRail: 0,
   beyondRail: 2,
   height: (size, _, isLawn) => (isLawn ? 0.25 : 0.45) + 0.35 * size ** 2,
-  color: (patch, dryness) => new THREE.Color().setHSL(0.17 - 0.05 * patch * dryness, 0.5, 0.72 + 0.14 * dryness),
+  color: (patch, dryness) => new THREE.Color().setHSL(0.2 - 0.06 * patch * dryness, 0.34, 0.46 + 0.16 * dryness),
   create: createGrassClump,
   seed: 7,
 };
@@ -77,7 +77,7 @@ export const SEEDING_GRASS: Growth = {
   insideRail: 0,
   beyondRail: 0.5,
   height: (size, _, isLawn) => (isLawn ? 0.35 : 0.6) + 0.4 * size,
-  color: (patch, dryness) => new THREE.Color().setHSL(0.17 - 0.05 * patch * dryness, 0.4, 0.78 + 0.14 * dryness),
+  color: (patch, dryness) => new THREE.Color().setHSL(0.18 - 0.05 * patch * dryness, 0.28, 0.48 + 0.16 * dryness),
   create: createSeedingGrass,
   seed: 11,
 };

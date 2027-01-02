@@ -1,17 +1,9 @@
 def head(part) = part | rot(4,0,0) | move(0,0.135,1.575) | group("head", pivot=(0,0.135,1.575))
 def white(part) = part | mat("helmet", color=(0.93,0.92,0.88), roughness=0.25)
-def dark(part) = part | mat("dark", color=(0.07,0.07,0.08), roughness=0.7)
-def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
-def hair(part) = part | mat("hair", color=(0.05,0.045,0.04), roughness=0.7)
+def hair(part) = part | mat("hair", color=(0.25,0.22,0.205), roughness=0.5)
 def oval(rows, n=32) = loft([(z,[(rx*cos(2*pi*i/n), y+ry*sin(2*pi*i/n)) for i in range(n)]) for (z,rx,ry,y) in rows])
 
-face = loft([(z,[(rx*cos(2*pi*i/18), y+ry*sin(2*pi*i/18)) for i in range(18)]) for (z,rx,ry,y) in [(-0.185,0.056,0.056,0.024),(-0.152,0.057,0.066,0.010),(-0.136,0.044,0.086,-0.016),(-0.122,0.058,0.096,-0.018),(-0.095,0.069,0.101,-0.017),(-0.060,0.076,0.102,-0.015),(-0.020,0.078,0.100,-0.012),(0.060,0.078,0.098,-0.008)]]) | smooth(60) | skin() | head()
-nose = loft([(z,[(w*cos(2*pi*i/8), -0.106-(d*max(-sin(2*pi*i/8),0))+0.008*max(sin(2*pi*i/8),0)) for i in range(8)]) for (z,w,d) in [(-0.060,0.012,0.012),(-0.052,0.018,0.028),(-0.040,0.014,0.030),(-0.015,0.009,0.018),(0.005,0.008,0.010)]]) | smooth(60) | skin() | head()
-eyes = [ellipsoid(0.0135,0.0050,0.0052,segs=8,rings=4) | rot(0,side*-6,side*22) | move(side*0.032,-0.1025,-0.008) for side in [1,-1]] | smooth(60) | dark() | head()
-brows = [tube([(side*0.014,-0.1115,0.010),(side*0.032,-0.1060,0.0155),(side*0.050,-0.0895,0.010)],r=0.0032,segs=4) for side in [1,-1]] | dark() | head()
-mouth = sheet([[(0.024*c,-0.1165+8*(0.024*c)**2-0.002*(1-c*c)*(1-v*v),-0.084+0.0055*v*(1-0.8*c*c)+0.002*c*c) for c in [-1,-0.6,-0.2,0.2,0.6,1]] for v in [-1,0,1]], t=0.002) | smooth(60) | mat("lips", color=(0.36,0.17,0.13), roughness=0.7) | head()
-ears = [ellipsoid(0.0075,0.0170,0.0290,segs=10,rings=6) | rot(8,0,side*-18) | move(side*0.0815,0.006,-0.030) for side in [1,-1]] | smooth(60) | skin() | head()
-# Short hair around the back, from temple to temple.
-back_hair = oval([(-0.088,0.060,0.082,0.006),(-0.070,0.074,0.098,-0.004),(-0.030,0.0815,0.1035,-0.010),(0.060,0.0815,0.1035,-0.010)]) | cut(extrude2d([(-0.20,-0.20),(0.020,-0.20),(0.020,-0.010),(-0.022,0.000),(-0.030,0.070),(-0.20,0.070)],-0.2,0.2,plane="yz")) | smooth(60) | hair() | head()
+# Short hair around the back, from temple to temple. Its lower edge sinks into the head, where the painted hair goes on.
+back_hair = oval([(-0.084,0.064,0.090,-0.012),(-0.058,0.0765,0.1015,-0.0115),(-0.020,0.0806,0.1045,-0.011),(0.060,0.0806,0.1035,-0.010)]) | cut(extrude2d([(-0.20,-0.20),(0.044,-0.20),(0.020,-0.050),(0.022,-0.004),(-0.022,0.004),(-0.030,0.070),(-0.20,0.070)],-0.2,0.2,plane="yz")) | smooth(60) | hair() | head()
 # The peci leans back a little, with a flat top that is folded along the middle.
 peci = oval([(0.022,0.0850,0.1070,-0.011),(0.026,0.0865,0.1085,-0.011),(0.070,0.0855,0.1075,-0.010),(0.102,0.0830,0.1050,-0.009),(0.108,0.0810,0.1030,-0.009)],40) | cut(loft([(-0.09,[(-0.020,0.1085),(0.020,0.1085),(0,0.1065)]),(0,[(-0.034,0.1095),(0.034,0.1095),(0,0.0990)]),(0.09,[(-0.020,0.1085),(0.020,0.1085),(0,0.1065)])]) | rot(90,0,0)) | smooth(40) | rot(3,0,0) | white() | head()

@@ -502,6 +502,7 @@ mod tests {
                 helmet_style: String::new(),
                 helmet_color: String::new(),
                 visor_color: String::new(),
+                skin_color: String::new(),
             },
         }
     }
