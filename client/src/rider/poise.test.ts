@@ -105,3 +105,14 @@ test("the rider waves at a standstill with the brakes held, as at the start and 
   });
   expect(highest).toBe(1);
 });
+
+test("a leg is ready to hang out only while braking hard at speed", () => {
+  const legAfter = (feel: Partial<RideFeel>) => {
+    const poise = new Poise();
+    ride(poise, 1, () => feel);
+    return poise.posture.legOut;
+  };
+  expect(legAfter({ speed: 30, brake: 1 })).toBeGreaterThan(0.95);
+  expect(legAfter({ speed: 30, brake: 0.3 })).toBe(0);
+  expect(legAfter({ speed: 8, brake: 1 })).toBe(0);
+});
