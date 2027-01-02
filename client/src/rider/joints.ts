@@ -41,14 +41,14 @@ const AIM_ROLLS = { left: 1.9, right: -1.4 };
 const UPRIGHT_STRIDE = { left: -0.07, right: 0.11 };
 const AIM_BOW = 1.3;
 /** Radians from how the back is drawn, on a bike with high bars and on one with low bars. The rider bends at the hips. */
-const RELAXED_LEAN = { high: THREE.MathUtils.degToRad(-2), low: THREE.MathUtils.degToRad(4) };
-const TUCKED_LEAN = { high: THREE.MathUtils.degToRad(8), low: THREE.MathUtils.degToRad(24) };
+const RELAXED_LEAN = { high: THREE.MathUtils.degToRad(3), low: THREE.MathUtils.degToRad(7) };
+const TUCKED_LEAN = { high: THREE.MathUtils.degToRad(13), low: THREE.MathUtils.degToRad(27) };
 const HIGH_BARS = 1.13;
 const LOW_BARS = 0.975;
 /** Share of the way down to low bars from which the rider can lie beside the tank. */
 const LOW_BARS_FROM = 0.5;
-/** The jacket is drawn with a round back, which the chest straightens. */
-const CHEST_OUT = THREE.MathUtils.degToRad(10);
+/** The jacket is drawn with a round back, which the chest straightens a little. */
+const CHEST_OUT = THREE.MathUtils.degToRad(7);
 /** How straight the arms are. */
 const RELAXED_STRETCH = 0.82;
 const TUCKED_STRETCH = 0.8;
@@ -68,7 +68,7 @@ const NOD = THREE.MathUtils.degToRad(8);
 const TORSO_TURN_SHARE = 0.6;
 const LONGEST_REACH = 0.97;
 const MOST_EXTRA_LEAN = 0.95;
-const REACH_STEPS = 6;
+const REACH_STEPS = 8;
 const ANKLE_HEIGHT = 0.12;
 const WRIST_FROM_GRIP = new THREE.Vector3(0.005, 0.023, 0.04);
 const SEATED_ELBOW = new THREE.Vector3(0.035, -0.12, 0.06);
@@ -269,13 +269,24 @@ export class Joints {
     if (!lowestFoot && lowBars > LOOSE_FOOT_BARS) this.loosenFoot((posture?.legOut ?? 0) * (1 - standing) * (1 - planted), bikeLean);
     this.lowerHipsToReachFeet(planted, lowestFoot);
     let extraLean = 0;
+    let leastMissing = Infinity;
+    let bestLean = 0;
     for (let step = 0; step < REACH_STEPS; step++) {
       leanTo(lean + extraLean);
       let missing = 0;
       for (const side of SIDES) {
         missing = Math.max(missing, position[`upper_arm_${side}`].distanceTo(position[`hand_${side}`]) - longestArm);
       }
+      if (missing < leastMissing) [leastMissing, bestLean] = [missing, extraLean];
       if (missing === 0) break;
+      // Leaning on past the bars takes the shoulders away from them again, so the hips move up instead.
+      if (missing > leastMissing) {
+        extraLean = bestLean;
+        position.torso.z -= leastMissing * ARM_PULLS_BACK;
+        for (const side of SIDES) this.carry(`thigh_${side}`);
+        leastMissing = Infinity;
+        continue;
+      }
       if (hangsOff !== 0) {
         // The outer arm keeps its hand on the grip, so the hips go only as far aside as it reaches.
         const aside = Math.min(missing * ARM_PULLS_BACK, Math.abs(position.torso.x));
