@@ -9,6 +9,7 @@ export default {
   far,
   sound: {
     cylinders: 1,
+    cubicCentimetres: 155,
     idleRpm: 1700,
     limiterRpm: 8800,
     exhaust: [

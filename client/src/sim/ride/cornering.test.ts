@@ -78,7 +78,7 @@ test("a wet bend forgives a little throttle and punishes a lot of it", () => {
   for (const { id, tuning } of BIKES.all) {
     expect(cornerWith({ input: { throttle: 0.3 }, tuning, grip: WET_GRIP }).state.crashes, id).toBe(0);
     // Legs are too weak to spin the wheel at this speed.
-    expect(cornerWith({ input: { throttle: 1 }, tuning, grip: WET_GRIP, speed: kmh(40) }).state.crashes, id).toBe(tuning.isPedalled ? 0 : 1);
+    expect(cornerWith({ input: { throttle: 1 }, tuning, grip: WET_GRIP, speed: kmh(40), seconds: 2.5 }).state.crashes, id).toBe(tuning.isPedalled ? 0 : 1);
   }
 });
 

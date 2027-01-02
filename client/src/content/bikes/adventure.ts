@@ -10,6 +10,7 @@ export default {
   far,
   sound: {
     cylinders: 1,
+    cubicCentimetres: 150,
     idleRpm: 1450,
     limiterRpm: 10500,
     exhaust: [
@@ -21,7 +22,7 @@ export default {
     tone: [
       { hertz: 130, sharpness: 1, decibels: 1 },
       { hertz: 300, sharpness: 1.4, decibels: -4 },
-      { hertz: 620, sharpness: 1.4, decibels: 6 },
+      { hertz: 620, sharpness: 1.4, decibels: 2 },
       { hertz: 1500, sharpness: 1, decibels: -5 },
       { hertz: 3200, sharpness: 0.8, decibels: -6 },
     ],

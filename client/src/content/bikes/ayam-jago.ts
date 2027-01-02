@@ -9,6 +9,9 @@ export default {
   far,
   sound: {
     cylinders: 1,
+    cubicCentimetres: 150,
+    recording: "sport-single",
+    trebleDecibels: 0,
     idleRpm: 1550,
     limiterRpm: 13000,
     exhaust: [
@@ -17,13 +20,7 @@ export default {
       { hertz: 690, decaySeconds: 0.007, gain: 0.65 },
       { hertz: 1480, decaySeconds: 0.0035, gain: 0.35 },
     ],
-    tone: [
-      { hertz: 120, sharpness: 1, decibels: -5 },
-      { hertz: 320, sharpness: 1.3, decibels: -2 },
-      { hertz: 780, sharpness: 1.4, decibels: 5 },
-      { hertz: 1850, sharpness: 1.2, decibels: 4 },
-      { hertz: 3400, sharpness: 0.9, decibels: 2 },
-    ],
+    tone: [],
     crackle: 0.55,
     intake: 0.22,
     valves: 0.22,
@@ -46,8 +43,8 @@ export default {
     },
   },
   tuning: {
-    maxDrive: 4.3,
-    power: 62,
+    maxDrive: 4.6,
+    power: 74,
     airDrag: 0.00145,
     rollingDrag: 0.14,
     engineBrake: 3,
