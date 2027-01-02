@@ -75,6 +75,14 @@ li { padding: 7px 0; border-bottom: 1px solid var(--line); }
 .ranking i { position: absolute; inset: 0 auto 0 0; z-index: -1; background: var(--shoulder); }
 .ranking span { overflow-wrap: anywhere; }
 
+button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+#tried { width: min(820px, calc(100% - 32px)); max-height: 85dvh; margin: auto; padding: 20px; border: 1px solid var(--line); background: var(--shoulder); color: var(--paper); }
+#tried::backdrop { background: rgb(0 0 0 / 0.6); }
+#tried form { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+#tried h2 { overflow-wrap: anywhere; }
+#tried td:first-child { min-width: 180px; white-space: normal; overflow-wrap: anywhere; }
+
 [hidden] { display: none; }
 
 @media (max-width: 720px) {

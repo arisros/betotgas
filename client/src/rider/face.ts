@@ -50,6 +50,21 @@ export function wrapInFace(part: THREE.BufferGeometry, joint: THREE.Vector3, sca
   return part;
 }
 
+/** Metres of hair that one picture of strands covers. */
+const STRANDS_COVER = { across: 0.22, down: 0.3 };
+
+/** Lets the strands run down along the hair. */
+export function wrapInHair(part: THREE.BufferGeometry, joint: THREE.Vector3): THREE.BufferGeometry {
+  const position = part.getAttribute("position");
+  const uv = new Float32Array(position.count * 2);
+  for (let vertex = 0; vertex < position.count; vertex++) {
+    const across = position.getX(vertex) + 0.25 * position.getZ(vertex);
+    uv.set([across / STRANDS_COVER.across, (position.getY(vertex) - joint.y) / STRANDS_COVER.down], vertex * 2);
+  }
+  part.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  return part;
+}
+
 function hash(x: number, y: number): number {
   const mixed = Math.imul(x * 374761393 + y * 668265263, 1274126177);
   return ((mixed ^ (mixed >>> 16)) >>> 0) / 2 ** 32;

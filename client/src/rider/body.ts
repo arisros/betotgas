@@ -4,8 +4,9 @@ import { buildOf } from "../content/builds";
 import type { Models } from "../content/models";
 import type { WornOutfit } from "../content/rider-look";
 import { wrapInCloth } from "./cloth";
-import { wrapInFace } from "./face";
-import { BONES, KNUCKLE_SLANT, LIMBS, SIDES, type JointName, type RestJoints, type Side } from "./joints";
+import { wrapInFace, wrapInHair } from "./face";
+import { BONES, KNUCKLE_SLANT, LIMBS, SIDES, type JointName, type LimbName, type LimbPart, type RestJoints, type Side } from "./joints";
+import { skinTail } from "./ponytail";
 import { proportionsOf, shapeJoints, shapePart } from "./proportions";
 import { wrapInSkin } from "./skin";
 
@@ -22,6 +23,8 @@ export interface BodyPlan {
   torso: Layer[];
   /** Measured from its own joint. */
   head: Layer[];
+  /** Long hair that hangs out of the helmet, measured from where it is tied. */
+  tail: { layers: Layer[]; tie: THREE.Vector3 } | null;
   /** A mesh that wears each material, by the material's name. */
   wornBy: Map<string, { piece: THREE.Object3D; mesh: string }>;
 }
@@ -38,6 +41,10 @@ const WAIST_FOLD = 0.11;
 /** How much the jacket's shoulder follows the arm, and the metres from the joint over which that fades. */
 const SHOULDER_PULL = 0.5;
 const SHOULDER_REACH = [0.05, 0.15] as const;
+/** Metres to each side of an elbow or knee over which the cloth bends. The parts are drawn half bent, so it never folds far. */
+const JOINT_BEND = { lower_arm: 0.045, shin: 0.06 } as const;
+/** Metres along the shin from the ankle. */
+const ANKLE_BEND = { from: -0.035, to: 0.055 };
 /** From the knuckles down and back to the middle of the grip, which the fingers curl around. */
 const GRIP_BELOW_KNUCKLES = 0.037;
 const GRIP_BEHIND_KNUCKLES = 0.014;
@@ -83,6 +90,32 @@ function handShares(side: Side, rest: RestJoints): BoneShares {
     const fingers = hasFingers ? THREE.MathUtils.smoothstep(fromBehind, KNUCKLE_BEND.from, KNUCKLE_BEND.to) : 0;
     const arm = THREE.MathUtils.smoothstep(z - wrist.z, WRIST_BEND.from, WRIST_BEND.to);
     return [[`lower_arm_${side}`, arm], [`fingers_${side}`, (1 - arm) * fingers], [`hand_${side}`, (1 - arm) * (1 - fingers)]];
+  };
+}
+
+/** The shaft of a boot goes along with the shin, and the boot bends at the ankle. */
+function bootShares(side: Side, rest: RestJoints): BoneShares {
+  const [knee, ankle] = [rest[`shin_${side}`], rest[`foot_${side}`]];
+  const upShin = knee.clone().sub(ankle).normalize();
+  const fromAnkle = new THREE.Vector3();
+  return (point) => {
+    const shaft = THREE.MathUtils.smoothstep(fromAnkle.subVectors(point, ankle).dot(upShin), ANKLE_BEND.from, ANKLE_BEND.to);
+    return [[`foot_${side}`, 1 - shaft], [`shin_${side}`, shaft]];
+  };
+}
+
+/** Lets a limb bend like cloth over an elbow or knee, where two stiff parts would break like a stick. */
+function limbShares(name: LimbName, rest: RestJoints): BoneShares {
+  const [limb, side] = name.split(/_(?=left|right)/) as [LimbPart, Side];
+  const [upper, middle, end] = limb === "thigh" || limb === "shin" ? (["thigh", "shin", "foot"] as const) : (["upper_arm", "lower_arm", "hand"] as const);
+  if (limb === "foot") return bootShares(side, rest);
+  const [start, joint, tip] = [rest[`${upper}_${side}`], rest[`${middle}_${side}`], rest[`${end}_${side}`]];
+  const onwards = joint.clone().sub(start).normalize().add(tip.clone().sub(joint).normalize()).normalize();
+  const reach = JOINT_BEND[middle];
+  const fromJoint = new THREE.Vector3();
+  return (point) => {
+    const past = THREE.MathUtils.smoothstep(fromJoint.subVectors(point, joint).dot(onwards), -reach, reach);
+    return [[`${upper}_${side}`, 1 - past], [`${middle}_${side}`, past]];
   };
 }
 
@@ -142,16 +175,16 @@ function planBody(models: Models, outfit: WornOutfit): BodyPlan {
   };
 
   const wornBy: BodyPlan["wornBy"] = new Map();
-  const layersOf = (names: readonly JointName[], place: (part: THREE.BufferGeometry, name: JointName) => void): Layer[] => {
+  const layersOf = (names: readonly JointName[], place: (part: THREE.BufferGeometry, name: JointName) => void, isWanted = (_: THREE.Object3D) => true): Layer[] => {
     const byMaterial = new Map<string, THREE.BufferGeometry[]>();
     for (const name of names) for (const { piece, group } of worn[name]) {
       group.traverse((node) => {
-        if (!(node instanceof THREE.Mesh)) return;
+        if (!(node instanceof THREE.Mesh) || !isWanted(node)) return;
         const drawnPart: THREE.BufferGeometry = node.geometry.clone();
         drawnPart.applyMatrix4(node.matrixWorld).applyMatrix4(FACING_FORWARD);
         shapePart(drawnPart, name, drawn, rest, proportions);
         const material: string = node.material.name;
-        const part = material === "face" || material === "hair" ? wrapInFace(drawnPart, rest[name], proportions.head, node.name === "ears")
+        const part = material === "hair" ? wrapInHair(drawnPart, rest[name]) : material === "face" ? wrapInFace(drawnPart, rest[name], proportions.head, node.name === "ears")
           : material === "skin" ? wrapInSkin(drawnPart, wristOf(name)) : wrapInCloth(drawnPart, rest[name], axisOf(name, rest));
         place(part, name);
         if (!wornBy.has(material)) wornBy.set(material, { piece, mesh: node.name });
@@ -161,14 +194,19 @@ function planBody(models: Models, outfit: WornOutfit): BodyPlan {
     return [...byMaterial].map(([material, parts]) => ({ geometry: mergeGeometries(parts), material }));
   };
   const fromJoint = (part: THREE.BufferGeometry, name: JointName) => part.translate(-rest[name].x, -rest[name].y, -rest[name].z);
+  const tailGroup = hair?.getObjectByName("tail");
+  const isOfTail = (node: THREE.Object3D): boolean => node === tailGroup || (node.parent !== null && isOfTail(node.parent));
+  const tie = tailGroup && new THREE.Vector3().setFromMatrixPosition(tailGroup.matrixWorld).applyMatrix4(FACING_FORWARD)
+    .sub(drawn.head).multiplyScalar(proportions.head);
   return {
     rest,
     limbs: layersOf(LIMBS, (part, name) => {
       const side = SIDES.find((candidate) => name === `hand_${candidate}`);
-      skinTo(part, side ? handShares(side, rest) : () => [[name, 1]]);
+      skinTo(part, side ? handShares(side, rest) : limbShares(name as LimbName, rest));
     }),
     torso: layersOf(["torso"], (part) => skinTo(part, jacketShares)),
-    head: layersOf(["head"], fromJoint),
+    head: layersOf(["head"], fromJoint, (node) => !isOfTail(node)),
+    tail: tie ? { layers: layersOf(["head"], (part, name) => skinTail(fromJoint(part, name).translate(-tie.x, -tie.y, -tie.z)), isOfTail), tie } : null,
     wornBy,
   };
 }

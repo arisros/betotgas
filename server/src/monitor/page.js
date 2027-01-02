@@ -112,9 +112,43 @@ function showVoice(voice) {
 
 function intruderRow({ address, hits, last_path, last_at, device, took_bait, used_bait, bait_given_to, ...place }) {
   const doing = used_bait ? `Pakai umpan (dari ${bait_given_to})` : took_bait ? "Ngambil umpan" : "Ngintip";
-  const made = row(address, doing, hits, last_path, moment.format(last_at * 1000), placeOf(place), device);
+  const made = row("", doing, hits, last_path, moment.format(last_at * 1000), placeOf(place), device);
+  const opener = element("button", address);
+  opener.type = "button";
+  opener.title = "Lihat semua path yang dicoba";
+  opener.addEventListener("click", () => showTriedPaths(address, hits));
+  made.firstChild.append(opener);
   if (used_bait) made.className = "is-attack";
   return made;
+}
+
+function showIntruders(intruders) {
+  find("no-intruders").hidden = intruders.length > 0;
+  const newest = JSON.stringify(intruders);
+  if (find("intruders").dataset.newest === newest) return;
+  find("intruders").dataset.newest = newest;
+  fill("intruders", intruders.map(intruderRow));
+}
+
+let openedAddress = null;
+async function showTriedPaths(address, hits) {
+  openedAddress = address;
+  const message = find("tried-message");
+  find("tried-address").textContent = address;
+  message.textContent = "Memuat";
+  fill("tried-paths", []);
+  if (!find("tried").open) find("tried").showModal();
+  const response = await fetch(`tried-paths?address=${encodeURIComponent(address)}`).catch(() => null);
+  const paths = response?.ok ? await response.json().catch(() => null) : null;
+  if (openedAddress !== address) return;
+  if (!paths) {
+    message.textContent = response?.status === 404 ? "Server ini nggak nyimpen riwayat." : "Gagal dimuat, coba buka lagi.";
+    return;
+  }
+  const unlisted = hits - paths.reduce((sum, path) => sum + path.hits, 0);
+  message.textContent = `${paths.length} path.${unlisted > 0 ? ` ${unlisted} hit lain nggak kecatat path-nya.` : ""}`;
+  fill("tried-paths", paths.map(({ path, hits: tries, first_at, last_at }) =>
+    row(path, tries, moment.format(first_at * 1000), moment.format(last_at * 1000))));
 }
 
 function roomItem({ code, route, riders }) {
@@ -147,8 +181,7 @@ function showLive({ now, counts, rooms, visitors, events, intruders, voice }) {
   find("in-menu").textContent = counts.in_menu;
   fill("visitors", visitors.map((visitor) => visitorRow(visitor, now)));
   fill("rooms", rooms.map(roomItem));
-  fill("intruders", intruders.map(intruderRow));
-  find("no-intruders").hidden = intruders.length > 0;
+  showIntruders(intruders);
   find("no-visitors").hidden = visitors.length > 0;
   find("no-rooms").hidden = rooms.length > 0;
   find("no-events").hidden = events.length > 0;
