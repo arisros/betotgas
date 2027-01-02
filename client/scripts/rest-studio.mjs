@@ -7,7 +7,6 @@ const SEAT = 0.55;
 const at = (act, seconds) => ({ act, seconds, seat: SEAT });
 const SHEETS = {
   stretch: [0.8, 1.9, 3.4, 5, 6.6, 8, 9.8, 11.8].map((seconds) => at("stretch", seconds)),
-  walk: [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05].map((metres) => ({ act: "walk", metres })),
   seat: [at("stand", 0), at("sit", 0), at("drink", 1), at("drink", 4), at("drink", 7)],
   picture: ["squat", "kneel", "proud", "cheer", "wave", "wide", "selfie"].map((pose) => ({ act: "picture", seconds: 0, pose })),
 };

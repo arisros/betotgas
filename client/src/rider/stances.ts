@@ -149,33 +149,6 @@ function along(keys: readonly Key[], from: Stance, seconds: number): Stance {
   return before;
 }
 
-/** Metres of two steps. */
-const STRIDE = 1;
-const STEP_LIFT = 0.09;
-/** Share of a stride that a foot is on the ground. */
-const ON_GROUND = 0.6;
-
-function stepOf(walked: number): Pick<LegStance, "ahead" | "up" | "heel"> {
-  const share = ((walked % 1) + 1) % 1;
-  const reach = (STRIDE * ON_GROUND) / 2;
-  if (share < ON_GROUND) return { ahead: reach * (1 - (2 * share) / ON_GROUND), up: 0, heel: 0 };
-  const swing = (share - ON_GROUND) / (1 - ON_GROUND);
-  const lift = Math.sin(swing * Math.PI);
-  return { ahead: reach * (2 * eased(swing) - 1), up: STEP_LIFT * lift, heel: 0.5 * lift * (1 - swing) };
-}
-
-/** A walk, from the metres walked so far. The feet stay where they touch the ground. */
-export function walkingStance(metres: number): Stance {
-  const walked = metres / STRIDE;
-  const [left, right] = [stepOf(walked), stepOf(walked + 0.5)];
-  const swing = Math.sin(walked * 2 * Math.PI + Math.PI / 2);
-  const arm = (ahead: number) => ({ ahead: 0.05 + 0.26 * ahead, up: -0.91 });
-  return stance({
-    hips: 0.965, lean: 0.05, turn: 0.05 * swing, chestTurn: -0.1 * swing, look: 0,
-    left: arm(-swing), right: arm(swing), leftLeg: { ...left, aside: 0.08 }, rightLeg: { ...right, aside: 0.08 },
-  });
-}
-
 /** How riders stand for a picture. The first two also fit a front row, which has to be low. */
 const PICTURES = {
   squat: stance({
@@ -213,7 +186,6 @@ export const LOW_POSES: readonly PicturePose[] = ["squat", "kneel"];
 /** What a rider does off the bike. Everything follows from these numbers, so every phone shows the same. */
 export type Rest =
   | { act: "stand" | "stretch"; seconds: number }
-  | { act: "walk"; metres: number }
   | { act: "sit" | "drink"; seconds: number; seat: number }
   | { act: "picture"; seconds: number; pose: PicturePose };
 
@@ -226,7 +198,6 @@ function breathing(still: Stance, seconds: number): Stance {
 }
 
 export function stanceOf(rest: Rest): Stance {
-  if (rest.act === "walk") return walkingStance(rest.metres);
   const { seconds } = rest;
   switch (rest.act) {
     case "stand":

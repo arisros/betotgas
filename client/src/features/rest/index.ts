@@ -115,7 +115,7 @@ export default {
     button("start").addEventListener("click", start);
     button("skip").addEventListener("click", () => {
       if (!own || !tools) return;
-      own.seconds = Math.max(own.seconds, tools.settledAt(spots[own.spot]!, own.place));
+      own.seconds = Math.max(own.seconds, tools.SETTLED_SECONDS);
       tell();
     });
     button("pose").addEventListener("click", () => own && pose(own.pose + 1));
@@ -188,14 +188,14 @@ export default {
         } else tell();
       }
       const spot = spots[own.spot]!;
-      const isSettled = tools !== null && own.seconds >= tools.settledAt(spot, own.place);
+      const isSettled = tools !== null && own.seconds >= tools.SETTLED_SECONDS;
       button("name").textContent = spot.name;
       button("skip").hidden = isSettled;
       button("pose").hidden = !isSettled || countdown !== null;
       button("pose").textContent = own.pose ? "Ganti pose" : "Pose";
       button("view").hidden = !isSettled || !own.pose || countdown !== null;
       button("photo").hidden = !isSettled || countdown !== null;
-      fade.style.opacity = String(Math.max(1 - own.seconds / FADE_SECONDS, 0));
+      fade.style.opacity = String(Math.max(1 - own.seconds / FADE_SECONDS, 1 - Math.abs(own.seconds - (tools?.SETTLED_SECONDS ?? 0)) / FADE_SECONDS, 0));
       if (holdLeft !== null && (holdLeft -= seconds) <= 0) pose(0);
       if (countdown === null || game.screen !== "ride") return;
       countdown -= seconds;

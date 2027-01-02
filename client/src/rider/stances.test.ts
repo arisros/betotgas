@@ -29,7 +29,6 @@ const times = (seconds: number) => Array.from({ length: 60 }, (_, index) => (sec
 const everyRest: [string, Rest[]][] = [
   ["stand", times(20).map((seconds) => ({ act: "stand", seconds }))],
   ["stretch", times(STRETCH_SECONDS).map((seconds) => ({ act: "stretch", seconds }))],
-  ["walk", times(3).map((metres) => ({ act: "walk", metres }))],
   ["sit", times(10).map((seconds) => ({ act: "sit", seconds, seat: SEAT }))],
   ["drink", times(12).map((seconds) => ({ act: "drink", seconds, seat: SEAT }))],
   ...PICTURE_POSES.map((pose): [string, Rest[]] => [pose, times(4).map((seconds) => ({ act: "picture", seconds, pose }))]),
@@ -57,18 +56,13 @@ describe.each(everyRest)("%s", (_, rests) => {
 
   test("moves without a jump", () => {
     for (const rest of rests) {
-      const next = "metres" in rest ? { ...rest, metres: rest.metres + 0.01 } : { ...rest, seconds: rest.seconds + 0.01 };
+      const next = { ...rest, seconds: rest.seconds + 0.01 };
       const [now, later] = [jointsIn(rest), jointsIn(next)];
       for (const part of ["head", "hand_left", "hand_right", "foot_left", "foot_right"] as const) {
         expect(now.position[part].distanceTo(later.position[part])).toBeLessThan(0.05);
       }
     }
   });
-});
-
-test("a foot on the ground stays where it is while the body walks over it", () => {
-  const footAt = (metres: number) => jointsIn({ act: "walk", metres }).position.foot_left.z - metres;
-  expect(footAt(0.1)).toBeCloseTo(footAt(0.4), 2);
 });
 
 test("a stretch starts and ends standing still", () => {

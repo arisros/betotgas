@@ -1,12 +1,12 @@
 import type { Game } from "../../game/game";
 import type { RiderProfile } from "../../content/rider-profile";
 import { BENCH, type RestSpot } from "../../sim/road/rest-spots";
-import { filmGroup, filmView, filmWalker } from "./film";
+import { filmGroup, filmView, filmStretch } from "./film";
 import type { Guest } from "./party";
-import { isPosing, momentOf, settledAt } from "./visit";
+import { isPosing, momentOf, SETTLED_SECONDS } from "./visit";
 import { Walker } from "./walker";
 
-export { settledAt };
+export { SETTLED_SECONDS };
 
 /** Everybody on foot. Loaded when somebody first rests, so the poses stay out of the first download. */
 export class RestScene {
@@ -36,14 +36,14 @@ export class RestScene {
     const spot = this.spots[own.spot]!;
     const walker = this.walkers.get(ownId);
     const moment = momentOf(spot, own);
-    if (walker && !moment.isSettled) return filmWalker(this.game, spot, walker.position, moment.rest.act === "walk", own.seconds);
+    if (walker && !moment.isSettled) return filmStretch(this.game, spot, walker.position, own.seconds);
     const isCrowded = this.isCrowded(guests, own.spot);
     const settled = [...guests.values()]
       .filter((guest) => guest.spot === own.spot && isPosing(guest) === isPosing(own))
       .map((guest) => momentOf(spot, guest, isCrowded))
       .filter(({ isSettled }) => isSettled);
     if (isPosing(own)) filmGroup(this.game, spot, settled, own.seconds);
-    else filmView(this.game, spot, settled, own.seconds - settledAt(spot, own.place));
+    else filmView(this.game, spot, settled, own.seconds - SETTLED_SECONDS);
   }
 
   private isCrowded(guests: ReadonlyMap<number, Guest>, spot: number): boolean {

@@ -122,13 +122,11 @@ export function filmView(game: Game, spot: RestSpot, places: readonly RestPlace[
   }
 }
 
-/** A rider who stretches or walks to the fence, always with the view before the camera. */
-export function filmWalker(game: Game, spot: RestSpot, rider: THREE.Vector3, isWalking: boolean, seconds: number): void {
+/** A rider who stretches beside the bike, with the view before the camera. */
+export function filmStretch(game: Game, spot: RestSpot, rider: THREE.Vector3, seconds: number): void {
   aim(game, spot, spot.places.slice(0, 1));
   const swing = spot.side * (0.75 - Math.min(seconds * 0.05, 1.1));
-  const [forward, right] = [Math.cos(swing), Math.sin(swing)];
-  const distance = isWalking ? 4.2 : 3.4;
-  from(rider, -forward * distance, right * distance, isWalking ? 2.1 : 1.5);
+  from(rider, -Math.cos(swing) * 3.4, Math.sin(swing) * 3.4, 1.5);
   from(rider, 1.5, 0, 1, target);
   shoot(lens(game), 54);
 }

@@ -38,7 +38,7 @@ export interface RestSpot {
 /** The long bench at every view, in metres. It stands past the edge that holds a bike back. */
 export const BENCH = { behindEdge: 1, seat: 0.45, length: 4.3, depth: 0.36, places: 5 };
 /** Metres between riders side by side. */
-export const ROW_SPACING = 0.8;
+const ROW_SPACING = 0.8;
 /** Metres from the edge for bikes to those at the fence, and before the bench to the front row of a picture. */
 const ROW = { behindEdge: 2.3, beforeBench: 0.8 };
 /** Metres from the middle to the first bike on each side and between bikes, and from the edge to the middle of a bike. */
