@@ -3,7 +3,8 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { BARRIER_OFFSET, createRoad, LANE_CENTER } from "../sim/road/road";
 import type { RouteSpec } from "../sim/road/route";
 import { createPlants } from "./foliage";
-import { plantRoadside } from "./planting";
+import { drawSideView } from "./impostors";
+import { createStretch, plantRoadside } from "./planting";
 import type { Terrain } from "./terrain";
 
 const route = (segments: RouteSpec["segments"]): RouteSpec => ({
@@ -108,4 +109,74 @@ test.each([
     return heights.has(geometry.boundingBox!.max.y);
   });
   expect(growing).toEqual(expected);
+});
+
+/** The shader a material compiles to, and the values it is given. */
+function compiled(material: THREE.Material) {
+  const shader = {
+    uniforms: {} as Record<string, { value: THREE.Vector2 }>,
+    vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
+  };
+  material.onBeforeCompile(shader as never, undefined as never);
+  return shader;
+}
+
+/** One stretch holding a single plant at the origin. */
+function lonely(kind: "tree" | "grass") {
+  const stretch = createStretch(createPlants()[kind], new THREE.Vector3(), [new THREE.Matrix4()], [new THREE.Color()]);
+  stretch.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera();
+  return {
+    levels: stretch.levels.map(({ object }) => object as THREE.InstancedMesh),
+    shownAt(metres: number) {
+      camera.position.set(0, 0, metres);
+      camera.updateMatrixWorld();
+      stretch.update(camera);
+      return stretch.levels.map(({ object }) => object.visible);
+    },
+  };
+}
+
+test("a version fades in over the same distances as the finer one fades out, with the same shader", () => {
+  const shaders = lonely("tree").levels.map(({ material }) => compiled(material as THREE.Material));
+  expect(shaders).toHaveLength(3);
+  for (const [finer, coarser] of [[shaders[0]!, shaders[1]!], [shaders[1]!, shaders[2]!]]) {
+    expect(coarser.uniforms.fadeEnter!.value).toEqual(finer.uniforms.fadeLeave!.value);
+    expect(coarser.vertexShader).toBe(finer.vertexShader);
+    expect(coarser.fragmentShader).toBe(finer.fragmentShader);
+  }
+});
+
+test("only the versions that some plant needs are drawn, both of them while it changes", () => {
+  const tree = lonely("tree");
+  expect(tree.shownAt(10)).toEqual([true, false, false]);
+  expect(tree.shownAt(67)).toEqual([true, true, false]);
+  expect(tree.shownAt(100)).toEqual([false, true, true]);
+  expect(tree.shownAt(200)).toEqual([false, false, true]);
+  expect(lonely("grass").shownAt(90)).toEqual([false]);
+});
+
+test("a distant tree is two crossed cards as big as the tree", () => {
+  for (const [kind, { geometry, impostor }] of Object.entries(createPlants())) {
+    if (!impostor) continue;
+    expect(triangles(impostor.geometry), kind).toBe(4);
+    const [near, cards] = [geometry, impostor.geometry].map((shape) =>
+      new THREE.Box3().setFromBufferAttribute(shape.getAttribute("position") as THREE.BufferAttribute));
+    expect(cards!.max.y, kind).toBeCloseTo(near!.max.y);
+    expect(cards!.max.x, kind).toBeGreaterThanOrEqual(near!.max.x - 1e-6);
+  }
+});
+
+test("the picture of a plant shows its triangles and is clear around them", () => {
+  const leaf = new THREE.BufferGeometry();
+  const attribute = (size: number, values: number[]) => new THREE.Float32BufferAttribute(values, size);
+  leaf.setAttribute("position", attribute(3, [0, 0, 0, 1, 0, 0, 0, 1, 0]));
+  leaf.setAttribute("uv", attribute(2, [0, 0, 1, 0, 0, 1]));
+  leaf.setAttribute("color", attribute(3, [0, 1, 0, 0, 1, 0, 0, 1, 0]));
+  leaf.setAttribute("thin", attribute(1, [1, 1, 1]));
+  const white = { data: new Uint8ClampedArray([255, 255, 255, 255]), width: 1, height: 1 };
+  const { data } = drawSideView(leaf, white, new THREE.Box2(new THREE.Vector2(0, 0), new THREE.Vector2(1, 1)), 4, 0.5);
+  const pixel = (column: number, row: number) => [...data.slice((row * 4 + column) * 4, (row * 4 + column) * 4 + 4)];
+  expect(pixel(0, 3)).toEqual([0, 255, 0, 255]);
+  expect(pixel(3, 0)[3]).toBe(0);
 });

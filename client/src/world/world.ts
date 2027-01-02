@@ -26,7 +26,7 @@ import { Scenery } from "./scenery";
 import { Spray } from "./spray";
 import { createRiver } from "./river";
 import { plantTea } from "./tea";
-import { setLeafLight } from "./foliage";
+import { setLeafLight, setPlantFade } from "./foliage";
 import { VergeDetails } from "./verge-details";
 import { GRASS_CLUMPS, VergeGrass } from "./verge-grass";
 import { createSights } from "./sights";
@@ -121,6 +121,7 @@ export class World {
     this.teaShoots.visible = hasFullPlants;
     this.townTrees.update(s);
     setLeafLight(hasFullPlants);
+    setPlantFade(hasFullPlants);
     surfaceDetail.value = this.root.parent?.userData.hasFullSurfaces === false ? 0 : 1;
     landRelief.value = surfaceDetail.value;
     const isWet = this.road.surfaceAt(s, 0) === "wet";
