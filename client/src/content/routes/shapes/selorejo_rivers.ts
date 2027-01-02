@@ -20,7 +20,8 @@ export default {
   },
   /** Placed by hand, from how the place looks: metres along the road and from its middle, positive to the right. */
   fields: [
-    { crop: "rice", from: 262, to: 386, near: -24, far: -7 },
+    { crop: "rice", from: 262, to: 344, near: -24, far: -7 },
+    { crop: "rice", from: 344, to: 386, near: -24, far: -14.4 },
     { crop: "maize", from: 300, to: 388, near: 9, far: 22 },
     { crop: "maize", from: 448, to: 512, near: -23, far: -8 },
     { crop: "rice", from: 548, to: 632, near: 9, far: 24 },

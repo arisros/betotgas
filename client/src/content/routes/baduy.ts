@@ -19,6 +19,11 @@ export default {
     { s: 1295, name: "Tikungan Balik" }, { s: 1939, name: "Kipar" },
     { s: 3071, name: "Babakanpeundeuy" }, { s: 3962, name: "Tugu Ciboleger" },
   ],
+  photoSpots: [
+    { name: "Lembah Kipar", s: 2030, side: -1 },
+    { name: "Rumah Baduy", s: 3833, side: 1 },
+    { name: "Tugu Ciboleger", s: 3966, side: -1 },
+  ],
   buildings: [
     { model: "rumah_baduy", s: 3845, d: 29.5, turn: 0.35, height: 2, radius: 13 },
     { model: "tugu_ciboleger", s: 3966, d: -23, turn: -0.6, height: 1, radius: 6.5 },
@@ -58,6 +63,7 @@ export default {
     { s: 180, side: -1 }, { s: 193, side: -1 },
     { s: 560, side: 1 }, { s: 571, side: 1 }, { s: 582, side: 1 },
     { s: 1939, side: 1 }, { s: 1952, side: 1, stall: "lapak_madu" },
+    { s: 2044, side: -1 },
     { s: 3060, side: 1 }, { s: 3073, side: 1 }, { s: 3086, side: 1 },
     { s: 3780, side: -1, stall: "lapak_madu" }, { s: 3793, side: -1 }, { s: 3806, side: -1, stall: "lapak_madu" },
   ],

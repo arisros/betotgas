@@ -6,7 +6,7 @@ import { startingState, step, STEP_SECONDS, type RideInput, type RideState } fro
 
 const flat: RouteSpec = {
   id: "flat", name: "Flat", startHeight: 0, segments: [[400, 0]], slope: { average: 0, waves: [] },
-  speedBumps: [], wetZone: { start: 0, end: 0 }, stops: [{ s: 200, side: -1 }],
+  speedBumps: [], wetZone: { start: 0, end: 0 }, stops: [{ s: 200, side: -1, stall: "lapak_calo" }],
   // A rail along the whole road, save where the stop opens it.
   bridges: [{ start: -1000, end: 1400 }],
 };
@@ -15,10 +15,10 @@ const matic = BIKES.get("matic").tuning;
 const HANDS_OFF: RideInput = { throttle: 0, frontBrake: 0, rearBrake: 0, steer: 0, isLifting: false, isStanding: false };
 
 /** A bike that keeps heading off the road on the side of the warung. */
-function drift(s: number, d: number, speed: number, angle: number, seconds: number): RideState[] {
+function drift(s: number, d: number, speed: number, angle: number, seconds: number, on = road): RideState[] {
   let state: RideState = { ...startingState(s, d), speed, heading: -angle };
   return Array.from({ length: Math.round(seconds / STEP_SECONDS) }, () => {
-    state = step(state, { ...HANDS_OFF, throttle: 0.3 }, road, matic);
+    state = step(state, { ...HANDS_OFF, throttle: 0.3 }, on, matic);
     return state;
   });
 }
@@ -46,4 +46,15 @@ test("riding hard into a building front is a fall on the forecourt, not at the r
   const fell = frames.find(({ fall }) => fall === "barrier")!;
   expect(fell.d).toBeCloseTo(-FORECOURT_OFFSET);
   expect(frames.every(({ d }) => d >= -FORECOURT_OFFSET)).toBe(true);
+});
+
+test("a bike rides onto the lot of a view, far from the tarmac, and back to the road at its end without a fall", () => {
+  const withView = createRoad({ ...flat, photoSpots: [{ name: "View", s: 200, side: -1 }] });
+  const [lot] = withView.lots;
+  const inwards = drift(194, -5, 5, 0.5, 3, withView);
+  // With the hands off the bars the bike straightens up before it gets to the far edge.
+  expect(Math.min(...inwards.map(({ d }) => d))).toBeLessThan(-FORECOURT_OFFSET - 2);
+  const onwards = drift(200, -lot!.edge, 8, 0, 6, withView);
+  expect(onwards.at(-1)!.s).toBeGreaterThan(lot!.end);
+  expect([...inwards, ...onwards].every(({ crashes }) => crashes === 0)).toBe(true);
 });

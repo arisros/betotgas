@@ -50,7 +50,9 @@ export default {
     const shoot = async (caption: string) => {
       figure.fire();
       const picture = await takePhoto(game, figure, caption);
-      if (!picture) return;
+      if (picture) keep(picture, caption);
+    };
+    const keep = (picture: Blob, caption: string) => {
       album.add(picture);
       hidePreview();
       if (onTouchScreen.matches) return showNotice(caption);
@@ -60,6 +62,7 @@ export default {
       previewTimer = setTimeout(hidePreview, PREVIEW_MS);
     };
 
+    game.events.on("photo", ({ picture, caption }) => keep(picture, caption));
     game.events.on("leave", hidePreview);
     game.onFrame((seconds) => {
       const spot = nearestSpot(spots, game.ride.s);

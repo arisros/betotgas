@@ -45,6 +45,8 @@ export class Lights {
   signal: Signal = "off";
   /** Held to flash the high beam, and the driving lamps with it. */
   isPassing = false;
+  /** False once the engine is off, and then nothing shines. */
+  isOn = true;
   readonly isLit: Record<LampSide, boolean> = { left: false, right: false };
   /** What the headlamp throws on the road. It is one light for all lamps, because every light costs each pixel. */
   readonly beam = new THREE.SpotLight(0xffedcc, 0, BEAM_REACH, BEAMS.low.angle, 0.7, 1.5);
@@ -87,7 +89,7 @@ export class Lights {
 
   /** A fallen bike flashes both sides. */
   update(isFallen: boolean, seconds: number, camera: THREE.Vector3): void {
-    const signal = isFallen ? "hazard" : this.signal;
+    const signal = !this.isOn ? "off" : isFallen ? "hazard" : this.signal;
     this.flash = signal === this.shown ? (this.flash + seconds * FLASHES_PER_SECOND) % 1 : 0;
     this.shown = signal;
     for (const side of SIDES) {
@@ -97,15 +99,16 @@ export class Lights {
     }
 
     const haveSpots = this.spotLamps?.visible === true;
-    const areSpotsLit = haveSpots && (this.areSpotsOn || this.isPassing);
-    this.head.shine(this.isPassing ? 5 : 0.9, this.isPassing ? 0.5 : 0.05, camera);
+    const areSpotsLit = this.isOn && haveSpots && (this.areSpotsOn || this.isPassing);
+    const isPassing = this.isOn && this.isPassing;
+    this.head.shine(isPassing ? 5 : this.isOn ? 0.9 : 0, isPassing ? 0.5 : this.isOn ? 0.05 : 0, camera);
     this.spots.shine(areSpotsLit ? 4 : 0, areSpotsLit ? 0.55 : 0, camera);
     this.throwBeam(this.isPassing ? (areSpotsLit ? "highAndSpots" : "high") : areSpotsLit ? "spots" : "low");
   }
 
   private throwBeam(name: keyof typeof BEAMS): void {
     const { intensity, angle, aim } = BEAMS[name];
-    this.beam.intensity = intensity;
+    this.beam.intensity = this.isOn ? intensity : 0;
     this.beam.angle = angle;
     this.beam.target.position.set(0, -BEAM_FROM.y, aim);
   }

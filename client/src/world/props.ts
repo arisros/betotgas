@@ -4,18 +4,18 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HOME } from "../content/homes";
 import type { Models } from "../content/models";
 import { BARRIER_OFFSET, FINISH_MARGIN, type Road } from "../sim/road/road";
-import { lonelyStops, places, type PlaceKind } from "../sim/road/roadside";
+import { lonelyStops, lotAt, places, STALL_OFFSET, stallOffsetAt, type PlaceKind } from "../sim/road/roadside";
 import type { Building } from "../sim/road/route";
 import { detailMaterial, markExtras } from "./density";
 import { moveWind } from "./foliage";
 import { createHomes, type Home } from "./homes";
 import { bundGrass, PADDY_SOIL, paddyWater, plantRice, RICE_GREENS, type Planted } from "./paddy";
-import { PADDY_FAR, PADDY_NEAR, paddiesOf } from "./paddy-land";
+import { createBoards } from "./boards";
+import { PADDY_FAR, paddiesOf } from "./paddy-land";
+import { NAME_SIGN_LEAD } from "./view-signs";
 import { bankAt, bankHeight, type RoadsidePad } from "./terrain";
 
 const SIGN_OFFSET = 5.6;
-/** Metres from the centre of the road to a warung or stall. */
-export const STALL_OFFSET = 8.4;
 /** Out of the way of a bike that pulls onto a forecourt. */
 const OPEN_SIGN_OFFSET = 6.4;
 const SHARP_BEND = 0.011;
@@ -50,19 +50,28 @@ function createLandmarks(road: Road, models: Models): THREE.Group {
   if (road.route.circuit) return landmarks;
   place(models.gate, 28, 0, 0);
   place(models.arrivalGate, road.length - FINISH_MARGIN, 0, 0);
-  for (const { s, side, stall } of lonelyStops(road.route)) {
-    if (stall) landmarks.add(mergeModels(road, [{ model: models.stalls.get(stall)!, s, d: side * STALL_OFFSET, y: -0.1, turn: facingRoad(side) }]));
-    else place(models.warung, s, side * STALL_OFFSET, facingRoad(side));
+  for (const stop of lonelyStops(road.route)) {
+    const { s, side, stall } = stop;
+    const d = side * stallOffsetAt(road.lots, stop);
+    if (stall) landmarks.add(mergeModels(road, [{ model: models.stalls.get(stall)!, s, d, y: -0.1, turn: facingRoad(side) }]));
+    else place(models.warung, s, d, facingRoad(side));
   }
   for (let s = 60; s < road.length - 60; s++) {
     const isBend = (at: number) => Math.abs(road.at(at).curvature) >= SHARP_BEND;
     if (isBend(s) || !isBend(s + 1)) continue;
-    const isOpen = isForecourt(road, s - 24, -1);
-    const sign = place(models.curveSign, s - 24, -(isOpen ? OPEN_SIGN_OFFSET : SIGN_OFFSET), 0);
+    const signAt = beforeLot(road, s - 24, -1);
+    const isOpen = isForecourt(road, signAt, -1);
+    const sign = place(models.curveSign, signAt, -(isOpen ? OPEN_SIGN_OFFSET : SIGN_OFFSET), 0);
     if (road.at(s + 1).curvature < 0) sign.scale.x = -1;
   }
   return landmarks;
 }
+
+/** Metres between another sign and a lot, where the board of a view stands. */
+const BEFORE_LOT = 6;
+
+/** A sign stands before a lot and not among the bikes that park on it. */
+const beforeLot = (road: Road, s: number, side: number) => Math.min(s, (lotAt(road.lots, s, side)?.start ?? Infinity) - BEFORE_LOT);
 
 const isForecourt = (road: Road, s: number, side: number) =>
   road.openings(side).some(({ start, end }) => s > start && s < end);
@@ -280,96 +289,43 @@ export function mergeModels(road: Road, items: Item[]): THREE.Mesh {
 
 export const facingRoad = (side: number) => (side < 0 ? Math.PI / 2 : -Math.PI / 2);
 
-const LONGSOR_SIGN = { width: 1.5, height: 1.1, offset: 5.7, middle: 1.7 };
+const LONGSOR_SIGN = { width: 1.5, height: 1.1, middle: 1.7, posts: [0] };
 /** Metres before a close cliff that its warning stands. */
 export const LONGSOR_SIGN_LEAD = 35;
+const SIGN_FRAME = 0x6d757a;
 
-/** "Awas Longsor" before every close cliff. The boards share one material, so they cost two draw calls. */
+/** "Awas Longsor" before every close cliff. */
 function createLandslideSigns(road: Road): THREE.Mesh[] {
-  const landslides = landslidesOf(road.route.id);
-  if (landslides.length === 0) return [];
-  const { width, height, offset, middle } = LONGSOR_SIGN;
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 188;
-  const context = canvas.getContext("2d")!;
-  context.fillStyle = "#e9b514";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.strokeStyle = context.fillStyle = "#17150f";
-  context.lineWidth = 9;
-  context.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
-  context.textAlign = "center";
-  context.font = "800 62px 'Barlow Condensed', sans-serif";
-  context.fillText("AWAS", canvas.width / 2, 78, 220);
-  context.fillText("LONGSOR", canvas.width / 2, 146, 220);
-  const faces: THREE.BufferGeometry[] = [];
-  const posts: THREE.BufferGeometry[] = [];
-  for (const { start } of landslides) {
-    const at = Math.max(start - LONGSOR_SIGN_LEAD, 0);
-    const { x, y, z } = road.toWorld(at, -offset);
-    const placement = new THREE.Matrix4().makeRotationY(0.12 - road.at(at).heading).setPosition(x, y, z);
-    faces.push(new THREE.PlaneGeometry(width, height).translate(0, middle, 0.05).applyMatrix4(placement));
-    posts.push(new THREE.BoxGeometry(width + 0.06, height + 0.06, 0.06).translate(0, middle, 0).applyMatrix4(placement));
-    posts.push(new THREE.BoxGeometry(0.09, middle, 0.09).translate(0, middle / 2, -0.06).applyMatrix4(placement));
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return [
-    new THREE.Mesh(
-      mergeGeometries(faces), new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.25 }),
-    ),
-    new THREE.Mesh(mergeGeometries(posts), new THREE.MeshLambertMaterial({ color: 0x6d757a })),
-  ];
+  const places = landslidesOf(road.route.id).map(({ start }) =>
+    ({ s: Math.max(beforeLot(road, start - LONGSOR_SIGN_LEAD, -1), 0), d: -5.7, turn: 0.12, picture: 0 }));
+  return createBoards(road, LONGSOR_SIGN, places, SIGN_FRAME, [256, 188, 1], (context) => {
+    context.fillStyle = "#e9b514";
+    context.fillRect(0, 0, 256, 188);
+    context.strokeStyle = context.fillStyle = "#17150f";
+    context.lineWidth = 9;
+    context.strokeRect(10, 10, 236, 168);
+    context.font = "800 62px 'Barlow Condensed', sans-serif";
+    context.fillText("AWAS", 128, 78, 220);
+    context.fillText("LONGSOR", 128, 146, 220);
+  });
 }
 
-const NAME_SIGN = { width: 2.3, height: 0.62, offset: 6.3, middle: 2.3, pixels: 128 };
-/** Metres before a landmark, so a rider reads the name first. */
-const NAME_SIGN_LEAD = 25;
+const NAME_SIGN = { width: 2.3, height: 0.62, middle: 2.3, posts: [-0.8, 0.8] };
 
-/** The name of every landmark on a brown board. All boards share one texture, so they cost two draw calls. */
+/** The name of every landmark on a brown board. A view has a board of its own. */
 function createNameSigns(road: Road): THREE.Mesh[] {
-  const { landmarks = [] } = road.route;
-  if (landmarks.length === 0) return [];
-  const { width, height, offset, middle, pixels } = NAME_SIGN;
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = pixels * landmarks.length;
-  const context = canvas.getContext("2d")!;
-  context.fillStyle = "#5b3218";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.strokeStyle = context.fillStyle = "#f4efe2";
-  context.lineWidth = 6;
-  context.textAlign = "center";
-  context.font = "800 74px 'Barlow Condensed', sans-serif";
-  const faces: THREE.BufferGeometry[] = [];
-  const frames: THREE.BufferGeometry[] = [];
-  landmarks.forEach(({ s, name }, index) => {
-    const top = index * pixels;
-    context.strokeRect(9, top + 9, canvas.width - 18, pixels - 18);
-    context.fillText(name, canvas.width / 2, top + 88, 460);
-    const at = Math.max(s - NAME_SIGN_LEAD, 0);
-    const { x, y, z } = road.toWorld(at, -offset);
-    const placement = new THREE.Matrix4().makeRotationY(0.2 - road.at(at).heading).setPosition(x, y, z);
-    const face = new THREE.PlaneGeometry(width, height).translate(0, middle, 0.05);
-    const uv = face.getAttribute("uv");
-    for (let corner = 0; corner < uv.count; corner++) uv.setY(corner, 1 - (index + 1 - uv.getY(corner)) / landmarks.length);
-    faces.push(face.applyMatrix4(placement));
-    for (const part of [
-      new THREE.BoxGeometry(width + 0.08, height + 0.08, 0.06).translate(0, middle, 0),
-      new THREE.BoxGeometry(0.08, 3.4, 0.08).translate(-0.8, 0.9, -0.06),
-      new THREE.BoxGeometry(0.08, 3.4, 0.08).translate(0.8, 0.9, -0.06),
-    ]) frames.push(part.applyMatrix4(placement));
+  const { landmarks = [], photoSpots = [] } = road.route;
+  const named = landmarks.filter(({ s, name }) => !photoSpots.some((spot) => spot.name === name && Math.abs(spot.s - s) < NAME_SIGN_LEAD));
+  const places = named.map(({ s }, picture) => ({ s: Math.max(beforeLot(road, s - NAME_SIGN_LEAD, -1), 0), d: -6.3, turn: 0.2, picture }));
+  return createBoards(road, NAME_SIGN, places, SIGN_FRAME, [512, 128, named.length], (context, index) => {
+    context.fillStyle = "#5b3218";
+    context.fillRect(0, 0, 512, 128);
+    context.strokeStyle = context.fillStyle = "#f4efe2";
+    context.lineWidth = 6;
+    context.strokeRect(9, 9, 494, 110);
+    context.font = "800 74px 'Barlow Condensed', sans-serif";
+    context.fillText(named[index]!.name, 256, 88, 460);
   });
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return [
-    new THREE.Mesh(
-      mergeGeometries(faces), new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.25 }),
-    ),
-    new THREE.Mesh(mergeGeometries(frames), new THREE.MeshLambertMaterial({ color: 0x6d757a })),
-  ];
 }
 
 /** A painted board on two posts, outside the bend before the place, where a rider already looks. */
@@ -498,8 +454,8 @@ function createRiceTerraces(road: Road, run: RoadsidePad[], models: Models): THR
   ];
 }
 
-const PADDY_LEVELS = 5;
-const PADDY_WIDTH = (PADDY_FAR - PADDY_NEAR) / PADDY_LEVELS;
+/** Metres of one level, before the land bends it. */
+const PADDY_WIDTH = 3.12;
 /** Metres a level stands above the one before it, on land that is flat. */
 const PADDY_RISE = 0.22;
 /** Only the levels beside the road have single plants. Further out the colour of the plot is enough. */
@@ -516,16 +472,18 @@ function createPaddies(road: Road): THREE.Object3D[] {
   const placement = new THREE.Object3D();
 
   for (const field of paddies) {
-    const { side, from, to } = field;
+    const { side, near: first, from, to } = field;
+    const levels = Math.round((PADDY_FAR - first) / PADDY_WIDTH);
+    const width = (PADDY_FAR - first) / levels;
     const edge = (level: number, s: number) =>
-      PADDY_NEAR + level * PADDY_WIDTH + (level && level < PADDY_LEVELS ? 0.8 * Math.sin(s / 9 + level * 1.7) : 0);
+      first + level * width + (level && level < levels ? 0.8 * Math.sin(s / 9 + level * 1.7) : 0);
     const ground = (s: number, distance: number) => bankAt(road, s, side * distance);
     const surface = (level: number, s: number) =>
       ground(s, edge(level, s)) + 0.14 + level * PADDY_RISE * road.flatShareAt(s, side);
-    earth.push(sweep(road, field, 3, (s) => Array.from({ length: PADDY_LEVELS + 1 }, (_, level) => {
+    earth.push(sweep(road, field, 3, (s) => Array.from({ length: levels + 1 }, (_, level) => {
       const near = edge(level, s);
       const inner = level ? surface(level - 1, s) : ground(s, near) - 0.3;
-      const outer = level < PADDY_LEVELS ? surface(level, s) : ground(s, near + 0.5) - 0.4;
+      const outer = level < levels ? surface(level, s) : ground(s, near + 0.5) - 0.4;
       const top = Math.max(inner, outer) + 0.14;
       return [
         { distance: near, y: inner - 0.05, color: SOIL },
@@ -535,7 +493,7 @@ function createPaddies(road: Road): THREE.Object3D[] {
       ];
     }).flat()));
 
-    for (let level = 0; level < PADDY_LEVELS; level++) {
+    for (let level = 0; level < levels; level++) {
       for (let s = from; level <= PADDY_PLANTED_LEVELS && s < to; s += 0.3) {
         const place = road.toWorld(s, side * (edge(level, s) + between(0.05, 0.42)));
         const top = Math.max(level ? surface(level - 1, s) : ground(s, edge(level, s)) - 0.3, surface(level, s)) + 0.1;
@@ -573,7 +531,7 @@ function createPaddies(road: Road): THREE.Object3D[] {
       }
     }
     for (const end of [from, to]) {
-      for (let level = 0; level < PADDY_LEVELS; level++) {
+      for (let level = 0; level < levels; level++) {
         const y = surface(level, end);
         const low = Math.min(ground(end, edge(level, end)), ground(end, edge(level + 1, end)));
         earth.push(wallAcross(road, side, end, [edge(level, end), edge(level + 1, end)], [low - 0.4, y + 0.14], BUND));

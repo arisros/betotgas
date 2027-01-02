@@ -20,6 +20,14 @@ test("terraces leave a gap at a stop and stay off a cliff", () => {
   expect(isInPaddy(road, 100, 1, PADDY_NEAR + 3)).toBe(false);
 });
 
+test("rice goes on behind the lot of a view", () => {
+  const road = createRoad({ ...route, stops: [], photoSpots: [{ name: "View", s: 200, side: -1 }] });
+  const { back } = road.lots[0]!;
+  expect(isInPaddy(road, 200, -1, back - 1)).toBe(false);
+  expect(isInPaddy(road, 200, -1, back + 2)).toBe(true);
+  expect(isInPaddy(road, 100, -1, PADDY_NEAR + 3)).toBe(true);
+});
+
 test.each(ROUTES.all.filter((each) => each.paddies))("every stretch of $id has room for terraces", (each) => {
   const road = createRoad(each);
   for (const { start, end, side } of each.paddies!) {

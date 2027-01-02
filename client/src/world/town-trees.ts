@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { shopLots, isOnShopLot } from "../sim/road/roadside";
+import { isOnLot } from "../sim/road/roadside";
 import type { Road } from "../sim/road/road";
 import { chances } from "../content/noise";
 import { clearOfFork } from "./fork-view";
@@ -37,7 +37,7 @@ export function streetTrees(road: Road, terrain: Terrain): TreeAt[] {
   if (!town) return [];
   const next = chances(83);
   const trees: TreeAt[] = [];
-  const lots = shopLots(road.route);
+  const lots = road.lots;
   const fork = clearOfFork(road);
   const end = Math.min(town.end, road.end);
   const first = town.dense ?? town.start;
@@ -47,7 +47,7 @@ export function streetTrees(road: Road, terrain: Terrain): TreeAt[] {
   const isTaken = (s: number, d: number, side: number) => {
     const { x, z } = road.toWorld(s, d);
     return (
-      terrain.distanceToRoad(x, z) < 5.4 || fork.isOnOtherRoad(x, z, 2) || isOnShopLot(lots, s, side, Math.abs(d), 2) ||
+      terrain.distanceToRoad(x, z) < 5.4 || fork.isOnOtherRoad(x, z, 2) || isOnLot(lots, s, side, Math.abs(d), 2) ||
       isAtJunction(road, s, side, 4) || signals.some((junction) => Math.abs(junction.s - s) < 10) ||
       road.route.stops.some((stop) => stop.side === side && Math.abs(stop.s - s) < 10) ||
       Object.values(road.plazas).some((plaza) => plaza.side === side && s > plaza.start - 8 && s < plaza.end + 8) ||

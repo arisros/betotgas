@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Gesture } from "./gestures";
 import type { ControlHold, RiderPose } from "./rider-view";
+import type { Stance } from "./stances";
 
 export const SIDES = ["left", "right"] as const;
 export type Side = (typeof SIDES)[number];
@@ -152,6 +153,17 @@ const WAVE_DETOUR = 0.12;
 const PALM_FORWARD = Math.PI / 2;
 const FINGERS_STRAIGHT = 1.5;
 const WAVE_LOOK = 0.3;
+/** Metres from a seat up to where the torso turns. */
+const SEAT_TO_HIPS = 0.11;
+/** The body was drawn leaning to the bars. Radians that bring the back upright, and metres the head then goes back over the shoulders. */
+const UPRIGHT_BACK = 0.1;
+const UPRIGHT_CHEST = 0.12;
+const LEVEL_HEAD = 0.05;
+const OFF_BIKE_HEAD_SHIFT = new THREE.Vector3(0, -0.012, 0.045);
+/** Metres the shoulder joint stands out on a rider off the bike, and how it moves as the elbow rises, as a share of the upper arm. */
+const SHOULDER_OUT = new THREE.Vector3(0.014, 0, 0);
+export const SHOULDER_LIFT = new THREE.Vector3(-0.016, 0.06, 0);
+const SHOULDER_LIFTS = { from: -0.75, fully: 0.7 };
 const RESTING_GESTURE: Gesture = { footDown: 0, stride: 0, strideLift: 0, wave: 0, waveSwing: 0 };
 
 const between = (value: number, from: number, to: number) => THREE.MathUtils.clamp((value - from) / (to - from), 0, 1);
@@ -189,12 +201,16 @@ export class Joints {
   private readonly legLength: { upper: number; lower: number };
   private readonly rest: RestJoints;
   private readonly restDirection = {} as Record<LimbName, THREE.Vector3>;
+  /** How far each shoulder is up on a rider off the bike, from 0 to 1. */
+  readonly raised: Record<Side, number> = { left: 0, right: 0 };
   private readonly fingerReach: Record<Side, number> = { left: 0, right: 0 };
   private readonly pole = new THREE.Vector3();
   private readonly openPole = new THREE.Vector3();
   private readonly closedPole = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
   private readonly gestureTurn = new THREE.Quaternion();
+  /** How a body off the bike leans and turns, whatever way its chest was drawn. */
+  private readonly bodyTurn = new THREE.Quaternion();
   private readonly angles = new THREE.Euler(0, 0, 0, "YXZ");
 
   constructor(rest: RestJoints) {
@@ -332,6 +348,65 @@ export class Joints {
       this.openKnee(side, inside, Math.max(outward(side) * bend, 0) * (1 - standing), side === "left" ? planted : 0, inside > 0 ? 0 : besideTank);
       if (inside > 0) this.clearRoad(side, "thigh", "shin", "foot", this.legLength, KNEE, KNEE_ABOVE_ROAD, bikeLean);
     }
+  }
+
+  /** A body off the bike, above the ground at 0 and facing -Z. */
+  stand(stance: Stance): void {
+    const { rest, position, turn, angles } = this;
+    const legLength = this.legLength.upper + this.legLength.lower;
+    const hipJoint = rest.thigh_left.y - rest.torso.y;
+    const straight = legLength * PLANTED_REACH + ANKLE_HEIGHT - hipJoint;
+    position.torso.set(stance.hipsRight, THREE.MathUtils.lerp(straight * stance.hips, stance.seat + SEAT_TO_HIPS, stance.seated), -stance.hipsAhead);
+    for (const side of SIDES) {
+      const leg = stance[`${side}Leg`];
+      const heelUp = ANKLE_HEIGHT * Math.cos(leg.heel) + BALL_OF_FOOT * Math.sin(leg.heel);
+      position[`foot_${side}`].set(outward(side) * leg.aside, leg.up + heelUp, -leg.ahead);
+      turn[`foot_${side}`].setFromEuler(angles.set(-leg.heel, 0, 0));
+      const thigh = this.carry(`thigh_${side}`);
+      const foot = position[`foot_${side}`];
+      const sideways = Math.hypot(thigh.x - foot.x, thigh.z - foot.z);
+      const highest = foot.y + Math.sqrt(Math.max((legLength * PLANTED_REACH) ** 2 - sideways ** 2, 0));
+      position.torso.y -= Math.max(thigh.y - highest, 0);
+    }
+    turn.torso.setFromEuler(angles.set(UPRIGHT_BACK - stance.lean, -stance.turn, -stance.tilt));
+    this.bodyTurn.setFromEuler(angles.set(-stance.lean - stance.chestLean, -stance.turn - stance.chestTurn, -stance.tilt - stance.chestTilt));
+    turn.chest.setFromEuler(angles.set(UPRIGHT_BACK + UPRIGHT_CHEST - stance.lean - stance.chestLean, -stance.turn - stance.chestTurn, -stance.tilt - stance.chestTilt));
+    this.carry("chest", turn.torso);
+    this.carryWithChest("head");
+    position.head.add(this.direction.copy(OFF_BIKE_HEAD_SHIFT).applyQuaternion(turn.chest));
+    turn.head.setFromEuler(angles.set(LEVEL_HEAD - stance.nod, -stance.look - stance.turn, -stance.tilt - stance.chestTilt - stance.headTilt));
+
+    const armLength = this.armLength.upper + this.armLength.lower;
+    for (const side of SIDES) {
+      const arm = stance[side];
+      this.carryWithChest(`upper_arm_${side}`);
+      position[`hand_${side}`].set(outward(side) * arm.aside, arm.up, -arm.ahead).clampLength(0, LONGEST_REACH).multiplyScalar(armLength)
+        .applyQuaternion(this.bodyTurn).add(position[`upper_arm_${side}`]);
+      this.pole.set(outward(side) * arm.elbowAside, arm.elbowUp, -arm.elbowAhead).applyQuaternion(this.bodyTurn);
+      this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
+      this.liftShoulder(side);
+      this.gestureTurn.setFromEuler(angles.set(0, 0, -outward(side) * arm.roll));
+      turn[`hand_${side}`].copy(turn[`lower_arm_${side}`]).multiply(this.gestureTurn)
+        .multiply(this.gestureTurn.setFromEuler(angles.set(0, outward(side) * arm.wrist, 0)));
+      this.placeFingers(side, 0);
+
+      this.carry(`thigh_${side}`);
+      this.pole.set(outward(side) * stance[`${side}Leg`].kneeAside, 0, -1);
+      this.reach(side, "thigh", "shin", "foot", this.legLength);
+    }
+  }
+
+  /** A shoulder goes up with a raised arm, and the whole arm with it. */
+  private liftShoulder(side: Side): void {
+    const { position } = this;
+    const shoulder = position[`upper_arm_${side}`];
+    const rise = (position[`lower_arm_${side}`].y - shoulder.y) / this.armLength.upper;
+    const raised = eased(between(rise, SHOULDER_LIFTS.from, SHOULDER_LIFTS.fully));
+    this.raised[side] = raised;
+    const lift = this.direction.copy(SHOULDER_OUT).addScaledVector(SHOULDER_LIFT, raised);
+    lift.x *= outward(side);
+    lift.applyQuaternion(this.bodyTurn);
+    for (const part of ["upper_arm", "lower_arm", "hand"] as const) position[`${part}_${side}`].add(lift);
   }
 
   /** Turns the hand around the grip towards the line of the forearm. */

@@ -1,7 +1,7 @@
 import { extendRoad } from "./beyond";
 import { withFork } from "./fork";
 import type { Tracks } from "./beyond";
-import { buildingFrontage, isLevelTowards, stopFrontages, LOT_EDGE, shopLots } from "./roadside";
+import { buildingFrontage, isLevelTowards, lotAt, shopLots, stopFrontages, viewLots, type Lot } from "./roadside";
 import type { Bank, Patch, RouteSpec, Stretch } from "./route";
 
 export const LANE_CENTER = -1.6;
@@ -13,7 +13,8 @@ export const FORECOURT_OFFSET = 5.5;
 export const RAIL_POST_SPACING = 4;
 /** Metres over which the edge of an opening leads out from the rail end. */
 /** Metres over which a lot widens from a forecourt. */
-const LOT_FLARE = 6;
+/** Metres a lot widens for every metre along the road, gentle enough to steer along its edge. */
+const LOT_FLARE = { shop: 0.3834, view: 0.37 };
 const OPENING_FLARE = 3;
 /** A shorter piece of rail between two openings is left out. */
 const SHORTEST_RAIL = 8;
@@ -67,6 +68,8 @@ export interface RoadPoint {
 export interface Pad {
   s: number;
   side: -1 | 1;
+  /** Metres from the centre line that stay level. */
+  depth?: number;
 }
 
 /** A paved parking area beside the road. */
@@ -85,6 +88,8 @@ export interface Road {
   plazas: { start: Plaza; finish: Plaza };
   /** Flat land beside the road, for the stops and the plazas. */
   pads: readonly Pad[];
+  /** Where a bike can park off the road: before shops and at the views. */
+  lots: readonly Lot[];
   /** Where the rail is left out, in front of plazas and buildings. A side of 1 is right. */
   openings(side: number): readonly Stretch[];
   /** Where the rail stands: on bends above a drop, and along a bridge or a dam, which have walls of their own. */
@@ -162,9 +167,9 @@ function shareInside(stretches: readonly Stretch[], s: number, blend: number): n
   return share;
 }
 
-function padsOf({ start, end, side }: Stretch & { side: -1 | 1 }): Pad[] {
+function padsOf({ start, end, side, depth }: Stretch & { side: -1 | 1; depth?: number }): Pad[] {
   const count = Math.ceil((end - start) / PLAZA_PAD_SPACING);
-  return Array.from({ length: count + 1 }, (_, index) => ({ s: start + ((end - start) * index) / count, side }));
+  return Array.from({ length: count + 1 }, (_, index) => ({ s: start + ((end - start) * index) / count, side, depth }));
 }
 
 export const DEFAULT_BANKS: NonNullable<RouteSpec["banks"]> = [{ start: 0, left: "valley", right: "cliff" }];
@@ -242,18 +247,17 @@ export function createRoad(route: RouteSpec): Road {
     grade: interpolate(tracks.grade, s),
   });
 
-  const lots = shopLots(route);
-  const isOnLot = (s: number, d: number) =>
-    Math.abs(d) <= LOT_EDGE && lots.some((lot) => lot.side === Math.sign(d) && s > lot.start && s < lot.end);
+  const lots = [...shopLots(route), ...viewLots(route)];
+  const isOnPaving = (s: number, d: number) => Math.abs(d) <= (lotAt(lots, s, Math.sign(d))?.edge ?? 0);
   /** Metres from the centre line a lot lets a rider go, easing in from its ends. */
   const lotEdge = (s: number, side: number) => lots.reduce((edge, lot) => {
     if (lot.side !== side) return edge;
-    const share = Math.min(Math.max(Math.min(s - lot.start, lot.end - s) / LOT_FLARE, 0), 1);
-    return Math.max(edge, FORECOURT_OFFSET + (LOT_EDGE - FORECOURT_OFFSET) * share);
+    const wider = Math.min(Math.max(Math.min(s - lot.start, lot.end - s) - (lot.kind === "shop" ? 0 : OPENING_FLARE), 0) * LOT_FLARE[lot.kind], lot.edge - FORECOURT_OFFSET);
+    return Math.max(edge, FORECOURT_OFFSET + wider);
   }, FORECOURT_OFFSET);
 
   const steadySurfaceAt = (s: number, d: number) => {
-    if (Math.abs(d) > halfWidth && !isOnLot(s, d)) return "verge";
+    if (Math.abs(d) > halfWidth && !isOnPaving(s, d)) return "verge";
     return s > wetZone.start && s < wetZone.end ? "wet" : "dry";
   };
   const gravelAt = (s: number, d: number) =>
@@ -333,6 +337,7 @@ export function createRoad(route: RouteSpec): Road {
     start,
     end,
     plazas,
+    lots,
     pads: [...route.stops, ...[...Object.values(plazas), ...lots].flatMap(padsOf)],
     openings: openingsAt,
     rails: railsAt,

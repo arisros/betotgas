@@ -29,6 +29,9 @@ export interface BodyPlan {
   wornBy: Map<string, { piece: THREE.Object3D; mesh: string }>;
 }
 
+/** Changes a body for riders who do something else than ride. */
+export type BodyAdapter = (plan: BodyPlan, outfit: WornOutfit) => BodyPlan;
+
 const JOINTS: readonly JointName[] = ["torso", "head", ...LIMBS];
 const NEXT_JOINT: Partial<Record<string, string>> = { upper_arm: "lower_arm", lower_arm: "hand", thigh: "shin", shin: "foot" };
 /** From the hips to the waist, along the back as it is drawn. */
@@ -209,11 +212,12 @@ function planBody(models: Models, outfit: WornOutfit): BodyPlan {
 }
 
 /** Dresses a body. The parts become one geometry per material, so a rider costs few draw calls. */
-export function bodyPlanOf(models: Models, outfit: WornOutfit): BodyPlan {
+export function bodyPlanOf(models: Models, outfit: WornOutfit, adapt?: BodyAdapter): BodyPlan {
   const known = plans.get(models) ?? new Map<string, BodyPlan>();
   plans.set(models, known);
-  const key = [outfit.body, buildOf(outfit.build).id, outfit.jacket, outfit.helmet, outfit.gloves, outfit.hair].join();
-  const plan = known.get(key) ?? planBody(models, outfit);
+  const key = [outfit.body, buildOf(outfit.build).id, outfit.jacket, outfit.helmet, outfit.gloves, outfit.hair, !!adapt].join();
+  let plan = known.get(key) ?? planBody(models, outfit);
+  if (adapt && !known.has(key)) plan = adapt(plan, outfit);
   known.set(key, plan);
   return plan;
 }

@@ -116,6 +116,21 @@ Look at 844 x 390, 390 x 844, 640 x 300, 360 x 600 and 1280 x 720. 640 x 300 bre
 
 During a ride the thumbs own both lower corners. The middle of the picture is the road, so nothing stands there. `body.is-minimal` has the small set of controls, and a new button for the ride must be hidden or moved there.
 
+### What can be tapped lies on top
+
+Steering is a gesture on a large, unseen area, `#steer-pad`: the left 48% of the screen, and its full height on a phone on its side. A button under it looks fine and works with a mouse at its other end, but a thumb on it steers the bike.
+
+From bottom to top: `#view`, the gesture areas, the fixed controls in `slots.controls`, then `slots.hud`, then `slots.screens`. The order in `client/index.html` decides this, and `game/layers.test.ts` keeps it.
+
+- A button that comes and goes, such as `Turun & ngopi`, goes into `slots.hud`. It is then above every gesture without a `z-index`.
+- A new area for a gesture is the first child of its slot: use `prepend`, never `append`.
+- Do not raise a single button with a `z-index` or a class on `body`. If something covers it, it is in the wrong slot.
+- A cover that only looks, such as a fade or a picture, gets `pointer-events: none`.
+- Such a button is 64 px high, because the rider looks at the road. It also stays while the bike still rolls a little: show it below one speed and hide it above a higher one, or it is gone when the finger lands.
+- It keeps clear of the throttle and the brakes, because it would now take their touch.
+
+Check it with a touch and not with `element.click()`, which ignores what lies on top. `document.elementFromPoint` has to give the button at its left edge, its middle and its right edge, on 844 x 390, 390 x 844 and 667 x 375.
+
 ## Motion
 
 Motion answers a tap or shows progress. The one scene that plays by itself is the start of the ride. Put anything else that moves behind `@media (prefers-reduced-motion: reduce)`.
@@ -165,7 +180,8 @@ Look at `sheet.png` in that folder. To go faster, name sizes and screens: `... /
 2. Does any text break badly or get cut, also with the longest bike, route and player name?
 3. Is the bike in sight?
 4. Can everything be reached with Tab, with a ring that shows?
-5. Run `npm run check`, and `npm run build && npm run size`. Almost nothing is left of the first load, so a picture or a font must replace something.
+5. Does a touch on every edge of a button reach it, and not the steering?
+6. Run `npm run check`, and `npm run build && npm run size`. Almost nothing is left of the first load, so a picture or a font must replace something.
 
 Scenes during a ride are in `npm run screenshots`. Try a changed control on a real phone.
 

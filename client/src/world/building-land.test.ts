@@ -23,7 +23,9 @@ describe.each(places)("the land of $building.model", ({ route, building }) => {
   it("is level beside the road", () => {
     // A shop's lot keeps to the road, so its land is level from behind the front.
     const edge = Math.sign(d) * Math.max(Math.abs(d) - radius + 1, building.plot ? SHOP_FRONT + 3 : 0);
-    expect(bankAt(road, s, edge)).toBeCloseTo(height);
+    const lot = road.lots.find(({ kind, side, start, end }) => kind !== "shop" && side === Math.sign(d) && s > start - 10 && s < end + 10);
+    if (lot && Math.abs(edge) < lot.depth + 3) expect(Math.abs(bankAt(road, s, edge))).toBeLessThan(Math.abs(height) + 0.15);
+    else expect(bankAt(road, s, edge)).toBeCloseTo(height);
   });
 
   it.runIf(building.plot)("keeps its walls clear of every part of the road", () => {

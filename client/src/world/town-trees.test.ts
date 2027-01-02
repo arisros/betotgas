@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { ROUTES } from "../content/catalog";
 import { createRoad } from "../sim/road/road";
-import { isOnShopLot, shopLots } from "../sim/road/roadside";
+import { isOnLot, shopLots } from "../sim/road/roadside";
 import { createTerrain } from "./terrain";
 import { streetTrees } from "./town-trees";
 
@@ -20,7 +20,7 @@ test("no street tree stands on the road or on the lot of a shop", () => {
     expect(terrain.distanceToRoad(x, z), `tree at ${s}`).toBeGreaterThan(5);
     for (const side of [-1, 1]) {
       const beside = road.toWorld(s, side * 6);
-      if (Math.hypot(beside.x - x, beside.z - z) < 0.5) expect(isOnShopLot(lots, s, side, 6, 0), `tree at ${s}`).toBe(false);
+      if (Math.hypot(beside.x - x, beside.z - z) < 0.5) expect(isOnLot(lots, s, side, 6, 0), `tree at ${s}`).toBe(false);
     }
   }
 });

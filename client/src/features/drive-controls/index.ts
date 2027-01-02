@@ -33,7 +33,8 @@ export default {
     const horn = build(`<button type="button" id="horn" aria-label="Klakson">${icon(ICONS.horn)}</button>`);
     const frontBrake = build(`<button type="button" id="front-brake" aria-label="Rem depan">${icon(ICONS.brake)}Depan</button>`);
     const throttle = build(`<button type="button" id="throttle">${icon(ICONS.gas)}Gas</button>`);
-    slots.controls.append(pad, rearBrake, stand, backUp, lift, clutch, horn, frontBrake, throttle);
+    slots.controls.prepend(pad);
+    slots.controls.append(rearBrake, stand, backUp, lift, clutch, horn, frontBrake, throttle);
     controls.bindSteerPad(pad, find(pad, "span"));
     game.events.on("screen", () => controls.releaseTouches());
     controls.bindButtons({ throttle, frontBrake, rearBrake, horn, lift, clutch, backUp });

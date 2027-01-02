@@ -25,6 +25,9 @@ const HELMET_NAMES: Record<string, string> = {
 };
 export const HELMETS: readonly Choice[] = [...WARDROBE.helmet.keys()].map((id) => ({ id, name: HELMET_NAMES[id] ?? id }));
 
+/** Headgear that a rider keeps on when they take their helmet off. */
+export const HATS: ReadonlySet<string> = new Set(["peci"]);
+
 const PLAIN = "plain";
 export const HELMET_STYLES: readonly Choice[] = [{ id: "stripes", name: "Striping" }, { id: PLAIN, name: "Polos" }];
 

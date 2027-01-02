@@ -362,8 +362,17 @@ export class BikeView {
       this.runningGear.move(travel, pose.wheelie);
     }
     this.bodyShade?.update();
-    this.brakeLight.emissiveIntensity = pose.isBraking ? 2.5 : 0.4;
-    for (const bloom of this.brakeBlooms) bloom.userData.glow.strength = pose.isBraking ? BRAKE_BLOOM : TAIL_BLOOM;
+    const { isOn } = this.lights;
+    this.brakeLight.emissiveIntensity = !isOn ? 0 : pose.isBraking ? 2.5 : 0.4;
+    for (const bloom of this.brakeBlooms) bloom.userData.glow.strength = !isOn ? 0 : pose.isBraking ? BRAKE_BLOOM : TAIL_BLOOM;
+    this.dashboard.mesh.material.emissiveIntensity = isOn ? 1 : 0;
+  }
+
+  /** Without its rider the bike stands by itself with everything off, as while they walk around. */
+  showRider(isShown: boolean): void {
+    this.lights.isOn = isShown;
+    this.rider.root.visible = isShown;
+    if (this.tag) this.tag.visible = isShown;
   }
 
   showFromCockpit(isCockpit: boolean): void {

@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import type { OutfitSpec } from "../content/catalog";
 import type { Models } from "../content/models";
-import { BARE_SKIN, type WornOutfit } from "../content/rider-look";
+import { BARE_SKIN, HATS, type WornOutfit } from "../content/rider-look";
 import { finishCloth, finishLeather } from "../content/surfaces";
 import type { BodyPoint, Ragdoll, Vector } from "../sim/ride/ragdoll";
-import { bodyPlanOf, type BodyPlan, type Layer } from "./body";
+import { bodyPlanOf, type BodyAdapter, type BodyPlan, type Layer } from "./body";
 import { swingBehindEye } from "./cockpit-arms";
 import { makeCloth, makeSarong } from "./cloth";
 import { makeFace, makeHair } from "./face";
@@ -14,6 +14,7 @@ import type { Posture } from "./poise";
 import { Ponytail } from "./ponytail";
 import { proportionsOf, shapeTorsoPoint } from "./proportions";
 import { makeSkin } from "./skin";
+import type { Stance } from "./stances";
 import { makeVisorGlass } from "./visor-glass";
 
 const BODY_BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.2);
@@ -22,6 +23,8 @@ const CLOTH: ReadonlySet<string> = new Set(["jacket", "fabric", "denim"]);
 const LEATHER: ReadonlySet<string> = new Set(["leather", "boot", "boot_trim"]);
 /** The rest of a head lies inside this outline, so drawing it again for the shadow is wasted. */
 const SHADOW_OF_THE_HEAD: ReadonlySet<string> = new Set(["helmet", "paint", "hair"]);
+/** What stays on a head without its helmet. */
+const HEAD_ITSELF: ReadonlySet<string> = new Set(["face", "skin", "hair"]);
 /** Measured from the neck of the seated body, so shorter riders see the road from lower down. */
 const SEATED_EYE = new THREE.Vector3(0, -0.015, 0.075);
 const STANDING_EYE = new THREE.Vector3(0, 0.205, -0.155);
@@ -124,6 +127,10 @@ export class RiderView {
   private readonly clothes: THREE.Material[] = [];
   private readonly skinned: THREE.SkinnedMesh[] = [];
   /** The head and torso, which would block the view from the rider's own eyes. */
+  private readonly helmet: THREE.Object3D[] = [];
+  /** Made when the helmet first comes off. */
+  private crown: THREE.Mesh | null = null;
+  private readonly headSize: number;
   private readonly hiddenInCockpit: THREE.Object3D[] = [this.head];
   private readonly tail: Ponytail | null = null;
   private limp: LimpBody | null = null;
@@ -132,10 +139,11 @@ export class RiderView {
   /** A rider who gets up after a fall skips the rest of a wave that began on the ground. */
   private mayWave = true;
 
-  constructor(models: Models, outfit: WornOutfit, personalize: (source: THREE.Object3D) => THREE.Object3D) {
-    const plan = bodyPlanOf(models, outfit);
+  constructor(models: Models, outfit: WornOutfit, personalize: (source: THREE.Object3D) => THREE.Object3D, adapt?: BodyAdapter) {
+    const plan = bodyPlanOf(models, outfit, adapt);
     const { rest } = plan;
     this.neck = rest.head;
+    this.headSize = proportionsOf(outfit).head;
     this.joints = new Joints(rest);
     const materials = this.materialsFor(plan, outfit, personalize);
     for (const { geometry, material } of plan.head) {
@@ -145,6 +153,7 @@ export class RiderView {
       // The clear shield of a half face lies over the visor.
       if (material === "visor") mesh.renderOrder = -1;
       this.head.add(mesh);
+      if (!HATS.has(outfit.helmet) && !HEAD_ITSELF.has(material)) this.helmet.push(mesh);
     }
 
     if (plan.tail) {
@@ -188,6 +197,50 @@ export class RiderView {
     else this.eye.position.lerpVectors(SEATED_EYE, STANDING_EYE, pose.standing).add(this.neck);
     this.eye.position.x = this.joints.position.head.x * EYE_FOLLOWS_HEAD;
     this.hideShoulders();
+  }
+
+  /** Shows the rider off the bike. The root is the ground below their hips, and they face -Z. */
+  stand(stance: Stance): void {
+    this.joints.stand(stance);
+    this.showJoints();
+  }
+
+  /** Shows the hair that a helmet hides. `createCrown` comes from `crown.ts`, which is left out of the first download. */
+  takeOffHelmet(createCrown: (scale: number) => THREE.Mesh): void {
+    if (this.helmet.length === 0) return;
+    for (const part of this.helmet) part.visible = false;
+    if (!this.crown) this.head.add((this.crown = createCrown(this.headSize)));
+    this.crown.visible = true;
+  }
+
+  putOnHelmet(): void {
+    for (const part of this.helmet) part.visible = true;
+    if (this.crown) this.crown.visible = false;
+  }
+
+  /** The strength of each shape the clothes can change into, one list for every mesh that has them. */
+  get shapes(): number[][] {
+    return this.skinned.flatMap(({ morphTargetInfluences }) => (morphTargetInfluences?.length ? [morphTargetInfluences] : []));
+  }
+
+  /** Replaces the material of everything that is cloth on the body. */
+  changeCloth(change: (material: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial): void {
+    for (const mesh of this.skinned) {
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      if (!CLOTH.has(material.name)) continue;
+      mesh.material = change(material);
+      this.clothes.push(mesh.material);
+    }
+  }
+
+  /** How far each shoulder is up on a rider off the bike, from 0 to 1. */
+  get raisedShoulders(): Joints["raised"] {
+    return this.joints.raised;
+  }
+
+  /** Where the right hand holds something, such as a cup. */
+  get rightHand(): THREE.Object3D {
+    return this.bones[BONES.indexOf("hand_right")]!;
   }
 
   /** Takes the rider off the bike, and gives where their body is in the world. */

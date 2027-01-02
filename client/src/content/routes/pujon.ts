@@ -24,6 +24,12 @@ export default {
     { s: 4800, name: "Coban Rondo" },
   ],
   // The cow statue stands where the road to the waterfall leaves on the right. The waterfall itself is not on the route.
+  photoSpots: [
+    { name: "Sawah Pujon", s: 2100, side: -1 },
+    { name: "Terasering Pujon", s: 2690, side: -1 },
+    { name: "Lembah Pandesari", s: 3520, side: -1 },
+    { name: "Coban Rondo", s: 4800, side: 1, sight: { s: 4793, d: 26, height: 2 } },
+  ],
   buildings: [
     { model: "gerbang_coban_rondo", s: 4800, d: 22, turn: 1.0, height: 0, radius: 14 },
     // Homes in the villages along the way.
@@ -65,6 +71,7 @@ export default {
     { s: 1680, side: -1, stall: "lapak_ruko" }, { s: 1710, side: 1 },
     { s: 1740, side: -1, stall: "lapak_sate" }, { s: 1760, side: 1, stall: "lapak_ruko" },
     { s: 1800, side: -1, stall: "lapak_ruko" }, { s: 1830, side: 1, stall: "lapak_sayur" },
+    { s: 2114, side: -1 },
     { s: 2500, side: -1, stall: "lapak_sayur" }, { s: 2513, side: -1, stall: "lapak_sayur" },
     { s: 3240, side: -1 }, { s: 3252, side: -1 }, { s: 3264, side: -1 }, { s: 3276, side: 1 }, { s: 3288, side: 1 },
     { s: 3300, side: 1 },

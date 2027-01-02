@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "../content/catalog";
-import { lonelyStops, places } from "../sim/road/roadside";
+import { lonelyStops, lotAt, places } from "../sim/road/roadside";
 import { createRoad, FORECOURT_OFFSET, RAIL_BEND, RAIL_LEAD, RAIL_POST_SPACING } from "../sim/road/road";
 import { bankAt, railStretches } from "./terrain";
 import { waterLand } from "./water-land";
@@ -13,7 +13,8 @@ describe.each(ROUTES.all)("the rail on $id", (route) => {
     const houses = places(route).filter(({ kind }) => kind === "village").flatMap(({ run }) => run);
     for (const { s, side } of [...lonelyStops(route), ...houses]) {
       for (let along = s - 5; along <= s + 5; along++) expect(hasRail(along, side), `${along} m, side ${side}`).toBe(false);
-      expect(road.edgeAt(s, side)).toBe(FORECOURT_OFFSET);
+      if (lotAt(road.lots, s, side)) expect(road.edgeAt(s, side)).toBeGreaterThanOrEqual(FORECOURT_OFFSET);
+      else expect(road.edgeAt(s, side)).toBe(FORECOURT_OFFSET);
     }
   });
 

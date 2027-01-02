@@ -75,6 +75,8 @@ export default {
       isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (isStill) showSummary();
     });
+    // Only what was ridden counts.
+    game.events.on("moved", (metres) => (startedAt += metres));
     window.addEventListener("pointerdown", () => {
       if (game.screen === "finish" && seconds > 0.6) showSummary();
     });

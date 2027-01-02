@@ -43,7 +43,9 @@ describe.each(ROUTES.all)("groundAt on $id", (route) => {
   it("knows a cliff that rises on the left", () => {
     const turned = createRoad({ ...road.route, buildings: undefined, banks: [{ start: 0, left: "cliff", right: "valley" }] });
     const { groundAt } = createTerrain(turned);
-    const { x, y, z } = turned.toWorld(150, -14);
+    const isBare = (s: number) => turned.pads.every((pad) => pad.side > 0 || Math.abs(pad.s - s) > 20);
+    const bare = Array.from({ length: turned.length - 100 }, (_, s) => s + 50).find(isBare)!;
+    const { x, y, z } = turned.toWorld(bare, -14);
     expect(groundAt(x, z)).toBeGreaterThan(y + 4);
   });
 

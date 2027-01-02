@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Road } from "../sim/road/road";
+import { lotAt } from "../sim/road/roadside";
 import { riverLand } from "./river-land";
 
 const POLE_SPACING = 38;
@@ -9,14 +10,22 @@ const FIRST_POLE = 45;
 const POLE_OFFSET = 7.2;
 const WIRE_HEIGHT = 6.6;
 
+/** At a view beside the lot, where no pole stands in the picture. */
+function polePlace({ lots }: Road, s: number): { s: number; d: number } {
+  const lot = lotAt(lots, s, 1);
+  if (!lot || lot.kind === "shop") return { s, d: POLE_OFFSET };
+  return { s: s - lot.start < lot.end - s ? lot.start - 1 : lot.end + 1, d: POLE_OFFSET };
+}
+
 export function createPowerLine(road: Road): THREE.Group {
   const powerLine = new THREE.Group();
   const poles: THREE.BufferGeometry[] = [];
   const wire: number[] = [];
   let previous: THREE.Vector3[] | null = null;
   const first = FIRST_POLE + Math.ceil((road.start - FIRST_POLE) / POLE_SPACING) * POLE_SPACING;
-  for (let s = first; s < road.end; s += POLE_SPACING) {
-    const base = road.toWorld(s, POLE_OFFSET);
+  for (let post = first; post < road.end; post += POLE_SPACING) {
+    const { s, d } = polePlace(road, post);
+    const base = road.toWorld(s, d);
     const turn = -road.at(s).heading;
     // The wire spans the river and needs no pole in it.
     if ((riverLand(road)?.outside(base.x, base.z) ?? Infinity) < 4) continue;
@@ -25,7 +34,7 @@ export function createPowerLine(road: Road): THREE.Group {
       new THREE.BoxGeometry(1.7, 0.12, 0.12).toNonIndexed().rotateY(turn).translate(base.x, base.y + WIRE_HEIGHT, base.z),
     );
     const ends = [-0.75, 0.75].map((shift) => {
-      const { x, y, z } = road.toWorld(s, POLE_OFFSET + shift);
+      const { x, y, z } = road.toWorld(s, d + shift);
       return new THREE.Vector3(x, y + WIRE_HEIGHT + 0.1, z);
     });
     previous?.forEach((from, index) => {

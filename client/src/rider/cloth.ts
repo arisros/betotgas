@@ -75,8 +75,8 @@ function weave(): { map: THREE.DataTexture; normalMap: THREE.DataTexture } {
       const fromSeam = Math.min(x, SIZE - x);
       const isSeam = fromSeam < SEAM_WIDTH;
       const thread = ((x >> 1) + (y >> 1)) % 2;
-      height[y * SIZE + x] = folds * 11 + thread * 0.22 - (isSeam ? 1.6 : 0);
-      const light = 255 * (0.88 + 0.12 * Math.min(folds * 1.6, 1)) * (isSeam ? 0.72 : 1) * (thread ? 1 : 0.95);
+      height[y * SIZE + x] = folds * 11 + thread * 0.22 - (isSeam ? 0.4 : 0);
+      const light = 255 * (0.88 + 0.12 * Math.min(folds * 1.6, 1)) * (isSeam ? 0.93 : 1) * (thread ? 1 : 0.95);
       shade.set([light, light, light, 255], (y * SIZE + x) * 4);
     }
   }

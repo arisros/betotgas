@@ -46,6 +46,12 @@ A stop makes a flat place with a warung. Three or more stops in a row, each at m
 
 To put another stall there, name its model with `stall: "lapak_sate"`. Any `lapak_*` file works, and only a route that uses it downloads it. `guidePosts: true` puts black and white posts along the valley.
 
+## Places to rest
+
+`photoSpots: [{ name: "Kali Konto", s: 366, side: -1, sight: { s: 402, d: -48, height: -7 } }]` makes a place to rest at a view: a lot 42 m long with a bench and a fence, a brown sign about 100 m before it and a wooden board with its name. Choose places for what riders see there, such as a river, rice or a lake. `sight` is that thing, and every camera of the rest is aimed at it. No tall plant grows before it, and `paddies` go on behind the lot.
+
+A `warung` or `lapak_sate` in `stops`, 14 m from the middle of the view and on the same side, stands back on the lot and serves coffee. Riders take their helmets off only there. Keep every other stop 20 m away, and the lot off the inside of a tight bend. Look at it from all cameras before a pull request, as a tree or a gate can stand in the way.
+
 ## Gravel
 
 `gravel: [{ s: 610, d: -2.2, length: 7, width: 1.6 }]` spreads loose stones on the tarmac. Put it where trucks and rain leave it: the inside of a bend, or in front of a stall. Keep it out of the wet zone, and leave at least 0.8 m of the rider's own lane free. A test checks both.

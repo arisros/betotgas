@@ -34,13 +34,15 @@ export function createDamCrest(road: Road, { start, end, side, sign }: NonNullab
   const level = waterLand(road)!.level;
 
   const profile = [[-0.3, -0.2], [-0.25, 0.8], [0.05, 0.92], [0.35, 0.8], [0.6, -0.2]] as const;
-  const wall = ribbon(road, profile.map(([d, y]) => ({ d: side * (WALL + d), y })), start, end, 0.8, {
-    height: (s, d) => (noise(s * 1.3, d * 7) - 0.5) * 0.12,
-  });
   const stone = new THREE.MeshLambertMaterial({ map: rubbleTexture(), side: THREE.DoubleSide });
-  const coping = ribbon(road, [{ d: side * (WALL - 0.05), y: 0.9 }, { d: side * (WALL + 0.45), y: 0.9 }], start, end, 2.5);
   const concrete = new THREE.MeshLambertMaterial({ color: 0x8f8d83, side: THREE.DoubleSide });
-  group.add(new THREE.Mesh(wall, stone), new THREE.Mesh(coping, concrete));
+  for (const [from, to] of wallsOf(road, start, end, side)) {
+    const wall = ribbon(road, profile.map(([d, y]) => ({ d: side * (WALL + d), y })), from, to, 0.8, {
+      height: (s, d) => (noise(s * 1.3, d * 7) - 0.5) * 0.12,
+    });
+    const coping = ribbon(road, [{ d: side * (WALL - 0.05), y: 0.9 }, { d: side * (WALL + 0.45), y: 0.9 }], from, to, 2.5);
+    group.add(new THREE.Mesh(wall, stone), new THREE.Mesh(coping, concrete));
+  }
 
   const painted: THREE.BufferGeometry[] = [];
   const stand = (geometry: THREE.BufferGeometry, s: number, d: number, color: THREE.Color) => {
@@ -77,6 +79,13 @@ export function createDamCrest(road: Road, { start, end, side, sign }: NonNullab
   group.add(new THREE.Mesh(mergeGeometries(painted), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   if (sign) group.add(createHillSign(road, sign));
   return group;
+}
+
+/** The pieces of the wall, which opens where riders pull off to the view. */
+function wallsOf(road: Road, start: number, end: number, side: number): [number, number][] {
+  const lots = road.lots.filter((lot) => lot.side === side && lot.end > start && lot.start < end).sort((a, b) => a.start - b.start);
+  const froms = [start, ...lots.map((lot) => lot.end)];
+  return froms.map((from, index): [number, number] => [from, lots[index]?.start ?? end]).filter(([from, to]) => to > from);
 }
 
 /** Stones of uneven size set in pale mortar. */
