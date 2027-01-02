@@ -22,8 +22,8 @@ export default {
     { s: 3218, name: "Batas Jateng-Jatim" }, { s: 3724, name: "Cemoro Sewu" },
   ],
   photoSpots: [
-    { name: "Gondosuli", s: 232, side: -1 },
-    { name: "Hutan Pinus Lawu", s: 1100, side: 1 },
+    { name: "Gondosuli", s: 300, side: -1 },
+    { name: "Hutan Pinus Lawu", s: 1090, side: 1 },
     { name: "Cemoro Sewu", s: 3724, side: -1 },
   ],
   buildings: [
