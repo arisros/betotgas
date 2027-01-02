@@ -13,8 +13,20 @@ const FRONT_WEIGHT_SHARE = 0.5;
 const CRASH_MIN_SPEED = 5;
 const BARRIER_CRASH_SPEED = 4.5;
 const REAR_SLIDE_CRASH_LEAN = 0.3;
-/** A rear tyre this far gone that grips again at once throws the bike over. */
-const HIGHSIDE_SLIDE = 0.7;
+/** A bike that has begun to wobble does not steady itself while a tyre slides deeper than this. */
+const DEEP_SLIDE = 0.7;
+/** A rear tyre in a deep slide that grips again at once throws over a bike that is already this unsteady. */
+const HIGHSIDE_UNSTEADINESS = 0.7;
+/** Seconds the rider holds up a bike whose tyre is only just lost. */
+const LONGEST_WOBBLE_SECONDS = 0.9;
+/** Share of the grip in use at which a lost tyre is barely gone, and at which nobody can hold the bike up. */
+const BARELY_LOST_GRIP_USE = 1.3;
+const HOPELESS_GRIP_USE = 2.2;
+const STEADIES_PER_SECOND = 2;
+/** Slide above which the bike sways, and how hard and how fast it does, in radians per second squared and per second. */
+const SWAY_START = 0.3;
+const SWAY_PUSH = 24;
+const SWAY_RATE = 16;
 /** Seconds a rear tyre has to settle after the road itself gives it more grip, enough to leave a deep slide. */
 const REGRIP_SECONDS = 0.13;
 /** Metres per second squared. Grass holds a fast bike back, but a bike that pulls away has to get out of it. */
@@ -128,6 +140,10 @@ export interface RideState {
   /** 0 is full grip, 1 is a lost tyre. */
   frontSlide: number;
   rearSlide: number;
+  /** 0 is steady and 1 is a bike that the rider can no longer hold up after a tyre is lost. */
+  unsteadiness: number;
+  /** Radians into the sway of a sliding bike, below zero when it began to the left. */
+  swayPhase: number;
   /** Share of the grip in use, where more than 1 is more than the tyre has. */
   frontGripUse: number;
   rearGripUse: number;
@@ -175,7 +191,7 @@ export function startingState(s = 10, d = LANE_CENTER): RideState {
   return {
     s, d, heading: 0, speed: 0, acceleration: 0, engineSpeed: 0, gear: 0, shift: 0, clutch: 0, lean: 0, leanRate: 0,
     isClutchIn: false, biteSecondsLeft: 0, effort: 0,
-    frontSlide: 0, rearSlide: 0, frontGripUse: 0, rearGripUse: 0,
+    frontSlide: 0, rearSlide: 0, unsteadiness: 0, swayPhase: 0, frontGripUse: 0, rearGripUse: 0,
     frontHeat: 0, rearHeat: 0, frontLock: 0, rearLock: 0,
     frontHeight: 0, frontHeightRate: 0, rearHeight: 0, rearHeightRate: 0,
     frontPush: 0, rearPush: 0, frontJolt: 0, rearJolt: 0,
@@ -202,6 +218,25 @@ function tyreForce(demand: number, load: number, { cornering, grip, lock, sidewa
 function nextSlide(slide: number, gripUse: number, response = SLIDE_RESPONSE): number {
   const target = clamp((gripUse - SLIDE_START) * SLIDE_PER_OVERLOAD, 0, DEEPEST_SLIDE);
   return clamp(slide + (target - slide) * response * STEP_SECONDS, 0, 1);
+}
+
+/** A tyre that is barely lost leaves time to save the bike, and one that is asked far too much leaves none. */
+function nextUnsteadiness(unsteadiness: number, slide: number, gripUse: number): number {
+  if (slide < (unsteadiness > 0 ? DEEP_SLIDE : 1)) return Math.max(unsteadiness - STEADIES_PER_SECOND * STEP_SECONDS, 0);
+  if (gripUse < SLIDE_START) return unsteadiness;
+  const hope = clamp((HOPELESS_GRIP_USE - gripUse) / (HOPELESS_GRIP_USE - BARELY_LOST_GRIP_USE), 0, 1);
+  return hope === 0 ? 1 : Math.min(unsteadiness + STEP_SECONDS / (LONGEST_WOBBLE_SECONDS * hope), 1);
+}
+
+/** The bike sways to the side it leans to first, so left and right bends feel alike. An upright one only skids straight on. */
+function swayStep({ frontSlide, rearSlide, swayPhase, lean, speed }: RideState): { swayPhase: number; swayPush: number } {
+  const slideShare = clamp((Math.max(frontSlide, rearSlide) - SWAY_START) / (1 - SWAY_START), 0, 1);
+  const leanShare = Math.min(Math.abs(lean) / REAR_SLIDE_CRASH_LEAN, 1);
+  const strength = slideShare * leanShare * clamp(speed / CRASH_MIN_SPEED, 0, 1);
+  if (strength === 0) return { swayPhase: 0, swayPush: 0 };
+  const side = (swayPhase || lean) < 0 ? -1 : 1;
+  const phase = swayPhase + side * SWAY_RATE * STEP_SECONDS;
+  return { swayPhase: phase, swayPush: SWAY_PUSH * strength * Math.sin(phase) };
 }
 
 function vergeDrag(speed: number, standing: number): number {
@@ -289,7 +324,8 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const leanResponse = tuning.leanResponse * LEAN_QUICKNESS * (1 - SPEED_SLOWS_LEAN * clamp(speed / TOP_SPEED, 0, 1));
   const leanAcceleration = leanResponse ** 2 * (targetLean - state.lean) - 1.9 * leanResponse * state.leanRate;
   const pull = frontIsUp ? 0 : edgePull(road, state.s + tuning.wheelbase / 2, state.d, speed);
-  const leanRate = state.leanRate + (leanAcceleration + pull) * STEP_SECONDS;
+  const { swayPhase, swayPush } = swayStep(state);
+  const leanRate = state.leanRate + (leanAcceleration + pull + swayPush) * STEP_SECONDS;
   const lean = state.lean + leanRate * STEP_SECONDS;
 
   const handsOff = 1 - clamp(Math.abs(steer) / HANDS_ON_STEER, 0, 1);
@@ -348,6 +384,12 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const isCaughtByRoad = isGripping && gripUnder(rearWheel) > gripUnder(rearWheel - speed * REGRIP_SECONDS);
   const rearSlide = nextSlide(state.rearSlide, rearGripUse, rearBrake > drive && !isCaughtByRoad ? BRAKED_REAR_RESPONSE : SLIDE_RESPONSE);
 
+  const isLeaning = Math.abs(lean) > REAR_SLIDE_CRASH_LEAN;
+  const rearFallSlide = isLeaning ? rearSlide : 0;
+  const isFrontWorse = frontSlide >= rearFallSlide;
+  const frontFallUse = frontLock >= 1 ? Math.max(frontGripUse, HOPELESS_GRIP_USE) : frontGripUse;
+  const unsteadiness = nextUnsteadiness(state.unsteadiness, Math.max(frontSlide, rearFallSlide), isFrontWorse ? frontFallUse : rearGripUse);
+
   const surface = road.surfaceAt(state.s, state.d);
   const looseDrag = surface === "verge" ? vergeDrag(speed, standing) : surface === "gravel" ? GRAVEL_DRAG : 0;
   const coasting =
@@ -390,7 +432,8 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
 
   const next: RideState = {
     ...state,
-    s, d, heading, lean, leanRate, frontSlide, rearSlide, frontGripUse, rearGripUse, frontHeat, rearHeat, frontLock, rearLock,
+    s, d, heading, lean, leanRate, frontSlide, rearSlide, unsteadiness, swayPhase, frontGripUse, rearGripUse,
+    frontHeat, rearHeat, frontLock, rearLock,
     speed: nextSpeed, engineSpeed, gear, shift, clutch, isClutchIn, biteSecondsLeft, effort,
     acceleration: approach(state.acceleration, (nextSpeed - speed) / STEP_SECONDS, 60 * STEP_SECONDS),
     frontHeight: frontSpring.height, frontHeightRate: frontSpring.rate + landingRate,
@@ -404,14 +447,11 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
     finished: state.finished || road.progress(s) >= road.length - FINISH_MARGIN,
   };
 
-  const lostFront = frontSlide >= 1;
-  const isLeaning = Math.abs(lean) > REAR_SLIDE_CRASH_LEAN;
-  const hasSnappedBack = state.rearSlide > HIGHSIDE_SLIDE && isGripping && !isCaughtByRoad;
+  const hasSnappedBack = state.rearSlide > DEEP_SLIDE && state.unsteadiness > HIGHSIDE_UNSTEADINESS && isGripping && !isCaughtByRoad;
   if (wheelie > tuning.wheelieLimit) return fallDown(next, "flip");
   if (nextSpeed > CRASH_MIN_SPEED) {
-    if (lostFront) return fallDown(next, "front");
-    if (isLeaning && rearSlide >= 1) return fallDown(next, "rear");
     if (isLeaning && hasSnappedBack) return fallDown(next, "highside");
+    if (unsteadiness >= 1) return fallDown(next, isFrontWorse ? "front" : "rear");
   }
 
   const edge = road.edgeAt(s, Math.sign(d));
