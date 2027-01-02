@@ -52,6 +52,11 @@ function createSign() {
   };
 }
 
+/** First in its section, because the last row is below the edge of a phone on its side. */
+export function offerWarnings(): void {
+  find(slots.settings.view, "h3").after(settingRow("Peringatan lalu lintas", warnings, [["on", "Nyala"], ["off", "Mati"]]));
+}
+
 /** Road signs that warn of what comes up ahead and from behind. */
 export class HazardSigns {
   private readonly ahead = createSign();
@@ -62,7 +67,6 @@ export class HazardSigns {
     this.behind.root.classList.add("is-behind");
     signs.append(this.ahead.root, this.behind.root);
     slots.hud.append(signs);
-    slots.settings.view.append(settingRow("Peringatan lalu lintas", warnings, [["on", "Nyala"], ["off", "Mati"]]));
   }
 
   get isOn(): boolean {

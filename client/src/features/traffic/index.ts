@@ -15,7 +15,7 @@ import { drivenLength, Traffic, type RoadUser } from "../../sim/traffic/traffic"
 import { busSignals, suvSignals } from "./bus-signals";
 import { convoyBlink } from "./convoy-view";
 import { FleetView } from "./fleet-view";
-import { HazardSigns } from "./hazard-sign";
+import { HazardSigns, offerWarnings } from "./hazard-sign";
 import { hazardsAround } from "./hazards";
 import { PutuView } from "./putu-view";
 import { PLACES_MESSAGE, SharedTraffic } from "./shared-traffic";
@@ -47,6 +47,8 @@ function ridersOf({ ride, screen, friends, road }: Game): RoadUser[] {
 
 function mount(game: Game): void {
   const { road } = game;
+  // A circuit has no traffic, but the choice counts for every route.
+  offerWarnings();
   if (road.route.circuit) return;
   const contacts = new ContactWatch();
   const busHorn = new BusHorn();
