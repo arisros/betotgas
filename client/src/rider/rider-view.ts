@@ -4,7 +4,7 @@ import type { Models } from "../content/models";
 import { BARE_SKIN, HATS, type WornOutfit } from "../content/rider-look";
 import { finishCloth, finishLeather } from "../content/surfaces";
 import type { BodyPoint, Ragdoll, Vector } from "../sim/ride/ragdoll";
-import { bodyPlanOf, type BodyPlan, type Layer } from "./body";
+import { bodyPlanOf, type BodyAdapter, type BodyPlan, type Layer } from "./body";
 import { swingBehindEye } from "./cockpit-arms";
 import { makeCloth, makeSarong } from "./cloth";
 import { makeFace, makeHair } from "./face";
@@ -134,8 +134,8 @@ export class RiderView {
   /** A rider who gets up after a fall skips the rest of a wave that began on the ground. */
   private mayWave = true;
 
-  constructor(models: Models, outfit: WornOutfit, personalize: (source: THREE.Object3D) => THREE.Object3D) {
-    const plan = bodyPlanOf(models, outfit);
+  constructor(models: Models, outfit: WornOutfit, personalize: (source: THREE.Object3D) => THREE.Object3D, adapt?: BodyAdapter) {
+    const plan = bodyPlanOf(models, outfit, adapt);
     const { rest } = plan;
     this.neck = rest.head;
     this.headSize = proportionsOf(outfit).head;
@@ -205,6 +205,26 @@ export class RiderView {
   putOnHelmet(): void {
     for (const part of this.helmet) part.visible = true;
     if (this.crown) this.crown.visible = false;
+  }
+
+  /** The strength of each shape the clothes can change into, one list for every mesh that has them. */
+  get shapes(): number[][] {
+    return this.skinned.flatMap(({ morphTargetInfluences }) => (morphTargetInfluences?.length ? [morphTargetInfluences] : []));
+  }
+
+  /** Replaces the material of everything that is cloth on the body. */
+  changeCloth(change: (material: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial): void {
+    for (const mesh of this.skinned) {
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      if (!CLOTH.has(material.name)) continue;
+      mesh.material = change(material);
+      this.clothes.push(mesh.material);
+    }
+  }
+
+  /** How far each shoulder is up on a rider off the bike, from 0 to 1. */
+  get raisedShoulders(): Joints["raised"] {
+    return this.joints.raised;
   }
 
   /** Where the right hand holds something, such as a cup. */

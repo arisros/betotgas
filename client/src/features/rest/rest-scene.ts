@@ -26,7 +26,7 @@ export class RestScene {
       const spot = this.spots[guest.spot]!;
       let walker = this.walkers.get(id);
       // Nobody takes the helmet off for a picture only.
-      if (!walker) this.walkers.set(id, (walker = new Walker(this.game, look, spot.hasCoffee)));
+      if (!walker) this.walkers.set(id, (walker = new Walker(this.game, look)));
       walker.show(momentOf(spot, guest, this.isCrowded(guests, guest.spot)));
     }
   }

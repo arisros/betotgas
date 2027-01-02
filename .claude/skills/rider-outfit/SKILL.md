@@ -93,7 +93,7 @@ Folds, threads and side seams on `fabric`, `jacket` and `denim` come from `clien
    ```
 
    The poses are `rest`, `reach`, `brake`, `throttle`, `standing` and `steer`, or `all`. Each gives a left, right, outside and cockpit photo.
-   For a rider off the bike, such as stretching, sitting with a coffee or posing for a picture, run `npm run rest-studio -- shots`. The poses are in `client/src/rider/stances.ts`. Load that file and `crown.ts` with `import()`, because the first download has no room for them.
+   For a rider off the bike, such as stretching, sitting with a coffee or posing for a picture, run `npm run rest-studio -- shots`. The poses are in `client/src/rider/stances.ts`. `on-foot.ts` opens the hands, which are drawn around the grip, and `drape.ts` makes the clothes bend, melt together at the shoulder and fold where the joints turn. Load both files and `crown.ts` with `import()`, because the first download has no room for them. Look at every glove and jacket with a raised arm.
 5. **Compare with the photos**, fix, and repeat. Show the photos to the person who asked before opening a pull request.
 6. **Check the cockpit** with `npm run screenshots -- shots cockpit adventure-cockpit`, then run the client checks.
 

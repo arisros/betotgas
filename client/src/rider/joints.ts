@@ -144,6 +144,10 @@ const UPRIGHT_BACK = 0.1;
 const UPRIGHT_CHEST = 0.12;
 const LEVEL_HEAD = 0.05;
 const OFF_BIKE_HEAD_SHIFT = new THREE.Vector3(0, -0.012, 0.045);
+/** Metres the shoulder joint stands out on a rider off the bike, and how it moves as the elbow rises, as a share of the upper arm. */
+const SHOULDER_OUT = new THREE.Vector3(0.014, 0, 0);
+export const SHOULDER_LIFT = new THREE.Vector3(-0.016, 0.06, 0);
+const SHOULDER_LIFTS = { from: -0.75, fully: 0.7 };
 const RESTING_GESTURE: Gesture = { footDown: 0, stride: 0, strideLift: 0, wave: 0, waveSwing: 0 };
 
 const between = (value: number, from: number, to: number) => THREE.MathUtils.clamp((value - from) / (to - from), 0, 1);
@@ -181,6 +185,8 @@ export class Joints {
   private readonly legLength: { upper: number; lower: number };
   private readonly rest: RestJoints;
   private readonly restDirection = {} as Record<LimbName, THREE.Vector3>;
+  /** How far each shoulder is up on a rider off the bike, from 0 to 1. */
+  readonly raised: Record<Side, number> = { left: 0, right: 0 };
   private readonly fingerReach: Record<Side, number> = { left: 0, right: 0 };
   private readonly pole = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
@@ -351,15 +357,28 @@ export class Joints {
         .applyQuaternion(this.bodyTurn).add(position[`upper_arm_${side}`]);
       this.pole.set(outward(side) * arm.elbowAside, arm.elbowUp, -arm.elbowAhead).applyQuaternion(this.bodyTurn);
       this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
+      this.liftShoulder(side);
       this.gestureTurn.setFromEuler(angles.set(0, 0, -outward(side) * arm.roll));
       turn[`hand_${side}`].copy(turn[`lower_arm_${side}`]).multiply(this.gestureTurn);
       this.placeFingers(side, 0);
-      turn[`fingers_${side}`].multiply(this.gestureTurn.setFromAxisAngle(ACROSS, arm.open * FINGERS_STRAIGHT));
 
       this.carry(`thigh_${side}`);
       this.pole.set(outward(side) * stance[`${side}Leg`].kneeAside, 0, -1);
       this.reach(side, "thigh", "shin", "foot", this.legLength);
     }
+  }
+
+  /** A shoulder goes up with a raised arm, and the whole arm with it. */
+  private liftShoulder(side: Side): void {
+    const { position } = this;
+    const shoulder = position[`upper_arm_${side}`];
+    const rise = (position[`lower_arm_${side}`].y - shoulder.y) / this.armLength.upper;
+    const raised = eased(between(rise, SHOULDER_LIFTS.from, SHOULDER_LIFTS.fully));
+    this.raised[side] = raised;
+    const lift = this.direction.copy(SHOULDER_OUT).addScaledVector(SHOULDER_LIFT, raised);
+    lift.x *= outward(side);
+    lift.applyQuaternion(this.bodyTurn);
+    for (const part of ["upper_arm", "lower_arm", "hand"] as const) position[`${part}_${side}`].add(lift);
   }
 
   /** Puts the fingers on their hand, from 0 around the grip to 1 out on the lever. Without a reach they stay as they were. */

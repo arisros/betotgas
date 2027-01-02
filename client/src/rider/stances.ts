@@ -180,7 +180,7 @@ export function walkingStance(metres: number): Stance {
 const PICTURES = {
   squat: stance({
     hips: 0.42, hipsAhead: -0.12, lean: 0.3, chestLean: 0.1, nod: -0.2,
-    left: { ...ON_KNEE, ahead: 0.72, up: -0.45 }, right: { aside: 0.25, up: 0.5, ahead: 0.35, elbowAside: 0.7, elbowUp: -0.8, elbowAhead: 0, roll: -1.5, open: 1 },
+    left: { ...ON_KNEE, ahead: 0.72, up: -0.45 }, right: { aside: 0.25, up: 0.5, ahead: 0.35, elbowAside: 0.7, elbowUp: -0.8, elbowAhead: 0, roll: -0.25, open: 1 },
     leftLeg: { aside: 0.2, ahead: 0.1, heel: 0.45, kneeAside: 0.5 }, rightLeg: { aside: 0.2, ahead: 0.16, heel: 0.35, kneeAside: 0.5 },
   }),
   kneel: stance({
@@ -190,15 +190,15 @@ const PICTURES = {
   proud: HANDS_ON_HIPS,
   cheer: stance({
     hipsRight: 0.03, chestLean: -0.06, nod: -0.08, left: ON_HIP,
-    right: { aside: 0.28, up: 0.88, ahead: 0.12, elbowAside: 1, elbowUp: 0, elbowAhead: 0.2, roll: -1.5, open: 0 },
+    right: { aside: 0.28, up: 0.88, ahead: 0.12, elbowAside: 1, elbowUp: 0, elbowAhead: 0.2, roll: -0.25, open: 1 },
   }),
   wave: stance({
-    hipsRight: -0.03, headTilt: 0.08, right: { aside: 0.42, up: 0.52, ahead: 0.25, elbowAside: 0.8, elbowUp: -0.7, elbowAhead: -0.1, roll: -1.5, open: 1 },
+    hipsRight: -0.03, headTilt: 0.08, right: { aside: 0.42, up: 0.52, ahead: 0.25, elbowAside: 0.8, elbowUp: -0.7, elbowAhead: -0.1, roll: -0.25, open: 1 },
   }),
   wide: stance({
     chestLean: -0.1, nod: -0.1, leftLeg: { aside: 0.2 }, rightLeg: { aside: 0.2 },
-    left: { aside: 0.85, up: 0.38, ahead: 0.12, elbowAside: 0, elbowUp: -1, elbowAhead: -0.3, roll: -1.3, open: 1 },
-    right: { aside: 0.85, up: 0.38, ahead: 0.12, elbowAside: 0, elbowUp: -1, elbowAhead: -0.3, roll: -1.3, open: 1 },
+    left: { aside: 0.85, up: 0.38, ahead: 0.12, elbowAside: 0, elbowUp: -1, elbowAhead: -0.3, roll: 1, open: 1 },
+    right: { aside: 0.85, up: 0.38, ahead: 0.12, elbowAside: 0, elbowUp: -1, elbowAhead: -0.3, roll: 1, open: 1 },
   }),
   /** Holds the phone that takes the picture. */
   selfie: stance({

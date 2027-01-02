@@ -3,6 +3,7 @@ import { dressedAs } from "../../content/rider-look";
 import type { RiderProfile } from "../../content/rider-profile";
 import type { Game } from "../../game/game";
 import { createCrown } from "../../rider/crown";
+import { onFoot, standOnFoot } from "../../rider/on-foot";
 import { RiderView } from "../../rider/rider-view";
 import { stanceOf } from "../../rider/stances";
 import type { Moment } from "./visit";
@@ -25,13 +26,12 @@ export class Walker {
   private readonly cup = createCup();
   private readonly dyes: THREE.Material[] = [];
 
-  constructor(private readonly game: Game, look: RiderProfile, isBareheaded: boolean) {
+  constructor(private readonly game: Game, look: RiderProfile) {
     const { models, profile, stage } = game;
     const { outfit, body, helmet, build } = profile;
     // Clothes that did not arrive are replaced by the rider's own, as on the road.
     const worn = models.looks.has(look) ? look : { ...look, outfit, body, helmet, build };
-    this.view = new RiderView(models, dressedAs(worn), (source) => this.dyed(source, look.color));
-    if (isBareheaded) this.view.takeOffHelmet(createCrown);
+    this.view = new RiderView(models, dressedAs(worn), (source) => this.dyed(source, look.color), onFoot);
     stage.scene.add(this.view.root);
   }
 
@@ -44,8 +44,10 @@ export class Walker {
     const { x, y, z } = road.toWorld(s, d);
     this.view.root.position.set(x, Math.max(y, this.game.groundHeight(x, z)) - SUNK, z);
     this.view.root.rotation.y = -(road.at(s).heading + facing);
-    this.view.stand(stanceOf(rest));
+    standOnFoot(this.view, stanceOf(rest));
     const hasCup = rest.act === "drink";
+    if (hasCup) this.view.takeOffHelmet(createCrown);
+    else this.view.putOnHelmet();
     if (hasCup && !this.cup.parent) this.view.rightHand.add(this.cup);
     this.cup.visible = hasCup;
   }
