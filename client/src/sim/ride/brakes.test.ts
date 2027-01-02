@@ -45,7 +45,15 @@ function dragFor(seconds: number, state: RideState, tuning: BikeTuning, lever = 
   return state;
 }
 
-test.each(BIKES.all)("dragging the brakes of $id down a long hill makes them fade, and riding on cools them", ({ tuning }) => {
+test("brakes with more room for heat stay cooler", () => {
+  const { tuning } = BIKES.all[0]!;
+  const heatAfterStop = (brakeHeatRoom?: number) => stop({ ...tuning, brakeHeatRoom }, { frontBrake: 1 }, { speed: kmh(200) }).state.frontHeat;
+  expect(heatAfterStop(5)).toBeLessThan(heatAfterStop() / 3);
+});
+
+const ROAD_BRAKES = BIKES.all.filter(({ tuning }) => !tuning.brakeHeatRoom);
+
+test.each(ROAD_BRAKES)("dragging the brakes of $id down a long hill makes them fade, and riding on cools them", ({ tuning }) => {
   const dragging: RideState = { ...startingState(), speed: kmh(50) };
   const early = dragFor(10, dragging, tuning);
   expect(brakePower(early.frontHeat)).toBe(1);

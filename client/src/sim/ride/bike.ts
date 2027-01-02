@@ -1,5 +1,5 @@
 import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../road/road";
-import { brakePower, easedInBend, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
+import { brakePower, DRY_ROAD, easedInBend, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
 import { bounceOffBarrier, fallDown, GRAVITY, slideDown, type Fall } from "./crash";
 import {
   BITE_SECONDS, clutchKick, engineBrakingShare, fullDrive, hasClutch, isShiftingUp, kickGear, nextClutch, nextEffort, nextEngineSpeed, nextFreeEngineSpeed,
@@ -375,8 +375,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const sprinting = tuning.sprint ? throttle * state.standing : 0;
   const breath = clamp(state.breath + (sprinting > 0 ? -sprinting / SPRINT_SECONDS : 1 / REST_SECONDS) * STEP_SECONDS, 0, 1);
   const push = throttle * (1 + (tuning.sprint ?? 0) * state.standing * Math.min(state.breath / PANTING, 1));
-  const drive = isFreewheeling ? 0 : push * fullDrive(speed, tuning);
-  const { wheelie, wheelieRate } = wheelieStep(state, input, throttle, rearLever, drive, isClutchIn, kick, tuning);
+  const askedDrive = isFreewheeling ? 0 : push * fullDrive(speed, tuning);
   const standing = approach(state.standing, input.isStanding ? 1 : 0, STEP_SECONDS / STANDING_SECONDS);
 
   const frontShare = frontIsUp ? 0 : FRONT_WEIGHT_SHARE;
@@ -393,6 +392,10 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const steeredLean = Math.max(Math.abs(lean), Math.abs(targetLean));
   const frontBrake = easedInBend(frontLever * tuning.frontBrake * brakePower(state.frontHeat), { load: frontLoad, grip: frontGrip, cornering, lean: steeredLean, demandCost, roadGrip, lock: state.frontLock }, FRONT_WHEEL);
   const rearBrake = easedInBend(rearLever * tuning.rearBrake * brakePower(state.rearHeat), { load: rearLoad, grip: rearGrip, cornering, lean: steeredLean, demandCost: 1, roadGrip, lock: state.rearLock }, REAR_WHEEL);
+  const drive = tuning.hasTractionControl && roadGrip >= DRY_ROAD
+    ? easedInBend(askedDrive, { load: rearLoad, grip: rearGrip, cornering, lean: steeredLean, demandCost: 1, roadGrip, lock: 0 }, REAR_WHEEL)
+    : askedDrive;
+  const { wheelie, wheelieRate } = wheelieStep(state, input, throttle, rearLever, drive, isClutchIn, kick, tuning);
   const front = tyreForce(-frontBrake, frontLoad, {
     cornering, grip: frontGrip, lock: state.frontLock, sidewaysLoss: FRONT_WHEEL.sidewaysLoss, demandCost,
   });
@@ -404,8 +407,8 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const rearGripUse = speed > 0 ? rear.gripUse : 0;
   const frontLock = speed > 0 && !frontIsUp ? nextLock(state.frontLock, front.spare, FRONT_WHEEL, STEP_SECONDS) : 0;
   const rearLock = speed > 0 ? nextLock(state.rearLock, rear.spare, REAR_WHEEL, STEP_SECONDS) : 0;
-  const frontHeat = nextHeat(state.frontHeat, frontBrake, frontLock, speed, FRONT_WHEEL, STEP_SECONDS);
-  const rearHeat = nextHeat(state.rearHeat, rearBrake, rearLock, speed, REAR_WHEEL, STEP_SECONDS);
+  const frontHeat = nextHeat(state.frontHeat, frontBrake, frontLock, speed, FRONT_WHEEL, STEP_SECONDS, tuning.brakeHeatRoom);
+  const rearHeat = nextHeat(state.rearHeat, rearBrake, rearLock, speed, REAR_WHEEL, STEP_SECONDS, tuning.brakeHeatRoom);
   const frontSlide = nextSlide(state.frontSlide, frontGripUse);
   const rearWheel = -tuning.wheelbase / 2;
   const isGripping = rearGripUse < SLIDE_START;

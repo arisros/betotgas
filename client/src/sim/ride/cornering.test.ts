@@ -134,3 +134,14 @@ test("a careful rider finishes the real road on every bike", () => {
     expect(state, id).toMatchObject({ finished: true, crashes: 0 });
   }
 });
+
+test("traction control holds a strong bike on full throttle in a dry bend, and lets it slide in the wet", () => {
+  const strong: BikeTuning = { ...sport, maxDrive: 9.5, power: 330, tyreGrip: 1.5, maxLean: 0.98 };
+  const exit = (tuning: BikeTuning, grip: number) => cornerWith({ input: { throttle: 1 }, tuning, grip, seconds: 2 });
+  expect(exit(strong, 1).state.crashes).toBe(1);
+  const held = exit({ ...strong, hasTractionControl: true }, 1);
+  expect(held.state.crashes).toBe(0);
+  expect(held.deepestSlide).toBeLessThan(0.1);
+  expect(held.state.speed).toBeGreaterThan(kmh(60));
+  expect(exit({ ...strong, hasTractionControl: true }, WET_GRIP).deepestSlide).toBeGreaterThan(0.5);
+});

@@ -34,7 +34,8 @@ const clamp = (value: number, low: number, high: number) => Math.min(Math.max(va
 
 /** The same share on a dry road, below the one at which a tyre slides. */
 const DRY_USE = 0.94;
-const DRY_ROAD = 0.9;
+/** Grip of the road alone from which it counts as dry. */
+export const DRY_ROAD = 0.9;
 /** Radians of lean from which a rider feels for the grip, and from which they only ask what is left of it. */
 const FEELS_GRIP = { from: 0.08, fully: 0.25 };
 
@@ -58,8 +59,8 @@ export function brakePower(heat: number): number {
 }
 
 /** `force` is in metres per second squared. A locked wheel rubs on the road instead of in its brake. */
-export function nextHeat(heat: number, force: number, lock: number, speed: number, wheel: WheelBrake, seconds: number): number {
-  const warming = (force * Math.max(speed, 0) * (1 - lock)) / wheel.heatCapacity;
+export function nextHeat(heat: number, force: number, lock: number, speed: number, wheel: WheelBrake, seconds: number, heatRoom = 1): number {
+  const warming = (force * Math.max(speed, 0) * (1 - lock)) / (wheel.heatCapacity * heatRoom);
   const cooling = heat * (COOLING.still + COOLING.windy * clamp(speed / WINDY_SPEED, 0, 1));
   return clamp(heat + (warming - cooling) * seconds, 0, 1);
 }
