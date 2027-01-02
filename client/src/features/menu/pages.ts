@@ -66,8 +66,9 @@ export function createPages(onHome: () => void): Pages {
           show(id);
           onOpen();
           back.focus({ preventScroll: true });
-          for (const chosen of element.querySelectorAll("input:checked")) {
-            chosen.parentElement?.scrollIntoView({ block: "nearest", inline: "center" });
+          // The first group comes last, so a small phone opens at the top of the list.
+          for (const chosen of [...element.querySelectorAll("input:checked")].reverse()) {
+            chosen.parentElement?.scrollIntoView({ block: "nearest" });
           }
         },
       };

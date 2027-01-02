@@ -21,6 +21,7 @@ const CAPTIONS: Record<Verdict, readonly string[]> = {
     "Motornya minta tiduran",
     "Gaya 10, mendarat 0",
     "Tenang, ini masuk album",
+    "Malah turu",
   ],
   slow: [
     "Kepelanan, abang fotonya keburu ngopi",
