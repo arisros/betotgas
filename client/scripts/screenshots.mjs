@@ -39,6 +39,8 @@ const errors = [];
 
 for (const { name, s, speed, keys = [], taps = [], settings = {}, profile = {}, bike = "matic", route = "", feature = "", hold, steer, thumbSteer, frames = SETTLE_FRAMES, seed = 1, width = 844, height = 390 } of scenes) {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
+  // One frame can take many seconds without a graphics card.
+  page.setDefaultTimeout(90_000);
   page.on("pageerror", ({ message }) => errors.push(`${name}: ${message}`));
   // A fixed clock and fixed random numbers make two runs of the same code look the same.
   await page.addInitScript((firstSeed) => {
