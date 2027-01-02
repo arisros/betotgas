@@ -3,7 +3,7 @@ import {
   BARRIER_OFFSET, DEFAULT_BANKS, FORECOURT_OFFSET, fromMiddleOf, GRIP, isOnPaint, LANE_CENTER, tracksOf, type Road, type RoadPoint,
 } from "./road";
 import { stopFrontages } from "./roadside";
-import type { Bank, Fork } from "./route";
+import type { Bank, Fork, Stretch } from "./route";
 
 /** Places on a fork are numbered from here, so one number still says where a bike is. */
 export const FORK_START = 100_000;
@@ -112,14 +112,28 @@ function measured(line: Pick<Tracks, "x" | "y" | "z">, from: RoadPoint, to: Road
   return tracks;
 }
 
+/** Where the fork has no rail on a side: in front of its stops, and where houses stand on level ground. */
+export function forkOpenings({ stops = [], banks = DEFAULT_BANKS }: Fork, length: number, side: -1 | 1): Stretch[] {
+  const level = banks.flatMap((bank, index) => {
+    const isLevel = (side > 0 ? bank.right : bank.left) === "flat";
+    return isLevel ? [{ start: bank.start, end: banks[index + 1]?.start ?? length }] : [];
+  });
+  const joined: Stretch[] = [];
+  for (const next of [...stopFrontages({ stops }, side), ...level].sort((a, b) => a.start - b.start)) {
+    const last = joined.at(-1);
+    if (last && next.start <= last.end) joined[joined.length - 1] = { start: last.start, end: Math.max(last.end, next.end) };
+    else joined.push(next);
+  }
+  return joined;
+}
+
 /** The road with its fork. Before the fork and after it, places on the fork are places on the road. */
 export function withFork(road: Road, fork: Fork): Road {
   const { at, rejoin, side: mouthSide, halfWidth, banks = DEFAULT_BANKS, potholes = [], gravel = [] } = fork;
   const tracks = fitted(road, fork);
   const length = tracks.x.length - 1;
   const share = (rejoin - at) / length;
-  const stops = { stops: fork.stops ?? [] };
-  const frontages = { left: stopFrontages(stops, -1), right: stopFrontages(stops, 1) };
+  const frontages = { left: forkOpenings(fork, length, -1), right: forkOpenings(fork, length, 1) };
 
   const isNumberedOnFork = (s: number) => s >= FORK_START / 2;
   /** Metres along the fork, or null with the matching place on the road. */
