@@ -24,7 +24,7 @@ const choices = [
   filesNamedIn("bikes", /models\/(\w+)(?<!_far)\.glb/g),
   filesNamedIn("routes", /(?:model|stall): "(\w+)"/g),
   ...["jaket_", "helm_", "sarung_", "rambut_"].map(eachPiece),
-  ["single-cylinder-", "commuter-single-", "sport-single-", "trail-single-", "scooter-two-stroke-", "sport-two-stroke-", "v-twin-"].flatMap(eachPiece),
+  ["single-cylinder-", "commuter-single-", "sport-single-", "trail-single-", "scooter-two-stroke-", "sport-two-stroke-", "v-twin-", "inline-four-"].flatMap(eachPiece),
 ];
 const later = new Set(choices.flatMap((options) => {
   const [heaviest = [], ...others] = options.sort((a, b) => sizeOf(b) - sizeOf(a));

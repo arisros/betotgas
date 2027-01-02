@@ -558,12 +558,44 @@ function drawCharge(pen: Pen, { fuelSteps, charge, isFuelLow }: Shown, x: number
   if (charge !== undefined) write(pen, `${charge}%`, x + 50, y + 74, 48, ink);
 }
 
+/** Share of the scale at which the first lamp lights. The last one is at the limiter. */
+const SHIFT_FROM = 0.6;
+const SHIFT_LAMPS = ["#37c871", "#37c871", "#37c871", "#37c871", AMBER, AMBER, AMBER, RED, RED, RED];
+
+/** The screen of a race bike: lamps that say when to shift, one large gear, and the speed beside it. */
+const raceScreen: Face = {
+  width: 0.16,
+  height: 0.092,
+  corners: [[-0.08, -0.046, 0.007], [0.08, -0.046, 0.007], [0.08, 0.046, 0.007], [-0.08, 0.046, 0.007]],
+  draw(pen, shown) {
+    if (shown.revs) {
+      const share = shown.revs.lit / shown.revs.bars;
+      SHIFT_LAMPS.forEach((ink, index) => {
+        pen.fillStyle = share > SHIFT_FROM + ((1 - SHIFT_FROM) * index) / SHIFT_LAMPS.length ? ink : UNLIT;
+        pen.beginPath();
+        pen.arc(68 + index * 56, 34, 17, 0, Math.PI * 2);
+        pen.fill();
+      });
+    }
+    drawRevs(pen, shown.revs, [32, 116, 576, 44]);
+    if (shown.gear !== undefined) write(pen, String(shown.gear), 320, 218, 190, AMBER, "800");
+    write(pen, String(shown.kilometresPerHour), 142, 196, 116, INK, "800");
+    write(pen, "km/h", 142, 264, 34, "#9aa7ad");
+    if (shown.time) write(pen, shown.time, 506, 172, 50, INK);
+    drawFuel(pen, shown, 434, 222, 16);
+    drawArrow(pen, 48, 330, -1, shown.isLeftLit);
+    drawLamps(pen, shown, 214, 330, 72);
+    drawArrow(pen, 592, 330, 1, shown.isRightLit);
+  },
+};
+
 const FACES: Readonly<Record<string, Face>> = {
   matic: dialAndLcd,
   "matic-sport": dialAroundLcd,
   adventure: wideScreen,
   chopper: roundDial,
   "ayam-jago": revCluster,
+  elang: raceScreen,
   niaga: utilityCluster,
   raja: twinDials,
   tawon: singleDial,

@@ -22,6 +22,8 @@ const MAX_TRIANGLES = {
   niaga_far: 2000,
   ayam_jago: 20000,
   ayam_jago_far: 2000,
+  elang: 20000,
+  elang_far: 2000,
   chopper: 20000,
   chopper_far: 2000,
   kilat: 20000,
