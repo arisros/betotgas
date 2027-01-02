@@ -1,0 +1,32 @@
+#rest-bar {
+  position: absolute;
+  left: 50%;
+  bottom: var(--bottom);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 36px);
+  transform: translateX(-50%);
+}
+/* Upright, the brakes and the throttle fill the bottom while riding. */
+@media (max-width: 480px) {
+  body:not(.is-resting) #rest-bar { bottom: 44%; }
+}
+body:not(.is-resting) #rest-bar > :not(#rest-start) { display: none; }
+#rest-name { align-self: center; padding: 0.55rem 0.9rem; font: 600 1.15rem/1 var(--display); }
+
+/* Hidden this way, a button that is still held can hear the finger lift. */
+body.is-resting #controls > * { opacity: 0; pointer-events: none; }
+body.is-resting #hud > :not(#rest-bar, #rest-fade, #rest-count, #notice, #photo-preview) { visibility: hidden; }
+
+#rest-fade { position: fixed; inset: 0; background: var(--asphalt); opacity: 0; pointer-events: none; }
+#rest-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: italic 800 7rem/1 var(--display);
+  text-shadow: var(--readable);
+}
