@@ -9,6 +9,7 @@ import ruggedSuvUrl from "../../content/models/suv_petualang.glb?url";
 import scooterUrl from "../../content/models/motor_ibu.glb?url";
 import motorbikeUrl from "../../content/models/motor_warga.glb?url";
 import pigPickupUrl from "../../content/models/pikap_babi.glb?url";
+import tofuPickupUrl from "../../content/models/pikap_tahu_bulat.glb?url";
 import truckUrl from "../../content/models/truk.glb?url";
 import chickenTruckUrl from "../../content/models/truk_ayam.glb?url";
 import boxTruckUrl from "../../content/models/truk_boks.glb?url";
@@ -20,12 +21,13 @@ import { BusView } from "./bus-view";
 import { ConvoyView } from "./convoy-view";
 import { glowAsBrake } from "./lamp-glow";
 import { SuvArt } from "./suv-art";
+import { TofuSigns } from "./tofu-signs";
 import { BRUSH_FONT, TruckArt } from "./truck-art";
 import { keepSurface, vehicleMaterial } from "./vehicle-surface";
 
 const MODEL_URLS: Record<Exclude<VehicleKind, "bus">, string> = {
   angkot: angkotUrl, truck: truckUrl, boxTruck: boxTruckUrl,
-  chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, suv: suvUrl,
+  chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, tofuPickup: tofuPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, suv: suvUrl,
 };
 /** Bodies an SUV can have besides the one above. They come later, and until then the one above is drawn. */
 const MORE_SUV_URLS = { ruggedSuv: ruggedSuvUrl, broadSuv: broadSuvUrl };
@@ -41,11 +43,13 @@ const PAINTS: Record<FleetKind, number[]> = {
   boxTruck: [0x2a5d86, 0xb23a2e, 0x2f7a63, 0xd07a1f],
   chickenTruck: [0x2f6f9f, 0xb23a2e, 0x3d7a48, 0xd9d6cc],
   pigPickup: [0xd9d6cc, 0x26282b, 0x3f6f8f, 0x8d9196],
+  tofuPickup: [0xd9d6cc, 0x2f6f9f, 0x26282b],
   motorbike: [0x4f6b46, 0x26282b, 0x2b4f86, 0x8d9196],
   // The first with the third, or the second with the fourth, are on the road together.
   suv: [0x4a505c, 0xe2e4e6, 0x96201a, 0x17191c],
 };
 const SUVS = 2;
+const TOFU_PICKUPS = 2;
 /** Middle of the painted board on each truck: metres above the road and behind the middle of the truck. */
 const ART_PLACES: Partial<Record<VehicleKind, { height: number; back: number }>> = {
   truck: { height: 1.41, back: 2.955 },
@@ -141,6 +145,7 @@ export class FleetView {
   private readonly shadow: THREE.InstancedMesh;
   private readonly art: TruckArt;
   private readonly suvArt = new SuvArt(SUVS);
+  private readonly tofuSigns = new TofuSigns(TOFU_PICKUPS);
   private readonly artPlace = new THREE.Matrix4();
   private readonly bus: BusView;
   private readonly convoy: ConvoyView;
@@ -156,12 +161,12 @@ export class FleetView {
   static async load(road: Road, mostVehicles: number): Promise<FleetView> {
     const loader = new GLTFLoader();
     const load = async (kind: keyof typeof MODEL_URLS) => partsOf((await loader.loadAsync(MODEL_URLS[kind])).scene);
-    const [angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, suv, bus] = await Promise.all([
-      load("angkot"), load("truck"), load("boxTruck"), load("chickenTruck"), load("pigPickup"), load("motorbike"), load("scooter"), load("suv"),
+    const [angkot, truck, boxTruck, chickenTruck, pigPickup, tofuPickup, motorbike, scooter, suv, bus] = await Promise.all([
+      load("angkot"), load("truck"), load("boxTruck"), load("chickenTruck"), load("pigPickup"), load("tofuPickup"), load("motorbike"), load("scooter"), load("suv"),
       loader.loadAsync(busUrl),
     ]);
     await document.fonts.load(BRUSH_FONT).catch(() => []);
-    const view = new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, suv }, bus.scene, mostVehicles);
+    const view = new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, tofuPickup, motorbike, scooter, suv }, bus.scene, mostVehicles);
     for (const shape of Object.keys(MORE_SUV_URLS) as MoreSuv[]) {
       loader.loadAsync(MORE_SUV_URLS[shape]).then(
         ({ scene }) => view.addSuv(shape, partsOf(scene)),
@@ -197,7 +202,7 @@ export class FleetView {
     const meshesOf = (kind: FleetKind) => this.meshesOf(kind, parts[kind]);
     this.kinds = {
       angkot: meshesOf("angkot"), truck: meshesOf("truck"), boxTruck: meshesOf("boxTruck"),
-      chickenTruck: meshesOf("chickenTruck"), pigPickup: meshesOf("pigPickup"), motorbike: meshesOf("motorbike"),
+      chickenTruck: meshesOf("chickenTruck"), pigPickup: meshesOf("pigPickup"), tofuPickup: meshesOf("tofuPickup"), motorbike: meshesOf("motorbike"),
       suv: meshesOf("suv"),
     };
     this.shadow = instances(softShadow(), new THREE.MeshBasicMaterial({
@@ -219,7 +224,7 @@ export class FleetView {
       });
     }
     this.art = new TruckArt(mostVehicles);
-    this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.glows, this.bus.root, this.convoy.root);
+    this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.glows, this.tofuSigns.mesh, this.bus.root, this.convoy.root);
     for (const meshes of Object.values(this.kinds)) this.root.add(meshes.body, meshes.paint, meshes.brake);
   }
 
@@ -239,6 +244,7 @@ export class FleetView {
     flashing: ReadonlySet<Vehicle> = new Set()): void {
     this.bus.hide();
     this.suvArt.clear();
+    this.tofuSigns.mesh.count = 0;
     this.convoy.hide();
     this.shadow.count = this.art.mesh.count = 0;
     for (const meshes of Object.values(this.kinds)) {
@@ -252,6 +258,7 @@ export class FleetView {
     });
     this.art.finish();
     this.suvArt.finish();
+    this.tofuSigns.finish();
     for (const mesh of [this.shadow, ...Object.values(this.kinds).flatMap((meshes) => Object.values(meshes))]) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
@@ -286,6 +293,7 @@ export class FleetView {
     } else {
       this.drawInstance(kind, vehicle);
       if (kind === "suv") this.suvArt.add(this.matrix, isFlashing);
+      if (kind === "tofuPickup") this.tofuSigns.add(this.matrix);
       if (distance < SHADOW_DISTANCE) {
         const { body, paint } = this.shapeOf(kind, vehicle.sticker);
         body.castShadow = paint.castShadow = true;

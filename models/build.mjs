@@ -73,6 +73,7 @@ const MAX_TRIANGLES = {
   lapak_oleholeh: 2500,
   rumah_oleholeh: 4000,
   gerbang_batu: 6000,
+  pikap_tahu_bulat: 5500,
   angkot: 4000,
   truk: 4000,
   truk_boks: 4000,

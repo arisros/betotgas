@@ -34,6 +34,7 @@ The outside model files are the bus, the Raja 135, one of the reckless SUVs and 
 | Bus, in the same file | kyles | [school bus truck ext idle engine close2](https://freesound.org/s/451668/), from the preview file | CC0 1.0 | The same, and sped up |
 | Pickup, in the same file | kyles | [engine idle van diesel exhaust CBC microwave truck side4 nearby](https://freesound.org/s/453995/), from the preview file | CC0 1.0 | The same, and sped up |
 | Angkot, in the same file | loganzsound | [Hyundai Elantra Sport Idle Exhaust Loop Medium](https://freesound.org/s/874840/), from the preview file | CC0 1.0 | The same, and sped up |
+| Tahu bulat call, `client/src/audio/recordings/tahu-bulat.mp3` | This project | Spoken by the [eSpeak NG](https://github.com/espeak-ng/espeak-ng) speech synthesizer, not a recording of a person | Own work, GPL-3.0 covers the synthesizer and not what it says | Each phrase set to a beat, filtered and distorted like a horn loudspeaker, with an echo |
 | Leaf, blade and frond textures, `client/src/world/leaf-textures.ts` | Betot Gas | Drawn in code by the game itself, no outside image | MIT, as the rest of the repo | Own work |
 | Roughness, metalness and normal maps of paint, metal, plastic, rubber, leather and cloth, `client/src/content/surfaces.ts` | Betot Gas | Drawn in code by the game itself, no outside image | MIT, as the rest of the repo | Own work |
 | Polish and puddle maps of the tarmac, `client/src/world/terrain.ts` | Betot Gas | Drawn in code by the game itself, no outside image | MIT, as the rest of the repo | Own work |

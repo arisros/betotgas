@@ -1,6 +1,6 @@
 import type { Road } from "../road/road";
 
-export type VehicleKind = "angkot" | "truck" | "boxTruck" | "chickenTruck" | "pigPickup" | "motorbike" | "scooter" | "bus" | "suv";
+export type VehicleKind = "angkot" | "truck" | "boxTruck" | "chickenTruck" | "pigPickup" | "tofuPickup" | "motorbike" | "scooter" | "bus" | "suv";
 
 export interface KindSpec {
   /** Bumper to bumper. */
@@ -22,6 +22,8 @@ export const KINDS: Record<VehicleKind, KindSpec> = {
   boxTruck: { length: 6, width: 1.96, laneOffset: 1.75, slowestCruise: 7, fastestCruise: 8, acceleration: 0.9, bendComfort: 0.8 },
   chickenTruck: { length: 6, width: 1.96, laneOffset: 1.75, slowestCruise: 7, fastestCruise: 8, acceleration: 0.9, bendComfort: 0.8 },
   pigPickup: { length: 4.5, width: 1.72, laneOffset: 1.8, slowestCruise: 7.5, fastestCruise: 9, acceleration: 1.3, bendComfort: 0.9 },
+  // One in each lane, in the place of another vehicle, see withTofuPickup. Slow, so riders catch it.
+  tofuPickup: { length: 4.5, width: 1.8, laneOffset: 1.8, slowestCruise: 6.5, fastestCruise: 7.5, acceleration: 1.3, bendComfort: 0.9 },
   motorbike: { length: 1.95, width: 0.64, laneOffset: 2.3, slowestCruise: 8.5, fastestCruise: 10.5, acceleration: 2, bendComfort: 1.4 },
   // Never dealt into the fleet. Rides ahead as a small convoy, see convoy.ts.
   scooter: { length: 1.9, width: 0.64, laneOffset: 1.15, slowestCruise: 8.5, fastestCruise: 11.5, acceleration: 2.2, bendComfort: 1.5 },
@@ -52,6 +54,8 @@ const HANDS: Partial<Record<string, readonly (readonly VehicleKind[])[]>> = {
 /** One of this many at the front of a hand is a truck, so a rider soon catches one. */
 const TRUCK_WITHIN = 2;
 const STICKER_STARTS = 1000;
+/** The seller of tahu bulat takes the place of the first angkot or motorbike from here on in a lane. */
+const TOFU_PICKUP_FROM = 2;
 
 /** Trucks with a painted board on the back. */
 export const isTruck = (kind: VehicleKind) => kind === "truck" || kind === "boxTruck";
@@ -110,6 +114,16 @@ function shuffled(hand: readonly VehicleKind[], random: () => number): VehicleKi
   return cards;
 }
 
+/** Swaps one vehicle after all draws, so the others stay as they were. */
+function withTofuPickup(lane: Vehicle[]): Vehicle[] {
+  const swapped = lane.findIndex(({ kind }, index) => index >= TOFU_PICKUP_FROM && (kind === "angkot" || kind === "motorbike"));
+  const { laneOffset, slowestCruise, fastestCruise } = KINDS.tofuPickup;
+  return lane.map((vehicle, index) => index !== swapped ? vehicle : {
+    ...vehicle, kind: "tofuPickup", d: -vehicle.direction * laneOffset,
+    cruise: slowestCruise + vehicle.look * (fastestCruise - slowestCruise), speed: slowestCruise,
+  });
+}
+
 /** The vehicles on a road. The same seed gives the same list, in the same order. */
 export function createFleet(road: Road, seed: string): Vehicle[] {
   const random = randomFrom(seed);
@@ -122,7 +136,7 @@ export function createFleet(road: Road, seed: string): Vehicle[] {
     const dealt: VehicleKind[] = [];
     // The other lane starts halfway, so both kinds of livestock are met early.
     for (let hand = hands && direction < 0 ? hands.length / 2 : 0; hands && dealt.length < perDirection; hand++) dealt.push(...shuffled(hands[hand % hands.length]!, randomForTrucks));
-    return Array.from({ length: perDirection }, (_, index): Vehicle => {
+    return withTofuPickup(Array.from({ length: perDirection }, (_, index): Vehicle => {
       const drawn = kindFor(random());
       const kind = dealt[index] ?? drawn;
       const { laneOffset, slowestCruise, fastestCruise } = KINDS[kind];
@@ -137,6 +151,6 @@ export function createFleet(road: Road, seed: string): Vehicle[] {
         place: beforeRoute + (direction > 0 ? Math.max(place, CLEAR_START) : place),
         speed: slowestCruise, isBraking: false, isOnRoad: true, drift: 0,
       };
-    });
+    }));
   });
 }
