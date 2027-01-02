@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { ROUTES } from "../../content/catalog";
+import type { RouteSpec } from "./route";
 import { createRoad, EDGE_LINE_OFFSET, TARMAC_HALF_WIDTH } from "./road";
 
 const road = createRoad(ROUTES.get("bukit-kopi"));
@@ -127,7 +128,10 @@ test.each(ROUTES.all)("$id comes from somewhere and goes on after the finish, aw
   expect(closest(every(length + 5, end), every(0, length - 120))).toBeGreaterThan(40);
 });
 
-test.each(ROUTES.all)("neither end of $id can be seen along the road", (route) => {
+/** A circuit has no ends. Its own test checks that they meet. */
+const withEnds = ROUTES.all.filter(({ circuit }: RouteSpec) => !circuit);
+
+test.each(withEnds)("neither end of $id can be seen along the road", (route) => {
   const { at, start, end, length } = createRoad(route);
   const turnBetween = (from: number, to: number) => Math.abs(at(to).heading - at(from).heading);
   expect(turnBetween(start, 0)).toBeGreaterThan(1.3);

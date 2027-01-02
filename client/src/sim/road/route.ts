@@ -80,6 +80,15 @@ export interface Fork {
   gravel?: readonly Patch[];
 }
 
+/**
+ * A race track that comes back to its own start. Nobody else is on it, and there is open ground to run off on.
+ * The route ends a short straight before its start, and the road closes that gap by itself, so draw the lap to fit.
+ */
+export interface Circuit {
+  /** Metres from the centre line to the edge of the tarmac. */
+  halfWidth: number;
+}
+
 /** How the sky looks. "bright" has the sun high, and "overcast" is a closed grey sky that fits rain. */
 export type SkyKind = "sunrise" | "morning" | "bright" | "cloudy" | "overcast" | "dusk" | "sunset";
 
@@ -142,6 +151,7 @@ export interface RouteSpec {
   guidePosts?: boolean;
   stops: readonly Stop[];
   fork?: Fork;
+  circuit?: Circuit;
 }
 
 /** A flat place beside the road with a warung, or with the stall that has this model file. A side of 1 is right. */

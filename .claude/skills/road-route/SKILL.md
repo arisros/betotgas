@@ -27,6 +27,10 @@ Do not invent a fact. Say in the pull request which places are measured and whic
 5. **Look at it:** `npm run look -- <folder> <id> 100 700 1500`. Add `--clean` to hide the buttons.
 6. **Show the pictures** to the person who asked before opening a pull request.
 
+## A race track
+
+`npm run import-circuit -- <id> <OpenStreetMap way> <first metre>` in `client` imports a closed way and makes the lap end right behind its start. The route sets `circuit: { halfWidth }`, and `client/src/world/circuit.ts` draws the kerbs, fences and stands. Offsets in that file are real metres from the centre line.
+
 ## Landmarks
 
 - Find named places near the road with the Overpass API, then project each one onto the road to get its `s` and side. The highest point of the route should agree with the name of the pass.

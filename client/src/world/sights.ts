@@ -2,10 +2,11 @@ import * as THREE from "three";
 import type { Road } from "../sim/road/road";
 import { clearOfFork } from "./fork-view";
 import { facingRoad } from "./props";
+import { house } from "./houses";
 import { createJunctions } from "./junctions";
 import type { Terrain } from "./terrain";
 import { isAtJunction, isKeptClear } from "./town-stretch";
-import { SIGN_INDEX, SIGN_PIXELS, Shapes, house, random, roof, tree } from "./town";
+import { SIGN_INDEX, SIGN_PIXELS, Shapes, random, roof, tree } from "./town";
 
 /*
  * What stands where on the real road from Pujon to Batu, drawn from code so it adds nothing to the download.

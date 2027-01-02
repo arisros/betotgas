@@ -5,6 +5,7 @@ import { clearOfRoad, forkView } from "./fork-view";
 import { plantRoadside } from "./planting";
 import { facingRoad, mergeModels, STALL_OFFSET } from "./props";
 import { createVillage } from "./village";
+import { weathered } from "./weathered";
 import { createRoadSurface, type Terrain } from "./terrain";
 
 /** Metres before the fork leaves where its signboard stands, and how far left of the centre line. */
@@ -69,7 +70,7 @@ export function createFork(road: Road, terrain: Terrain, models: Models): THREE.
     const model = (stall && models.stalls.get(stall)) || models.warung;
     parts.push(mergeModels(view, [{ model, s, d: side * STALL_OFFSET, y: -0.1, turn: facingRoad(side) }]));
   }
-  parts.push(...createVillage(view, terrain, road));
+  parts.push(...createVillage(view, terrain, road).map(weathered));
   const arrow = fork.side < 0 ? "◀" : "▶";
   parts.push(
     board(road, fork.at - BOARD_LEAD, fork.side * BOARD_OFFSET, [

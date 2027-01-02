@@ -30,7 +30,7 @@ function rideFor(seconds: number, from: Partial<RideState>, throttle: number, gr
 function heldBack(engineSpeed: number, grade = 0): number {
   const before = { speed: kmh(50), engineSpeed };
   const after = rideFor(0.1, before, 0, grade);
-  return (before.speed - after.speed) / 0.1 - 9.81 * grade;
+  return (before.speed - after.speed) / 0.1 - 9.81 * (1 + 0.6 * Math.min(before.speed / 10, 1)) * grade;
 }
 
 test("the gearbox holds the engine at one speed while the bike gains road speed", () => {
@@ -161,4 +161,10 @@ test("between shifts the engine speed of a manual bike follows the road speed ex
 
 test("the sound and the gearbox agree on the idle and the limiter", () => {
   for (const { sound, tuning: { idleShare } } of BIKES.all) expect(idleShare).toBeCloseTo(sound.idleRpm / sound.limiterRpm, 2);
+});
+
+test("lets a hill be felt: the bike runs away downhill and loses speed uphill", () => {
+  const coasting = (grade: number) => rideFor(3, { speed: 12 }, 0, grade).speed;
+  expect(coasting(-0.1)).toBeGreaterThan(coasting(0) + 3);
+  expect(coasting(0.1)).toBeLessThan(coasting(0) - 3);
 });
