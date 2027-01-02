@@ -2,8 +2,8 @@ import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../road/r
 import { brakePower, DRY_ROAD, easedInBend, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
 import { bounceOffBarrier, fallDown, GRAVITY, slideDown, type Fall } from "./crash";
 import {
-  BITE_SECONDS, clutchKick, engineBrakingShare, fullDrive, hasClutch, isShiftingUp, kickGear, nextClutch, nextEffort, nextEngineSpeed, nextFreeEngineSpeed,
-  nextGear, nextShift,
+  BITE_SECONDS, clutchKick, engineBrakingShare, fullDrive, gearedDrive, hasClutch, isShiftingUp, kickGear, nextClutch, nextEffort,
+  nextEngineSpeed, nextFreeEngineSpeed, nextGear, nextShift, overRevDrag, pickedGear,
 } from "./engine";
 import type { BikeTuning } from "./tuning";
 
@@ -47,6 +47,8 @@ const DEEPEST_SLIDE = 1.6;
 const SLIDE_RESPONSE = 3;
 /** A braked rear wheel still follows the front, so its tail steps out slowly enough to be caught. */
 const BRAKED_REAR_RESPONSE = 0.7;
+/** In a wet bend a fitting gear makes the rear tyre slide a little, and only too low a gear loses it. */
+const ENGINE_ON_WHEEL = { ...REAR_WHEEL, wetUse: 1.05 };
 /** Metres per second a lost, locked rear drifts out of the bend for each radian of lean. */
 const LOCKED_REAR_DRIFT = 1.5;
 const RUNS_WIDE = 0.4;
@@ -116,6 +118,8 @@ export interface RideInput {
   isStanding: boolean;
   /** Holding the clutch lever in. A scooter has none and ignores it. */
   isClutchIn?: boolean;
+  /** The foot on the gear pedal: -1 presses for a lower gear and 1 lifts for a higher one. Left out while the bike shifts by itself. */
+  gearLever?: -1 | 0 | 1;
   /** Pushing the bike backwards with the feet, which works from a standstill with the throttle shut. */
   isBackingUp?: boolean;
 }
@@ -132,6 +136,8 @@ export interface RideState {
   engineSpeed: number;
   /** 0 is the first gear. A scooter stays there. */
   gear: number;
+  /** Where the rider's foot holds the gear pedal, so a held press is one gear. */
+  gearLever: number;
   /** Seconds left of the last gear change, below zero for a lower gear. Only for show, like `clutch`. */
   shift: number;
   /** 1 while the clutch lever is pulled in. */
@@ -196,7 +202,7 @@ const approach = (value: number, target: number, change: number) =>
 
 export function startingState(s = 10, d = LANE_CENTER): RideState {
   return {
-    s, d, heading: 0, speed: 0, acceleration: 0, engineSpeed: 0, gear: 0, shift: 0, clutch: 0, lean: 0, leanRate: 0,
+    s, d, heading: 0, speed: 0, acceleration: 0, engineSpeed: 0, gear: 0, gearLever: 0, shift: 0, clutch: 0, lean: 0, leanRate: 0,
     isClutchIn: false, biteSecondsLeft: 0, effort: 0,
     frontSlide: 0, rearSlide: 0, unsteadiness: 0, swayPhase: 0, frontGripUse: 0, rearGripUse: 0,
     frontHeat: 0, rearHeat: 0, frontLock: 0, rearLock: 0,
@@ -366,7 +372,10 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const effort = nextEffort(state.effort, throttle, STEP_SECONDS);
   const riddenGear = nextGear(state.gear, effort, speed, tuning);
   const keepsGear = isBiting || (state.wheelie > 0 && riddenGear < state.gear);
-  const gear = wantsKick ? kickGear(speed, tuning) : keepsGear ? state.gear : riddenGear;
+  const gearLever = input.gearLever ?? 0;
+  const isManual = input.gearLever !== undefined && hasClutch(tuning) && !state.finished;
+  const shiftedGear = wantsKick ? kickGear(speed, tuning) : keepsGear ? state.gear : riddenGear;
+  const gear = isManual ? pickedGear(state.gear, gearLever, state.gearLever, speed, tuning) : shiftedGear;
   const engineSpeed = isClutchIn
     ? nextFreeEngineSpeed(state.engineSpeed, throttle, STEP_SECONDS)
     : nextEngineSpeed(state.engineSpeed, gear, throttle, speed, point.grade, tuning, STEP_SECONDS, isBiting);
@@ -375,7 +384,8 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const sprinting = tuning.sprint ? throttle * state.standing : 0;
   const breath = clamp(state.breath + (sprinting > 0 ? -sprinting / SPRINT_SECONDS : 1 / REST_SECONDS) * STEP_SECONDS, 0, 1);
   const push = throttle * (1 + (tuning.sprint ?? 0) * state.standing * Math.min(state.breath / PANTING, 1));
-  const askedDrive = isFreewheeling ? 0 : push * fullDrive(speed, tuning);
+  const askedDrive = isFreewheeling ? 0 : push * (isManual ? gearedDrive(gear, speed, tuning) : fullDrive(speed, tuning));
+  const engineBraking = isFreewheeling ? 0 : engineBrakingShare(engineSpeed, throttle, speed, tuning) * tuning.engineBrake;
   const standing = approach(state.standing, input.isStanding ? 1 : 0, STEP_SECONDS / STANDING_SECONDS);
 
   const frontShare = frontIsUp ? 0 : FRONT_WEIGHT_SHARE;
@@ -391,7 +401,13 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   // The fingers ease off as the rider turns in, before the bike has followed.
   const steeredLean = Math.max(Math.abs(lean), Math.abs(targetLean));
   const frontBrake = easedInBend(frontLever * tuning.frontBrake * brakePower(state.frontHeat), { load: frontLoad, grip: frontGrip, cornering, lean: steeredLean, demandCost, roadGrip, lock: state.frontLock }, FRONT_WHEEL);
-  const rearBrake = easedInBend(rearLever * tuning.rearBrake * brakePower(state.rearHeat), { load: rearLoad, grip: rearGrip, cornering, lean: steeredLean, demandCost: 1, roadGrip, lock: state.rearLock }, REAR_WHEEL);
+  const rearTyre = { load: rearLoad, grip: rearGrip, cornering, lean: steeredLean, demandCost: 1, roadGrip, lock: state.rearLock };
+  const wheelDrag = isManual && !isFreewheeling
+    ? easedInBend(engineBraking, rearTyre, ENGINE_ON_WHEEL) + overRevDrag(engineSpeed, gear, speed, tuning)
+    : 0;
+  const askedRearBrake =rearLever * tuning.rearBrake * brakePower(state.rearHeat);
+  const easedRear = easedInBend(askedRearBrake + wheelDrag, rearTyre, REAR_WHEEL);
+  const rearBrake = Math.max(easedRear - wheelDrag, 0);
   const drive = tuning.hasTractionControl && roadGrip >= DRY_ROAD
     ? easedInBend(askedDrive, { load: rearLoad, grip: rearGrip, cornering, lean: steeredLean, demandCost: 1, roadGrip, lock: 0 }, REAR_WHEEL)
     : askedDrive;
@@ -399,7 +415,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const front = tyreForce(-frontBrake, frontLoad, {
     cornering, grip: frontGrip, lock: state.frontLock, sidewaysLoss: FRONT_WHEEL.sidewaysLoss, demandCost,
   });
-  const rear = tyreForce(drive - rearBrake, rearLoad, {
+  const rear = tyreForce(drive - rearBrake - wheelDrag, rearLoad, {
     cornering, grip: rearGrip, lock: state.rearLock, sidewaysLoss: REAR_WHEEL.sidewaysLoss,
   });
   // The brakes only hold a wheel that stands still, however hard they are pulled.
@@ -413,7 +429,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const rearWheel = -tuning.wheelbase / 2;
   const isGripping = rearGripUse < SLIDE_START;
   const isCaughtByRoad = isGripping && gripUnder(rearWheel) > gripUnder(rearWheel - speed * REGRIP_SECONDS);
-  const rearSlide = nextSlide(state.rearSlide, rearGripUse, rearBrake > drive && !isCaughtByRoad ? BRAKED_REAR_RESPONSE : SLIDE_RESPONSE);
+  const rearSlide = nextSlide(state.rearSlide, rearGripUse, rearBrake + wheelDrag > drive && !isCaughtByRoad ? BRAKED_REAR_RESPONSE : SLIDE_RESPONSE);
 
   const isLeaning = Math.abs(lean) > REAR_SLIDE_CRASH_LEAN;
   const rearFallSlide = isLeaning ? rearSlide : 0;
@@ -425,7 +441,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const looseDrag = surface === "verge" ? vergeDrag(speed, standing) : surface === "gravel" ? GRAVEL_DRAG : 0;
   const coasting =
     tuning.rollingDrag + tuning.airDrag * speed ** 2 * (1 + standing * (STANDING_AIR_DRAG - 1)) +
-    (isFreewheeling ? 0 : engineBrakingShare(engineSpeed, throttle, speed, tuning)) * tuning.engineBrake + looseDrag;
+    (isManual ? 0 : engineBraking) + looseDrag;
   // A phone shows no tilt, so a hill has to pull harder than it would to be felt. A rider's legs get no such extra.
   const slope = -GRAVITY * point.grade * Math.cos(state.heading)
     * (tuning.sprint ? 1 : 1 + (SLOPE_FELT - 1) * clamp(speed / SLOPE_FELT_FROM, 0, 1));
@@ -467,7 +483,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
     ...state,
     s, d, heading, lean, leanRate, frontSlide, rearSlide, unsteadiness, swayPhase, frontGripUse, rearGripUse,
     frontHeat, rearHeat, frontLock, rearLock,
-    speed: nextSpeed, engineSpeed, gear, shift, clutch, isClutchIn, biteSecondsLeft, effort,
+    speed: nextSpeed, engineSpeed, gear, gearLever, shift, clutch, isClutchIn, biteSecondsLeft, effort,
     acceleration: approach(state.acceleration, (nextSpeed - speed) / STEP_SECONDS, 60 * STEP_SECONDS),
     frontHeight: frontSpring.height, frontHeightRate: frontSpring.rate + landingRate,
     rearHeight: rearSpring.height, rearHeightRate: rearSpring.rate,

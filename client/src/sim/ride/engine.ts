@@ -29,6 +29,12 @@ const FULL_MOTOR_BRAKE_SPEED = 5;
 /** Engine speed at which the rider shifts. The gap between the two keeps the gearbox from hunting. */
 const SHIFT_UP = { cruising: 0.52, fullThrottle: 0.93 };
 const SHIFT_DOWN = { cruising: 0.38, fullThrottle: 0.78 };
+/** Share of the limiter from which the engine gives its full power. Below it a gear pulls evenly, so a tall one pulls weakly. */
+const FULL_POWER_FROM = 0.75;
+/** Share of the limiter over which the spark is cut. */
+const LIMITER_CUTS = { from: 0.98, fully: 1.02 };
+/** Metres per second squared for each whole share that the road turns the engine past the limiter. */
+const OVER_REV_DRAG = 14;
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
@@ -62,6 +68,13 @@ export function nextGear(gear: number, effort: number, speed: number, tuning: Bi
   if (!isLast && engineSpeedIn(gear) > SHIFT_UP.cruising + effort * (SHIFT_UP.fullThrottle - SHIFT_UP.cruising)) return gear + 1;
   if (gear > 0 && engineSpeedIn(gear - 1) < SHIFT_DOWN.cruising + effort * (SHIFT_DOWN.fullThrottle - SHIFT_DOWN.cruising)) return gear - 1;
   return gear;
+}
+
+/** The gear after the rider's foot moves the pedal from `heldBefore` to `lever`. Each press is one gear, and a stop ends in first. */
+export function pickedGear(gear: number, lever: number, heldBefore: number, speed: number, { gearSpeeds }: BikeTuning): number {
+  if (speed < STALL_SPEED) return 0;
+  const isPress = lever !== 0 && lever !== heldBefore;
+  return isPress ? clamp(gear + Math.sign(lever), 0, gearSpeeds.length - 1) : gear;
 }
 
 /** Seconds left of the last gear change, above zero for a higher gear and below it for a lower one. */
@@ -138,6 +151,19 @@ export function kickGear(speed: number, tuning: BikeTuning): number {
 export function engineBrakingShare(engineSpeed: number, throttle: number, speed: number, tuning: BikeTuning): number {
   if (tuning.isElectric) return (1 - throttle) * clamp(speed / FULL_MOTOR_BRAKE_SPEED, 0, 1);
   return clutchIsOpen(speed, tuning) ? 0 : (1 - throttle) * engineSpeed;
+}
+
+/** Metres per second squared that too low a gear drags the rear wheel back, on top of the usual engine braking. */
+export function overRevDrag(engineSpeed: number, gear: number, speed: number, { gearSpeeds }: BikeTuning): number {
+  return Math.max(speed / gearSpeeds[gear]! - 1, 0) * OVER_REV_DRAG * engineSpeed;
+}
+
+/** Metres per second squared at full throttle in a picked gear. */
+export function gearedDrive(gear: number, speed: number, tuning: BikeTuning): number {
+  const revs = speed / tuning.gearSpeeds[gear]!;
+  const pull = tuning.power / (Math.max(revs, FULL_POWER_FROM) * tuning.gearSpeeds[gear]!);
+  const spark = clamp((LIMITER_CUTS.fully - revs) / (LIMITER_CUTS.fully - LIMITER_CUTS.from), 0, 1);
+  return Math.min(tuning.maxDrive, pull) * spark;
 }
 
 /** Metres per second squared at full throttle. An electric motor pulls hardest from a standstill and is spent at its top speed. */
