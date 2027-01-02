@@ -8,7 +8,7 @@
   "scope": "/",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
-  "background_color": "#1c1416",
+  "background_color": "#e4361f",
   "theme_color": "#1c1416",
   "categories": ["games"],
   "icons": [

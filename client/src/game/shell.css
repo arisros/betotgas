@@ -1,7 +1,7 @@
 :root {
   /* Night asphalt: behind text. */
   --asphalt: #1c1416;
-  /* Tank red: the start button and the open throttle, nothing else. */
+  /* Tank red: the start button, the open throttle and progress. */
   --tank: #e4361f;
   --on-tank: #fff4e6;
   /* Headlight cream: text, and the option that is chosen. */
@@ -93,9 +93,10 @@ h2 { font: italic 800 clamp(2.6rem, 9vw, 3.8rem) / 0.95 var(--display); letter-s
   position: fixed;
   inset: 0 auto 0 0;
   width: min(100%, 440px);
-  padding: var(--top) 24px var(--bottom) var(--left);
+  padding: var(--top) 18px var(--bottom) var(--left);
   overflow-y: auto;
   touch-action: pan-y;
+  background: var(--asphalt);
 }
 #corner { position: fixed; top: var(--top); right: var(--right); display: none; flex-wrap: wrap; justify-content: end; gap: 8px; }
 #corner > * { order: 1; border-radius: 24px; }
@@ -137,35 +138,45 @@ body:is([data-screen="menu"], [data-screen="lobby"]) #corner { display: flex; }
 .panel {
   inset: 0 auto 0 0;
   width: min(100%, 460px);
-  padding: var(--top) 64px var(--bottom) max(28px, env(safe-area-inset-left));
+  padding: var(--top) 28px var(--bottom) max(28px, env(safe-area-inset-left));
   align-content: safe center;
   gap: 12px;
-  background: linear-gradient(90deg, rgb(28 20 22 / 0.92) 62%, transparent);
+  background: var(--asphalt);
 }
 
 body[data-screen="loading"] #menu {
   inset: 0;
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 26px;
-  background: radial-gradient(circle at 50% 42%, rgb(228 54 31 / 0.16), transparent 60%), var(--asphalt);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0;
+  background: var(--tank);
 }
-body[data-screen="loading"] h1 img { width: min(78vw, 460px); height: auto; }
-#loading { display: grid; justify-items: center; gap: 12px; text-align: center; }
-/* A road that fills with its centre line. */
-#loading-road {
-  width: min(70vw, 340px);
-  height: 16px;
-  border-radius: 8px;
-  background:
-    linear-gradient(var(--tank), var(--tank)) 0 0 / var(--loaded, 0%) 100% no-repeat,
-    rgb(255 233 207 / 0.28);
-  -webkit-mask: linear-gradient(#000 0 0) top / 100% 2px no-repeat, linear-gradient(#000 0 0) bottom / 100% 2px no-repeat, repeating-linear-gradient(90deg, #000 0 16px, transparent 16px 26px) center / 100% 4px no-repeat;
-  mask: linear-gradient(#000 0 0) top / 100% 2px no-repeat, linear-gradient(#000 0 0) bottom / 100% 2px no-repeat, repeating-linear-gradient(90deg, #000 0 16px, transparent 16px 26px) center / 100% 4px no-repeat;
+/* In one colour, because the red of the logo is the background here. */
+body[data-screen="loading"] h1 {
+  place-self: center;
+  width: min(74vw, 560px, 130vh);
+  background: var(--on-tank);
+  -webkit-mask: url("/logo.svg") center / contain no-repeat;
+  mask: url("/logo.svg") center / contain no-repeat;
 }
+body[data-screen="loading"] h1 img { visibility: hidden; }
+#loading { --loaded: 0%; color: var(--on-tank); font: 600 1.3rem/1.2 var(--display); }
+#loading:not(:has(p)) { padding: 20px var(--right) calc(var(--bottom) + 20px) var(--left); text-align: center; }
+/* The number rides along the road below it. */
+#loading p {
+  position: relative;
+  left: var(--loaded);
+  display: inline-grid;
+  justify-items: end;
+  padding: 0 var(--right) 6px var(--left);
+  transform: translateX(calc(-1 * var(--loaded)));
+  white-space: nowrap;
+}
+#loading b { font: italic 800 clamp(4rem, 20vh, 7rem) / 0.86 var(--display); font-variant-numeric: tabular-nums; }
+#loading-road { --dashes: repeating-linear-gradient(90deg, var(--on-tank) 0 44px, transparent 0 74px); position: relative; height: clamp(64px, 20vh, 150px); background: var(--asphalt); }
+#loading-road::before, #loading-road::after { content: ""; position: absolute; top: calc(50% - 5px); left: 0; width: 100%; height: 10px; background: var(--dashes); opacity: 0.2; }
+#loading-road::after { width: var(--loaded); opacity: 1; }
 body:not([data-screen="loading"]) #loading { display: none; }
 body:is([data-screen="ride"], [data-screen="pause"], [data-screen="finish"]) #menu { display: none; }
 body:is([data-screen="ride"], [data-screen="pause"], [data-screen="finish"]) #hud { display: block; }
@@ -210,7 +221,6 @@ body:not([data-screen="loading"]) h1 {
     max-height: calc(100% - 150px);
     padding: 16px 16px var(--bottom);
     border-radius: 18px 18px 0 0;
-    background: rgb(28 20 22 / 0.94);
   }
   body:not([data-screen="loading"]) h1 { width: 184px; }
   #corner { max-width: calc(100% - 212px); }
@@ -222,7 +232,7 @@ body:not([data-screen="loading"]) h1 {
     inset: auto 0 0;
     width: 100%;
     max-height: 100%;
-    padding: 72px 20px var(--bottom);
-    background: linear-gradient(0deg, rgb(28 20 22 / 0.94) 76%, transparent);
+    padding: 20px 20px var(--bottom);
+    border-radius: 18px 18px 0 0;
   }
 }

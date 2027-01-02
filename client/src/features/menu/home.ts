@@ -75,7 +75,7 @@ export function createHome({ profile, road }: Game, events: HomeEvents): Home {
       alone.setAttribute("aria-label", share === null ? "Gas sendiri" : "Motor masih download");
     },
     showInvitation(roomCode) {
-      together.textContent = roomCode ? `Masuk ${roomCode}` : "Bareng";
+      together.textContent = roomCode ? `Masuk ${roomCode}` : "Touring";
       together.classList.toggle("primary", roomCode !== null);
       alone.classList.toggle("primary", roomCode === null);
     },

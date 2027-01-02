@@ -4,6 +4,14 @@
 #restart, #exit { order: 2; }
 #pause-menu { grid-template-columns: minmax(0, 1fr); gap: 0; overflow-y: auto; touch-action: pan-y; }
 body[data-screen="pause"] #pause-menu { display: grid; }
+/* The picture moves aside, so the bike stands in the middle of what the menu leaves free. */
+body[data-screen="pause"] { --menu-width: min(54vw, 420px); }
+body[data-screen="pause"] #pause-menu { width: var(--menu-width); }
+body[data-screen="pause"] #view { transform: translateX(calc(var(--menu-width) / 2)); }
+@media (max-width: 600px) and (min-height: 461px) {
+  body[data-screen="pause"] #pause-menu { width: 100%; }
+  body[data-screen="pause"] #view { transform: translateY(-20vh); }
+}
 #pause-route { font: 600 1.25rem/1.2 var(--display); }
 #pause-menu > .primary { margin: 12px 0 8px; min-height: 60px; }
 /* A plain list, so the red button is the one that stands out. */

@@ -1,6 +1,6 @@
 #lobby { display: none; gap: 14px 24px; }
 body[data-screen="lobby"] #lobby { display: grid; }
-body[data-screen="lobby"] #menu { padding-top: calc(var(--top) + 64px); background: linear-gradient(90deg, rgb(28 20 22 / 0.94) 88%, transparent); }
+body[data-screen="lobby"] #menu { padding-top: calc(var(--top) + 74px); }
 body[data-screen="lobby"] #menu > :not(h1, #lobby) { display: none; }
 body[data-screen="lobby"] #hud { display: block; }
 body[data-screen="lobby"] #hud > :not(#notice) { display: none; }
@@ -37,7 +37,7 @@ body[data-screen="lobby"] #hud > :not(#notice) { display: none; }
 #lobby ol:has(li:nth-child(5)) small { display: none; }
 
 @media (max-height: 460px) {
-  body[data-screen="lobby"] #menu { width: 100%; padding: var(--top) var(--right) var(--bottom) var(--left); background: rgb(28 20 22 / 0.9); }
+  body[data-screen="lobby"] #menu { width: 100%; padding: var(--top) var(--right) var(--bottom) var(--left); }
   body[data-screen="lobby"] #menu > h1 { display: none; }
   #lobby { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
   /* The settings button stands in that corner. */
@@ -55,5 +55,5 @@ body[data-screen="lobby"] #hud > :not(#notice) { display: none; }
   body[data-screen="lobby"] #notice { top: calc(var(--top) + 6px); left: auto; right: calc(var(--right) + 60px); transform: none; font-size: 1.05rem; }
 }
 @media (max-width: 600px) and (min-height: 461px) {
-  body[data-screen="lobby"] #menu { padding-top: 16px; background: rgb(28 20 22 / 0.94); }
+  body[data-screen="lobby"] #menu { padding-top: 16px; }
 }

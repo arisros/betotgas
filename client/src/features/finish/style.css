@@ -3,10 +3,9 @@ body[data-screen="finish"] #finish {
   display: grid;
   inset: 0 0 0 auto;
   width: min(48%, 420px);
-  padding: var(--top) var(--right) var(--bottom) 44px;
+  padding: var(--top) var(--right) var(--bottom) 24px;
   align-content: safe center;
   gap: 10px;
-  background: linear-gradient(270deg, rgb(28 20 22 / 0.92) 80%, transparent);
   visibility: hidden;
   opacity: 0;
   transform: translateX(40px);
@@ -27,7 +26,7 @@ body.is-parked[data-screen="finish"] #finish { visibility: visible; opacity: 1; 
 
 @media (max-height: 460px) {
   body[data-screen="finish"] #finish { grid-template-columns: 1fr 1fr; gap: 6px 8px; }
-  #finish > :is(h2, p, dl, #again), #finish-points { grid-column: 1 / -1; }
+  #finish > :is(p, dl, #again), #finish-points { grid-column: 1 / -1; }
   #finish > h2 { grid-column: 1; }
   #finish > #finish-route { grid-column: 2; justify-self: end; align-self: center; }
   #finish dl { grid-template-columns: repeat(4, auto); margin: 0 0 2px; gap: 4px 12px; }
@@ -41,8 +40,7 @@ body.is-parked[data-screen="finish"] #finish { visibility: visible; opacity: 1; 
     inset: auto 0 0;
     width: 100%;
     max-height: 100%;
-    padding: 60px 24px var(--bottom);
-    background: linear-gradient(0deg, rgb(28 20 22 / 0.94) 76%, transparent);
+    padding: 20px 20px var(--bottom);
     transform: translateY(40px);
   }
 }
