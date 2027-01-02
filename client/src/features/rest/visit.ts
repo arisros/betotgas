@@ -16,6 +16,12 @@ export interface Moment extends RestPlace {
   isSettled: boolean;
 }
 
+/** Seconds over which the picture or a rider goes away, and comes back. */
+export const FADE_SECONDS = 0.6;
+
+/** From 0 for gone to 1, while a rider gets off and again while they change from the bike to their place. */
+export const presenceAt = (seconds: number): number => Math.min(seconds / FADE_SECONDS, Math.abs(seconds - SETTLED_SECONDS) / FADE_SECONDS, 1);
+
 /** The pose 0 takes in the view, and every other one is for the picture. */
 export const isPosing = ({ pose }: Guest) => pose > 0;
 

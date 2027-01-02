@@ -18,6 +18,9 @@ const LONGEST_REST = 86_400;
 
 const isWholeBelow = (value: unknown, limit: number): value is number => Number.isInteger(value) && Number(value) >= 0 && Number(value) < limit;
 
+/** Number of the spot that the leader calls everybody to. */
+export const readCall = (data: unknown, spots: readonly RestSpot[]): number | null => (isWholeBelow(data, spots.length) ? data : null);
+
 /** Messages come from other phones, so nothing in them is trusted. */
 export function readGuest(data: unknown, spots: readonly RestSpot[]): Guest | null {
   if (typeof data !== "object" || data === null) return null;
@@ -30,6 +33,10 @@ export function readGuest(data: unknown, spots: readonly RestSpot[]): Guest | nu
 /** Who rests where, by player id. */
 export class Party {
   private readonly known = new Map<number, Guest & { heardAt: number }>();
+
+  get isEmpty(): boolean {
+    return this.known.size === 0;
+  }
 
   hear(id: number, guest: Guest | null, now: number): void {
     if (guest) this.known.set(id, { ...guest, heardAt: now });
@@ -56,6 +63,14 @@ export function freePlace(guests: Iterable<Guest>, spot: number): number {
   const taken = new Set([...guests].filter((guest) => guest.spot === spot).map(({ place }) => place));
   for (let place = 0; place < REST_PLACES; place++) if (!taken.has(place)) return place;
   return 0;
+}
+
+/** A place for each rider who arrives in the same moment. Every phone counts the same way, so no two pick one. */
+export function placeInOrder(ownId: number, riders: Iterable<number>, guests: ReadonlyMap<number, Guest>, spot: number): number {
+  const taken = new Set([...guests].filter(([id, guest]) => id !== ownId && guest.spot === spot).map(([, { place }]) => place));
+  const free = Array.from({ length: REST_PLACES }, (_, place) => place).filter((place) => !taken.has(place));
+  const arriving = [...new Set([...riders, ownId])].filter((id) => id === ownId || guests.get(id)?.spot !== spot).sort((a, b) => a - b);
+  return free[arriving.indexOf(ownId)] ?? 0;
 }
 
 /** Two riders can take one place in the same moment. The one with the higher id moves on. */

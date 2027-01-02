@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROUTES } from "../../content/catalog";
 import { REST_PLACES, restSpots } from "../../sim/road/rest-spots";
 import { createRoad } from "../../sim/road/road";
-import { momentOf, SETTLED_SECONDS } from "./visit";
+import { momentOf, presenceAt, SETTLED_SECONDS } from "./visit";
 
 const touring = ROUTES.all.filter((route) => !route.circuit);
 
@@ -30,4 +30,9 @@ describe.each(touring.map((route) => [route.id, route] as const))("a visit on %s
       expect(posing).toMatchObject({ s: spot.places[place]!.picture.s, d: spot.places[place]!.picture.d, rest: { act: "picture" } });
     }
   });
+});
+
+it("hides a rider only while they get off and while they change places", () => {
+  for (const hidden of [0, SETTLED_SECONDS]) expect(presenceAt(hidden)).toBe(0);
+  for (const seen of [1, SETTLED_SECONDS - 1, SETTLED_SECONDS + 1, 500]) expect(presenceAt(seen)).toBe(1);
 });

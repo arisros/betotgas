@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { ROUTES } from "../../content/catalog";
 import { restSpots } from "../../sim/road/rest-spots";
 import { createRoad } from "../../sim/road/road";
-import { freePlace, mustMove, Party, readGuest } from "./party";
+import { freePlace, mustMove, Party, placeInOrder, readCall, readGuest } from "./party";
 
 const spots = restSpots(createRoad(ROUTES.get("puncak")));
 const guest = (place: number, spot = 0) => ({ spot, place, seconds: 0, pose: 0 });
@@ -31,4 +31,21 @@ test("everyone gets a place of their own, and the lower id keeps one that two to
   const both = new Map([[1, guest(0)], [6, guest(0)]]);
   expect(mustMove(6, guest(0), both)).toBe(true);
   expect(mustMove(1, guest(0), both)).toBe(false);
+});
+
+test("riders who arrive together all get another place, in any order of arrival", () => {
+  const riders = [7, 2, 9, 4];
+  const resting = new Map([[2, guest(1)]]);
+  const arriving = [4, 7, 9];
+  const together = arriving.map((id) => placeInOrder(id, riders, resting, 0));
+  expect(together).toEqual([0, 2, 3]);
+  const oneByOne = new Map(resting);
+  for (const id of arriving) oneByOne.set(id, guest(placeInOrder(id, riders, oneByOne, 0)));
+  expect(new Set([...oneByOne.values()].map(({ place }) => place)).size).toBe(4);
+  expect(placeInOrder(4, riders, new Map([[2, guest(0, 1)]]), 0)).toBe(1);
+});
+
+test("a call is only for a spot that this route has", () => {
+  expect(readCall(0, spots)).toBe(0);
+  for (const broken of [null, "0", -1, 0.5, spots.length, {}]) expect(readCall(broken, spots)).toBeNull();
 });
