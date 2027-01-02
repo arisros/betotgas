@@ -14,9 +14,9 @@ const range = (random: Random, low: number, high: number) => low + random() * (h
 /** Mostly the green of the plant, with a few young yellow leaves and old brown ones. */
 function leafColor(random: Random, hue: number, light: number): [hue: number, saturation: number, light: number] {
   const age = random();
-  if (age < 0.025) return [range(random, 30, 44), 45, light * 0.95];
-  if (age < 0.12) return [range(random, 56, 68), 52, light * 1.22];
-  return [hue + range(random, -10, 10), range(random, 36, 52), light + range(random, -4, 4)];
+  if (age < 0.012) return [range(random, 30, 44), 38, light * 0.9];
+  if (age < 0.07) return [range(random, 64, 76), 42, light * 1.15];
+  return [hue + range(random, -9, 9), range(random, 27, 42), light + range(random, -4, 4)];
 }
 
 /** A pointed leaf along +x, folded on a pale midrib, so one half catches more light than the other. */
@@ -45,7 +45,8 @@ function leaf(
   context.stroke();
   context.lineWidth = Math.max(length * 0.014, 0.6);
   context.beginPath();
-  for (let vein = 1; vein < 4; vein++) {
+  // Side veins on a small leaf would be thinner than a pixel.
+  if (length > 30) for (let vein = 1; vein < 4; vein++) {
     for (const side of [-1, 1]) {
       context.moveTo(length * vein * 0.2, bend * vein * 0.1);
       context.lineTo(length * (vein * 0.2 + 0.18), side * wide * 0.5 + bend * vein * 0.25);
@@ -85,8 +86,8 @@ function cluster(hue: number, dark: number, bunches: number, length: readonly [n
       context.quadraticCurveTo(middle, y, x, y);
       context.stroke();
       // Leaves near the top and the front get more of the sun.
-      const light = dark + depth * 16 + (1 - y / size) * 9;
-      for (let index = 0; index < 7; index++) {
+      const light = dark + depth ** 1.6 * 19 + (1 - y / size) * 8;
+      for (let index = 0; index < 8; index++) {
         leaf(
           context, random, x, y, turn + range(random, -2.2, 2.2), range(random, ...length) * size, width,
           leafColor(random, hue, light),
@@ -105,7 +106,7 @@ const grass: Draw = (context, size, random) => {
     blade(
       context, x, size, x + lean * 0.2, size - height * 0.75, x + lean, size - height * range(random, 0.75, 1),
       range(random, 0.018, 0.036) * size,
-      hsl(dry ? range(random, 42, 56) : range(random, 70, 98), dry ? 42 : range(random, 38, 55), range(random, 22, 34) + (index / 70) * 16),
+      hsl(dry ? range(random, 42, 56) : range(random, 78, 104), dry ? 36 : range(random, 30, 46), range(random, 15, 26) + (index / 70) * 17),
     );
   }
   // A seed head here and there.
@@ -250,7 +251,7 @@ const bamboo: Draw = (context, size, random) => {
     const x = middle + range(random, -0.36, 0.36) * size * Math.sin(Math.PI * Math.min(down * 0.75 + 0.12, 1));
     const lean = (middle - x) / size + range(random, -0.45, 0.45);
     leaf(context, random, x, down * size * 0.8, Math.PI / 2 + lean, range(random, 0.13, 0.2) * size, 0.11,
-      leafColor(random, 82, 20 + (index / 150) * 20));
+      leafColor(random, 92, 11 + (index / 150) ** 1.4 * 21));
   }
   context.clearRect(0, 0, stem * 1.2, size);
   for (let y = 0; y < size; y += size / 16) {
@@ -265,16 +266,14 @@ const bamboo: Draw = (context, size, random) => {
 
 /** Pale, because the field gives every tuft its own green or yellow. */
 const rice: Draw = (context, size, random) => {
-  for (let index = 0; index < 60; index++) {
-    const x = range(random, 0.4, 0.6) * size;
-    const lean = range(random, -0.38, 0.38) * size;
-    const top = size * range(random, 0.08, 0.4);
-    blade(context, x, size, x + lean * 0.3, top * 0.6, x + lean, top + Math.abs(lean) * 0.5, size * 0.026,
-      hsl(range(random, 62, 88), 30, range(random, 58, 88)));
-  }
-  for (let index = 0; index < 46; index++) {
-    leaf(context, random, range(random, 0.18, 0.82) * size, range(random, 0.14, 0.42) * size, range(random, 1, 2.1),
-      size * 0.05, 0.22, [48, 60, 74]);
+  const blades = 84;
+  for (let index = 0; index < blades; index++) {
+    const x = range(random, 0.36, 0.64) * size;
+    const lean = range(random, -0.42, 0.42) * size;
+    const top = size * range(random, 0.03, 0.42);
+    // Dark at the back of the tuft, and light on the blades in front.
+    blade(context, x, size, x + lean * 0.25, top * 0.7, x + lean, top + Math.abs(lean) * 0.35, size * 0.02,
+      hsl(range(random, 66, 90), 26, 34 + (index / blades) * 38 + range(random, -6, 8)));
   }
 };
 
@@ -310,8 +309,8 @@ const teaShoots: Draw = (context, size, random) => {
 };
 
 const DRAWINGS = {
-  tree: { draw: cluster(90, 17, 44, [0.075, 0.125], 0.3), size: 512 },
-  bush: { draw: cluster(80, 20, 52, [0.065, 0.105], 0.36), size: 512 },
+  tree: { draw: cluster(95, 11, 120, [0.045, 0.075], 0.27), size: 512 },
+  bush: { draw: cluster(90, 10, 120, [0.042, 0.075], 0.3), size: 512 },
   needles: { draw: needles, size: 512 },
   grass: { draw: grass, size: 256 },
   fern: { draw: fern, size: 256 },
@@ -319,7 +318,7 @@ const DRAWINGS = {
   palm: { draw: palmFrond, size: 256 },
   taro: { draw: taroLeaf, size: 256 },
   bamboo: { draw: bamboo, size: 256 },
-  rice: { draw: rice, size: 128 },
+  rice: { draw: rice, size: 256 },
   maize: { draw: maize, size: 256 },
   teaShoots: { draw: teaShoots, size: 256 },
 };
@@ -385,6 +384,42 @@ function bleed(data: Uint8ClampedArray): void {
   for (let at = 0; at < data.length; at += 4) if (data[at + 3]! < 200) data.set(average, at);
 }
 
+function leafData(data: Uint8ClampedArray<ArrayBuffer>, size: number): Level[] {
+  bleed(data);
+  return mipLevels({ data, width: size, height: size });
+}
+
+function alphaTexture(data: Uint8ClampedArray<ArrayBuffer>, size: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.mipmaps = leafData(data, size);
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.flipY = true;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** A square picture of leaves from a file, clear until it has arrived. */
+export function photoTexture(url: string, size: number): THREE.DataTexture {
+  const texture = alphaTexture(new Uint8ClampedArray(size * size * 4), size);
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0, size, size);
+    const data = new Uint8ClampedArray(context.getImageData(0, 0, size, size).data);
+    texture.mipmaps = leafData(data, size);
+    texture.image = { data, width: size, height: size };
+    texture.needsUpdate = true;
+  };
+  image.src = url;
+  return texture;
+}
+
 const textures = new Map<LeafKind, THREE.DataTexture>();
 
 /** Drawn once, from fixed random numbers, so every rider sees the same leaves. */
@@ -400,17 +435,7 @@ export function leafTexture(kind: LeafKind): THREE.DataTexture {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 2 ** 32;
   });
-  const data = new Uint8ClampedArray(context.getImageData(0, 0, size, size).data);
-  bleed(data);
-  const texture = new THREE.DataTexture(data, size, size);
-  texture.mipmaps = mipLevels({ data, width: size, height: size });
-  texture.generateMipmaps = false;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.flipY = true;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
+  const texture = alphaTexture(new Uint8ClampedArray(context.getImageData(0, 0, size, size).data), size);
   textures.set(kind, texture);
   return texture;
 }

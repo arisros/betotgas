@@ -38,7 +38,7 @@ use tower_http::{
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
 };
-pub use voice::open_voice;
+pub use voice::{carry_rides, open_voice};
 
 const SNAPSHOT_INTERVAL: Duration = Duration::from_millis(100);
 const ONE_YEAR_CACHE: &str = "public, max-age=31536000, immutable";
@@ -86,6 +86,10 @@ pub fn app(
             "/api/voice",
             post(voice::join).layer(DefaultBodyLimit::max(voice::MAX_OFFER_BYTES)),
         )
+        .route(
+            "/api/ride",
+            post(voice::join_ride_lane).layer(DefaultBodyLimit::max(voice::MAX_OFFER_BYTES)),
+        )
         .nest("/api", progress::routes(progress))
         .nest("/assets", hashed_assets)
         .fallback_service(pages)
@@ -119,8 +123,8 @@ pub async fn send_snapshots(rooms: SharedRooms) {
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         ticks.tick().await;
-        rooms
-            .lock()
-            .broadcast_snapshots(started.elapsed().as_millis() as u32);
+        let mut rooms = rooms.lock();
+        rooms.settle_leads(Instant::now());
+        rooms.broadcast_snapshots(started.elapsed().as_millis() as u32);
     }
 }

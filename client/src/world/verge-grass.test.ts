@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { beforeAll, expect, test, vi } from "vitest";
-import { createRoad, TARMAC_HALF_WIDTH } from "../sim/road/road";
+import { BARRIER_OFFSET, createRoad, TARMAC_HALF_WIDTH } from "../sim/road/road";
 import type { RouteSpec } from "../sim/road/route";
-import { VergeGrass } from "./verge-grass";
+import { GRASS_CLUMPS, SEEDING_GRASS, VergeGrass } from "./verge-grass";
 
 const route: RouteSpec = {
   id: "test", name: "Test", startHeight: 0, segments: [[400, 0]], slope: { average: 0, waves: [] },
@@ -26,6 +26,7 @@ beforeAll(() => {
       : () => undefined,
     set: () => true,
   });
+  vi.stubGlobal("Image", class {});
   vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
 });
 
@@ -52,4 +53,11 @@ test("the lighter version has far less grass, still on both sides", () => {
   const left = tufts(grass).filter(({ x }) => x < 0).length;
   expect(left / grass.mesh.count).toBeGreaterThan(0.35);
   expect(left / grass.mesh.count).toBeLessThan(0.65);
+});
+
+test.each([GRASS_CLUMPS, SEEDING_GRASS])("$name stays behind the rail", (growth) => {
+  const clumps = new VergeGrass(road, growth);
+  clumps.update(20, true);
+  expect(clumps.mesh.count).toBeGreaterThan(0);
+  expect(Math.min(...tufts(clumps).map(({ x }) => Math.abs(x)))).toBeGreaterThanOrEqual(BARRIER_OFFSET);
 });

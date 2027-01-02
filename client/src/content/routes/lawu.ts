@@ -1,5 +1,6 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/lawu";
+import { shop } from "../shops";
 
 export default {
   id: "lawu",
@@ -19,9 +20,14 @@ export default {
     { s: 214, name: "Gondosuli" }, { s: 535, name: "Embun Lawu" }, { s: 3015, name: "Cemoro Kandang" },
     { s: 3218, name: "Batas Jateng-Jatim" }, { s: 3724, name: "Cemoro Sewu" },
   ],
-  buildings: [{
-    model: "gerbang_cemoro_sewu", s: 3724, d: -23.5, turn: -0.6, height: 0.6, radius: 7.5,
-  }],
+  buildings: [
+    { model: "gerbang_cemoro_sewu", s: 3724, d: -23.5, turn: -0.6, height: 0.6, radius: 7.5 },
+    // Shops of the roadside.
+    shop("pecel", 90, 1), shop("pecel", 411, -1), shop("indomart", 711, -1),
+    shop("mbg", 1011, -1), shop("pecel", 1311, -1), shop("padang", 1611, -1),
+    shop("indomart", 2124, -1), shop("mbg", 2478, -1), shop("pecel", 2778, 1),
+    shop("padang", 3135, -1), shop("indomart", 3477, -1),
+  ],
   speedBumps: [],
   gravel: [
     { s: 197, d: -2.6, length: 14, width: 1.2 }, { s: 541, d: -2.6, length: 14, width: 1.2 },

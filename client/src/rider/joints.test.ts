@@ -212,6 +212,18 @@ const gesturing = (footDown: number, wave = 0, waveSwing = 0, standing = 0, lean
   ({ ...poseAt(standing, 0, lean), posture: { tuck: 0, sway: 0, lift: 0, hang: 0, nod: 0, gesture: { footDown, stride: 0, strideLift: 0, wave, waveSwing } } });
 const BALL_OF_LEFT_FOOT = at(-0.165, 0.38, -0.22);
 
+test("a seated rider keeps the elbows bent, not locked out", () => {
+  const joints = new Joints(REST);
+  for (const lean of [0, 0.5]) {
+    joints.solve(gesturing(0, 0, 0, 0, lean));
+    for (const side of SIDES) {
+      const elbow = joints.position[`lower_arm_${side}`];
+      const bend = joints.position[`upper_arm_${side}`].clone().sub(elbow).angleTo(joints.position[`hand_${side}`].clone().sub(elbow));
+      expect(THREE.MathUtils.radToDeg(bend), `${side} lean ${lean}`).toBeLessThan(120);
+    }
+  }
+});
+
 test("the left foot stands on the road at a stop, also on a leaning bike, and the right one stays on its rest", () => {
   const joints = new Joints(REST);
   for (const lean of [-0.15, 0, 0.15]) {

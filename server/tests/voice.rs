@@ -8,7 +8,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use betotgas_server::{
-    Monitor, ProgressApi, SharedRooms, app, monitor_page, open_voice, watch_voice,
+    Monitor, ProgressApi, SharedRooms, app, carry_rides, monitor_page, open_voice, send_snapshots,
+    watch_voice,
 };
 use futures_util::{SinkExt, StreamExt};
 use squadline::Voice;
@@ -44,8 +45,10 @@ async fn start(has_voice: bool) -> Game {
         .map_or_else(SharedRooms::default, SharedRooms::with_voice);
     let monitor = Monitor::default();
     if let Some(voice) = &voice {
+        tokio::spawn(carry_rides(voice.clone(), rooms.clone()));
         tokio::spawn(watch_voice(voice.clone(), monitor.clone(), rooms.clone()));
     }
+    tokio::spawn(send_snapshots(rooms.clone()));
     let page = monitor_page(monitor.clone(), rooms.clone());
     let service = app(Path::new("missing"), rooms, ProgressApi::default(), monitor);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -72,7 +75,7 @@ async fn watch(game: &Game) -> serde_json::Value {
 /// Joins the room and gives the welcome message.
 async fn enter(game: &Game) -> (Socket, serde_json::Value) {
     let (mut socket, _) = connect_async(&game.address).await.unwrap();
-    let join = r##"{"type":"join","version":3,"route":"bukit-kopi","name":"A","color":"#d8342b","bike":"matic","outfit":"touring","plate":""}"##;
+    let join = r##"{"type":"join","version":4,"route":"bukit-kopi","name":"A","color":"#d8342b","bike":"matic","outfit":"touring","plate":""}"##;
     socket.send(Message::text(join)).await.unwrap();
     let welcome = timeout(Duration::from_secs(2), socket.next()).await;
     let welcome = welcome.unwrap().unwrap().unwrap().into_text().unwrap();
@@ -80,7 +83,11 @@ async fn enter(game: &Game) -> (Socket, serde_json::Value) {
 }
 
 async fn ask(game: &Game, token: &str, offer: String) -> (StatusCode, String) {
-    let request = Request::post("/api/voice")
+    ask_at("/api/voice", game, token, offer).await
+}
+
+async fn ask_at(path: &str, game: &Game, token: &str, offer: String) -> (StatusCode, String) {
+    let request = Request::post(path)
         .header("authorization", format!("Bearer {token}"))
         .body(Body::from(offer))
         .unwrap();
@@ -105,6 +112,24 @@ fn offer() -> String {
     let address = "127.0.0.1:9".parse().unwrap();
     let protocol = str0m::net::Protocol::Udp;
     rider::Rider::new(protocol, address, 4, std::time::Instant::now()).1
+}
+
+/// What a browser makes without any sound.
+fn offer_data() -> String {
+    let mut rtc = str0m::Rtc::builder().build(std::time::Instant::now());
+    let mut change = rtc.sdp_api();
+    change.add_channel("squadline-data".into());
+    change.apply().unwrap().0.to_sdp_string()
+}
+
+#[tokio::test]
+async fn a_ride_lane_needs_no_sound() {
+    let game = start(true).await;
+    let (_socket, welcome) = enter(&game).await;
+    let token = welcome["voice"].as_str().unwrap();
+    let (status, answer) = ask_at("/api/ride", &game, token, offer_data()).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(answer.contains("m=application"));
 }
 
 #[tokio::test]
@@ -172,6 +197,72 @@ async fn the_monitor_shows_a_call_and_remembers_how_it_went() {
     );
     let call: serde_json::Value = serde_json::from_str(event["detail"].as_str().unwrap()).unwrap();
     assert!(call["seconds"].is_u64(), "{call}");
+}
+
+fn is_snapshot(message: &Message) -> bool {
+    matches!(message, Message::Binary(_))
+}
+
+fn ride_state(sequence: u16) -> Vec<u8> {
+    let mut state = vec![0; 20];
+    state[0] = 1;
+    state[2..4].copy_from_slice(&sequence.to_le_bytes());
+    state
+}
+
+#[tokio::test]
+async fn a_phone_gets_snapshots_on_the_way_that_it_uses() {
+    let game = start(true).await;
+    let (mut room, welcome) = enter(&game).await;
+    let wire = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let there = game.voice.as_ref().unwrap().address();
+    let protocol = str0m::net::Protocol::Udp;
+    let here = wire.local_addr().unwrap();
+    let (mut phone, offer) = rider::Rider::new(protocol, here, 0, Instant::now());
+    let token = welcome["voice"].as_str().unwrap();
+    let (status, answer) = ask_at("/api/ride", &game, token, offer).await;
+    assert_eq!(status, StatusCode::OK);
+    phone.accept(&answer, there);
+    assert_eq!(
+        watch(&game).await["voice"]["talks"],
+        serde_json::json!([]),
+        "a ride lane is not a call"
+    );
+
+    let started = Instant::now();
+    let mut bytes = [0; 2000];
+    let (mut sequence, mut next_state_at) = (0, started);
+    while started.elapsed() < Duration::from_millis(1500) {
+        if Instant::now() >= next_state_at && phone.has_data_channel() {
+            sequence += 1;
+            phone.send_data(&ride_state(sequence));
+            next_state_at = Instant::now() + Duration::from_millis(100);
+        }
+        let (packets, wake_at) = phone.poll(Instant::now());
+        for packet in packets {
+            wire.send_to(&packet, there).await.unwrap();
+        }
+        let wait = wake_at.min(Instant::now() + Duration::from_millis(20));
+        if let Ok(Ok(length)) = tokio::time::timeout_at(wait.into(), wire.recv(&mut bytes)).await {
+            phone.receive(&bytes[..length], Instant::now());
+        }
+    }
+    assert!(phone.data.len() > 5, "{} snapshots", phone.data.len());
+    assert!(phone.data.iter().all(|snapshot| snapshot[..2] == [2, 1]));
+    while let Ok(Some(Ok(message))) = timeout(Duration::from_millis(50), room.next()).await {
+        assert!(!is_snapshot(&message), "the socket was not in use");
+    }
+
+    sleep(Duration::from_secs(1)).await;
+    let state = Message::binary(ride_state(sequence + 1));
+    room.send(state).await.unwrap();
+    let snapshot = timeout(Duration::from_secs(1), room.next()).await;
+    assert!(is_snapshot(&snapshot.unwrap().unwrap().unwrap()));
+
+    room.close(None).await.unwrap();
+    members_become(&game, 0).await;
+    let (status, _) = ask_at("/api/ride", &game, token, offer_data()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

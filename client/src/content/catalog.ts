@@ -6,8 +6,14 @@ export interface EngineSound {
   cylinders: number;
   /** Four without it. A two stroke fires on every turn, and never pops when the throttle shuts. */
   strokes?: 2 | 4;
-  /** The scooter recording, for a two stroke. Without it a two stroke is synthesized. */
-  recording?: "scooter-two-stroke";
+  /** The size of the engine. A larger one sounds deeper. Missing on a bike without an engine. */
+  cubicCentimetres?: number;
+  /** Degrees the crank turns from the first firing of a twin to the second. 360 without it, which is even. */
+  secondFiringDegrees?: number;
+  /** Without it a single cylinder four stroke has its own recording, and every other engine is synthesized. */
+  recording?: "commuter-single" | "scooter-two-stroke" | "sport-single" | "sport-two-stroke" | "trail-single" | "v-twin";
+  /** What the silencer does to the sharp tones. -6 without it, which is a quiet bike, and above 0 is an open pipe. */
+  trebleDecibels?: number;
   idleRpm: number;
   limiterRpm: number;
   /** Tones the exhaust rings with at every firing. Phone speakers play nothing below about 250 hertz. */
@@ -111,7 +117,7 @@ export interface OutfitSpec {
   /** What shows below the helmet. */
   hair?: string;
   /** Replaces the colour of a rider material, by its name in the model. */
-  colors: Partial<Record<"jacket" | "helmet" | "visor" | "denim" | "dark", string>>;
+  colors: Partial<Record<"jacket" | "helmet" | "visor" | "denim" | "dark" | "skin", string>>;
 }
 
 export interface Catalog<Spec> {

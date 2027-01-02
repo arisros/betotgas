@@ -4,8 +4,6 @@ BACK = nurbs([(0.122,0,-0.120),(0.136,0,-0.095),(0.148,0,-0.045),(0.150,0,0.008)
 def head(part) = part | rot(4,0,0) | move(0,0.135,1.575) | group("head", pivot=(0,0.135,1.575))
 def shell_mat(part) = part | mat("helmet", color=(0.028,0.030,0.034), roughness=0.34)
 def dark(part) = part | mat("dark", color=(0.05,0.05,0.055), roughness=0.72)
-def hair_mat(part) = part | mat("hair", color=(0.032,0.028,0.026), roughness=0.88)
-def skin(part) = part | mat("skin", color=(0.50,0.31,0.21), roughness=0.75)
 
 def on_shell(rows) = [[(x*(1+g/0.15), y*(1+g/0.15), z*(1+g/0.15)) for (a,u,g) in row for i in [(u*1.28)//1] for t in [u*1.28-i] for (p,q,m,n) in [(SIDE[i],SIDE[min(i+1,128)],BACK[i],BACK[min(i+1,128)])] for (w,f,z,b,pinch) in [(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,m[0]+(n[0]-m[0])*t,m[1]+(n[1]-m[1])*t)] for (x,y) in [(w*sin(a)*(1-pinch*max(cos(a),0)**2), (-f if cos(a)>0 else -b)*cos(a))]] for row in rows]
 
@@ -64,25 +62,4 @@ liner = loft([(r[0][2],[(p[0],p[1]) for p in r]) for r in on_shell([[(2*pi*i/12,
 # Sleek tucked sun-visor strip just under the front brim (uses `visor` material for menu colour choice).
 visor = sheet(on_shell([[(0.95*c, 45+3*c*c+6.0*v*(1-0.45*c*c), -0.002) for i in range(9) for c in [sin(pi*(i/8-0.5))]] for v in [-1,1]]), t=0.0018) | smooth(60) | mat("visor", color=(0.10,0.16,0.28), metallic=0.7, roughness=0.12) | head()
 
-# Open-face head: face, tapered short hair at back/sides, ears, facial features, and fitted chin strap.
-face = loft([(z,[(rx*cos(2*pi*i/14), y+ry*sin(2*pi*i/14)) for i in range(14)]) for (z,rx,ry,y) in [
-  (-0.185,0.056,0.056,0.024),
-  (-0.145,0.054,0.072,0.002),
-  (-0.122,0.058,0.096,-0.018),
-  (-0.085,0.071,0.101,-0.017),
-  (-0.035,0.077,0.101,-0.013),
-  (0.025,0.079,0.098,-0.008),
-  (0.070,0.076,0.094,-0.004),
-]]) | smooth(60) | skin() | head()
-hair_back = loft([(z,[(rx*cos(2*pi*i/12), y+ry*sin(2*pi*i/12)) for i in range(12)]) for (z,rx,ry,y) in [
-  (-0.112,0.055,0.042,0.034),
-  (-0.060,0.075,0.069,0.024),
-  (0.010,0.083,0.088,0.009),
-  (0.068,0.079,0.088,0.002),
-]]) | smooth(60) | hair_mat() | head()
-ears = [ellipsoid(0.012,0.017,0.025,segs=6,rings=3) | rot(6,0,side*14) | move(side*0.081,0.002,-0.030) for side in [1,-1]] | smooth(60) | skin() | head()
-nose = loft([(z,[(w*cos(2*pi*i/6), -0.106-(d*max(-sin(2*pi*i/6),0))+0.008*max(sin(2*pi*i/6),0)) for i in range(6)]) for (z,w,d) in [(-0.060,0.012,0.012),(-0.050,0.018,0.029),(-0.025,0.011,0.022),(0.005,0.008,0.010)]]) | smooth(60) | skin() | head()
-eyes = [ellipsoid(0.0135,0.0050,0.0052,segs=6,rings=3) | rot(0,side*-6,side*22) | move(side*0.032,-0.1025,-0.008) for side in [1,-1]] | smooth(60) | dark() | head()
-brows = [tube([(side*0.014,-0.1115,0.010),(side*0.032,-0.1060,0.0155),(side*0.050,-0.0895,0.010)],r=0.0032,segs=4) for side in [1,-1]] | dark() | head()
-mouth = sheet([[(0.024*c,-0.1165+8*(0.024*c)**2-0.002*(1-c*c)*(1-v*v),-0.084+0.0055*v*(1-0.8*c*c)+0.002*c*c) for c in [-1,-0.4,0.4,1]] for v in [-1,0,1]], t=0.002) | smooth(60) | mat("lips", color=(0.36,0.17,0.13), roughness=0.7) | head()
 chin_strap = tube([(0.098,0.004,0.044),(0.088,-0.004,-0.035),(0.056,-0.030,-0.128),(0,-0.062,-0.150),(-0.056,-0.030,-0.128),(-0.088,-0.004,-0.035),(-0.098,0.004,0.044)],r=0.0042,segs=4) | smooth(60) | dark() | head()

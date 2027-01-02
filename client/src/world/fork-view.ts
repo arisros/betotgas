@@ -1,6 +1,5 @@
-import { FORK_START } from "../sim/road/fork";
+import { FORK_START, forkOpenings } from "../sim/road/fork";
 import { TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
-import { stopFrontages } from "../sim/road/roadside";
 import type { Stretch } from "../sim/road/route";
 
 /*
@@ -40,7 +39,7 @@ function makeView(road: Road): Road | null {
     return Math.sign(d) * (distance > TARMAC_HALF_WIDTH ? distance - narrower : distance * (1 - narrower / TARMAC_HALF_WIDTH));
   };
   const stops = fork.stops ?? [];
-  const openings = { left: stopFrontages({ stops }, -1), right: stopFrontages({ stops }, 1) };
+  const openings = { left: forkOpenings(fork, length, -1), right: forkOpenings(fork, length, 1) };
   return {
     ...road,
     route: {
@@ -61,6 +60,11 @@ function makeView(road: Road): Road | null {
     end: length,
     pads: stops,
     openings: (side) => (side > 0 ? openings.right : openings.left),
+    rails: (side) => {
+      const edges = [0, ...(side > 0 ? openings.right : openings.left).flatMap(({ start, end }) => [start, end]), length];
+      return Array.from({ length: edges.length / 2 }, (_, index) => ({ start: edges[index * 2]!, end: edges[index * 2 + 1]! }));
+    },
+    isWalled: (s, side) => road.isWalled(onFork(s), side),
     at: (s) => road.at(FORK_START + s),
     toWorld: (s, d) => road.toWorld(onFork(s), across(s, d)),
     halfWidthAt: (s) => road.halfWidthAt(onFork(s)),

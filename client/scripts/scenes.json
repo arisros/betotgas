@@ -51,6 +51,7 @@
   { "name": "gravel-stall", "route": "lawu", "s": 184, "speed": 5 },
   { "name": "flooded-pothole", "s": 736, "speed": 5 },
   { "name": "rain", "s": 745, "speed": 13 },
+  { "name": "laptop", "s": 560, "speed": 12, "bike": "ayam-jago", "settings": { "ride-buttons": "full" }, "width": 1280, "height": 680 },
   { "name": "portrait", "s": 560, "speed": 12, "width": 390, "height": 844 },
   { "name": "pause-wide", "s": 24, "speed": 0, "keys": ["Escape"], "settings": { "steering": "tilt" }, "width": 640, "height": 300 },
   { "name": "pause-upright", "s": 24, "speed": 0, "keys": ["Escape"], "settings": { "steering": "tilt" }, "width": 360, "height": 640 },

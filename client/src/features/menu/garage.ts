@@ -1,6 +1,6 @@
 import { buildOf, BUILDS } from "../../content/builds";
 import { BIKES, OUTFITS, ROUTES } from "../../content/catalog";
-import { BODIES, dressedAs, HELMET_COLORS, HELMET_STYLES, HELMETS, VISOR_COLORS } from "../../content/rider-look";
+import { BARE_SKIN, BODIES, dressedAs, HELMET_COLORS, HELMET_STYLES, HELMETS, SKIN_COLORS, VISOR_COLORS } from "../../content/rider-look";
 import type { RiderProfile } from "../../content/rider-profile";
 import type { Game } from "../../game/game";
 import { BIKE_COLORS } from "../../game/profile";
@@ -8,7 +8,7 @@ import { createChoices, stack } from "./choices";
 import { createRouteNote } from "./routes";
 import { createTabs } from "./tabs";
 
-const COLOR_NAMES = ["Merah", "Kuning", "Hijau", "Biru", "Krem", "Hitam", "Coklat"];
+const COLOR_NAMES = ["Merah", "Kuning", "Hijau", "Biru", "Krem", "Hitam", "Coklat", "Perak"];
 const ICONS = {
   route: `<circle cx="6" cy="18.500" r="2" /><circle cx="18" cy="5.500" r="2" /><path d="M8 18.500h7.500a3.250 3.250 0 0 0 0-6.500h-7a3.250 3.250 0 0 1 0-6.500H16" />`,
   bike: `<circle cx="5.5" cy="16.5" r="3" /><circle cx="18.500" cy="16.5" r="3" /><path d="M5.500 16.500l4-6h5.500l3.500 6M15 10.500L13.500 6.500H17M7 10.500h3" />`,
@@ -17,6 +17,9 @@ const ICONS = {
   outfit: `<path d="M9 4L4.500 6.500 3.500 13H7v7.500h10V13h3.500l-1-6.500L15 4l-3 2.500zM12 6.500v14" />`,
   helmet: `<path d="M20 11.500A8.500 8.500 0 0 0 3.500 13v3.500a3 3 0 0 0 3 3h8.500l5-3.500zM20 11.500h-7.500a2 2 0 0 0-2 2v.5a2 2 0 0 0 2 2H20" />`,
 };
+
+/** A bike that comes in one colour brings it along. */
+export const onBike = ({ color }: RiderProfile, bike: string) => ({ bike, color: BIKES.get(bike).color ?? color });
 
 interface GarageEvents {
   openRoute(id: string): void;
@@ -51,16 +54,20 @@ export function createGarage(game: Game, { openRoute, onLoadFailed }: GarageEven
     }
     if (!isLatest()) return;
     showShare(null);
-    shown = { ...profile };
     game.rebuildBike();
   };
+  // Also when the rider changed bikes in a room, which a late failure here must not undo.
+  game.events.on("profile", () => {
+    shown = { ...profile };
+    garage.refresh();
+  });
   const garage = createTabs([
     { id: "route", name: "Rute", iconPaths: ICONS.route, rows: [
       createChoices({ id: "routes", title: "Rute", shows: "route", choices: ROUTES.all, current: () => road.route.id, choose: openRoute }),
       createRouteNote(road.route, road.length),
     ] },
     { id: "bike", name: "Motor", iconPaths: ICONS.bike, rows: [
-      createChoices({ id: "bikes", title: "Motor", shows: "bike", choices: BIKES.all, current: () => profile.bike, choose: (bike) => change({ bike, color: BIKES.get(bike).color ?? profile.color }) }),
+      createChoices({ id: "bikes", title: "Motor", shows: "bike", choices: BIKES.all, current: () => profile.bike, choose: (bike) => change(onBike(profile, bike)) }),
     ] },
     { id: "color", name: "Warna", iconPaths: ICONS.color, rows: [
       createChoices({
@@ -70,6 +77,10 @@ export function createGarage(game: Game, { openRoute, onLoadFailed }: GarageEven
     ] },
     { id: "rider", name: "Rider", iconPaths: ICONS.rider, rows: [
       createChoices({ id: "bodies", title: "Badan", shows: "body", choices: BODIES, current: () => worn().body, choose: (body) => change({ body }) }),
+      createChoices({
+        id: "skin-colors", title: "Warna kulit", shows: "color", choices: SKIN_COLORS,
+        current: () => worn().colors.skin ?? BARE_SKIN, choose: (skinColor) => change({ skinColor }),
+      }),
       createChoices({ id: "builds", title: "Postur", shows: "build", choices: BUILDS, current: () => buildOf(profile.build).id, choose: (build) => change({ build }) }),
     ] },
     { id: "outfit", name: "Baju", iconPaths: ICONS.outfit, rows: [

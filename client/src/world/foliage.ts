@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { ALPHA_CUT, leafTexture, STEM_SHARE, type LeafKind } from "./leaf-textures";
+import { ALPHA_CUT, leafTexture, photoTexture, STEM_SHARE, type LeafKind } from "./leaf-textures";
+import clumpsUrl from "./grass-clumps.webp?url";
+import seedingUrl from "./grass-seeding.webp?url";
+import { INDICES, POSITIONS, UVS } from "./grass-seeding-mesh";
 
 export type PlantKind = "grass" | "fern" | "taro" | "bush" | "tree" | "treeFern" | "banana" | "palm" | "bamboo" | "pine";
 
@@ -11,6 +14,22 @@ export interface Plant {
   far?: { geometry: THREE.BufferGeometry; from: number };
   /** Metres from the camera at which a low plant has shrunk to nothing. */
   goneAt?: number;
+  /** Draws a tall plant into the shadow map. */
+  shade?: THREE.Material;
+}
+
+/** Cuts the leaves out of the shadow and leaves the trunk whole. */
+function shadeMaterial(): THREE.MeshDepthMaterial {
+  const material = new THREE.MeshDepthMaterial();
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float thin;\nvarying float vThin;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvThin = thin;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vThin;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\nif (vThin < 0.5) diffuseColor.a = 1.0;");
+  };
+  return material;
 }
 
 /** How finely a leaf is cut: pieces across and along. */
@@ -96,8 +115,42 @@ function leafBall(cards: number, radius: number, cardSize: number, y: number, sq
   });
 }
 
+type Lobe = readonly [x: number, y: number, z: number, radius: number, cards: number, cardSize: number];
+
+/** A crown of several bunches of branches, with sky between them, instead of one ball. */
+const crownOf = (lobes: readonly Lobe[], isFar: boolean): THREE.BufferGeometry[] =>
+  lobes.flatMap(([x, y, z, radius, cards, cardSize], index) => {
+    const lobe = leafBall(cards, radius, cardSize, y, 0.72).map((card) => card.rotateY(index * 1.3).translate(x, 0, z));
+    return isFar ? farCrown(lobe, 1).slice(0, 2) : lobe;
+  });
+
+const TREE_LOBES: readonly Lobe[] = [
+  [0.1, 6.9, 0, 1.15, 9, 1.9], [1.5, 5.9, 0.4, 0.85, 6, 1.6], [-1.35, 6.1, 0.8, 0.9, 6, 1.65],
+  [0.1, 5.6, -1.5, 0.85, 6, 1.6], [-0.9, 4.5, -0.7, 0.6, 4, 1.35], [0.8, 4.6, 1.1, 0.6, 4, 1.35],
+];
+
+/** The sky hardly reaches the inside and the underside of a crown. */
+function shadeInside(cards: THREE.BufferGeometry[], darkest: number): THREE.BufferGeometry[] {
+  const box = new THREE.Box3();
+  for (const card of cards) box.union(new THREE.Box3().setFromBufferAttribute(card.getAttribute("position") as THREE.BufferAttribute));
+  const middle = box.getCenter(new THREE.Vector3());
+  const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  const point = new THREE.Vector3();
+  for (const card of cards) {
+    const position = card.getAttribute("position");
+    const colors = card.getAttribute("color");
+    for (let corner = 0; corner < position.count; corner++) {
+      point.fromBufferAttribute(position, corner).sub(middle).divide(half);
+      const openness = THREE.MathUtils.clamp(0.55 * point.length() ** 1.5 + 0.35 * point.y + 0.15, 0, 1);
+      const light = THREE.MathUtils.lerp(darkest, 1.12, openness);
+      colors.setXYZ(corner, colors.getX(corner) * light, colors.getY(corner) * light, colors.getZ(corner) * light);
+    }
+  }
+  return cards;
+}
+
 /** Three flat cards that fill the space of a crown, for when it is too far off to tell. */
-function farCrown(near: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
+function farCrown(near: THREE.BufferGeometry[], light = 0.72): THREE.BufferGeometry[] {
   const box = new THREE.Box3();
   for (const card of near) box.union(new THREE.Box3().setFromBufferAttribute(card.getAttribute("position") as THREE.BufferAttribute));
   const size = box.getSize(new THREE.Vector3());
@@ -106,7 +159,7 @@ function farCrown(near: THREE.BufferGeometry[]): THREE.BufferGeometry[] {
     new THREE.PlaneGeometry(size.x, size.y),
     new THREE.PlaneGeometry(size.z, size.y).rotateY(Math.PI / 2),
     new THREE.PlaneGeometry(size.x, size.z).rotateX(-Math.PI / 2),
-  ].map((card, index) => shade(whole(card.translate(middle.x, middle.y, middle.z)), index, 1));
+  ].map((card, index) => shade(whole(card.translate(middle.x, middle.y, middle.z)), index, light));
 }
 
 function frond(
@@ -211,7 +264,7 @@ function bendInWind(geometry: THREE.BufferGeometry, softness: number): THREE.Buf
   return geometry;
 }
 
-const windTime = { value: 0 };
+export const windTime = { value: 0 };
 
 /** Call before plants are drawn. */
 export function moveWind(): void {
@@ -254,7 +307,7 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
         uniform float sunThrough;
         varying float vThin;`)
       .replace("#include <map_fragment>", `#include <map_fragment>
-        if (vThin < 0.5) diffuseColor = vec4(diffuse * 0.55, opacity);`)
+        if (vThin < 0.5) diffuseColor = vec4(diffuse * (0.3 + 1.6 * texture2D(map, vMapUv * vec2(1.0, 2.3)).g), opacity);`)
       .replace("#include <alphatest_fragment>", SOFT_CUT_GLSL)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if (vThin < 0.5) totalEmissiveRadiance = emissive * 0.35;`)
@@ -273,12 +326,12 @@ function swayAndShine(material: THREE.Material, goneDistance: { value: number })
   };
 }
 
-function leafMaterial(kind: LeafKind, goneAt: number, goneDistance = { value: goneAt }): THREE.MeshLambertMaterial {
-  const map = leafTexture(kind);
+function leafMaterial(kind: LeafKind | THREE.Texture, goneAt: number, goneDistance = { value: goneAt }): THREE.MeshLambertMaterial {
+  const map = typeof kind === "string" ? leafTexture(kind) : kind;
   const material = new THREE.MeshLambertMaterial({
     // Coverage gives each leaf a soft edge. A hard cut shows every pixel.
     map, alphaTest: ALPHA_CUT, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true,
-    emissive: 0xd8c890, emissiveMap: map, emissiveIntensity: 0.2,
+    emissive: 0xc4cc98, emissiveMap: map, emissiveIntensity: 0.1,
   });
   swayAndShine(material, goneDistance);
   return material;
@@ -290,6 +343,37 @@ export function createVergeTuft() {
   return {
     geometry: bendInWind(tuft(2, 1.3, 1, 0.3), 0.07),
     material: leafMaterial("grass", NEVER, goneDistance),
+    setReach: (metres: number) => void (goneDistance.value = metres),
+  };
+}
+
+/** A clump of photographed grass, one metre high before it is scaled. Each of its cards shows another tuft. */
+export function createGrassClump() {
+  const goneDistance = { value: NEVER };
+  const cards = [0, 1, 2].map((index) => {
+    const card = new THREE.PlaneGeometry(1.1, 1).translate(0, 0.5, 0);
+    const uv = card.getAttribute("uv");
+    for (let corner = 0; corner < uv.count; corner++) {
+      uv.setXY(corner, (uv.getX(corner) + (index % 2)) / 2, (uv.getY(corner) + Math.floor(index / 2)) / 2);
+    }
+    return shade(whole(card.rotateY((index * Math.PI) / 3)), index, 1);
+  });
+  return {
+    geometry: bendInWind(lightFromAbove(mergeGeometries(cards), 0), 0.07),
+    material: leafMaterial(photoTexture(clumpsUrl, 512), NEVER, goneDistance),
+    setReach: (metres: number) => void (goneDistance.value = metres),
+  };
+}
+
+/** Bushy grass with seed heads, modelled, one metre high before it is scaled. */
+export function createSeedingGrass() {
+  const goneDistance = { value: NEVER };
+  const mesh = new THREE.BufferGeometry().setIndex(INDICES);
+  mesh.setAttribute("position", new THREE.Float32BufferAttribute(POSITIONS.map((value) => value / 1000), 3));
+  mesh.setAttribute("uv", new THREE.Float32BufferAttribute(UVS.map((value) => value / 1000), 2));
+  return {
+    geometry: bendInWind(lightFromAbove(shade(whole(mesh), 0, 1), 0), 0.07),
+    material: leafMaterial(photoTexture(seedingUrl, 512), NEVER, goneDistance),
     setReach: (metres: number) => void (goneDistance.value = metres),
   };
 }
@@ -333,22 +417,22 @@ export function createPlants(): Record<PlantKind, Plant> {
   const banana = (cut: Cut, sides: number) =>
     shape([trunk(0.15, 1.7, 0xb9b77a, sides), ...fronds(8, 2.3, 0.75, 1.5, 0.85, 1.6, cut)], 0.8, 0.006);
   const palm = (cut: Cut, sides: number) =>
-    shape([trunk(0.2, 7, 0xa59a84, sides), ...fronds(13, 3.1, 1.3, 1.3, 0.85, 6.9, cut)], 5.6, 0.0016);
+    shape([trunk(0.15, 7, 0x968c7a, sides), ...fronds(13, 3.1, 1.3, 1.3, 0.85, 6.9, cut)], 5.6, 0.0016);
   const bamboo = (isFar: boolean) => shape(bambooClump(9, 5, isFar), 3, 0.0035);
 
-  const bushCards = () => leafBall(9, 0.55, 1.25, 0.5, 0.7);
-  const treeCards = () => [...leafBall(17, 1.7, 2.5, 6.1, 0.75), ...leafBall(7, 0.9, 1.9, 4.3, 0.6)];
-  const treeTrunk = (sides: number) => trunk(0.22, 5.2, 0x8a7a62, sides);
-  const pineCards = () => [
+  const bushCards = () => shadeInside(leafBall(11, 0.55, 1.2, 0.5, 0.7), 0.35);
+  const treeCards = (isFar = false) => shadeInside(crownOf(TREE_LOBES, isFar), 0.38);
+  const treeTrunk = (sides: number) => trunk(0.2, 5.6, 0x7c6f5c, sides);
+  const pineCards = () => shadeInside([
     ...leafBall(7, 1.5, 2.2, 5.2, 0.5),
     ...leafBall(7, 1.2, 2.1, 6.9, 0.6),
     ...leafBall(6, 0.9, 1.9, 8.4, 0.7),
     ...leafBall(4, 0.5, 1.7, 9.8, 0.9),
     ...leafBall(2, 0.1, 1.3, 11, 1),
-  ];
+  ], 0.45);
   const pineTrunk = (sides: number) => trunk(0.17, 11, 0x9a7f68, sides);
 
-  return {
+  const plants: Record<PlantKind, Plant> = {
     grass: plant("grass", bendInWind(tuft(3, 0.9, 0.6, 0.28), 0.12), { goneAt: 85 }),
     fern: plant("fern", fern([2, 3]), { far: { geometry: fern(FAR_CUT), from: 22 }, goneAt: 105 }),
     taro: plant("taro", taro(false), { far: { geometry: taro(true), from: 22 }, goneAt: 105 }),
@@ -356,7 +440,7 @@ export function createPlants(): Record<PlantKind, Plant> {
     tree: plant(
       "tree",
       shape([treeTrunk(6), branch(3.2, 2, 0.4), branch(3.9, 1.8, 2.5), branch(4.4, 1.6, 4.6), ...treeCards()], 4.6, 0.0014),
-      { far: { geometry: shape([treeTrunk(3), ...farCrown(treeCards())], 4.6, 0.0014), from: 55 } },
+      { far: { geometry: shape([treeTrunk(3), ...treeCards(true)], 4.6, 0.0014), from: 55 } },
     ),
     treeFern: plant("fern", treeFern([2, 3], 5), { far: { geometry: treeFern(FAR_CUT, 3), from: 35 }, goneAt: 170 }),
     banana: plant("banana", banana([2, 4], 6), { far: { geometry: banana(FAR_CUT, 3), from: 35 }, goneAt: 170 }),
@@ -368,4 +452,6 @@ export function createPlants(): Record<PlantKind, Plant> {
       { far: { geometry: shape([pineTrunk(3), ...farCrown(pineCards())], 6.5, 0.0006), from: 75 } },
     ),
   };
+  for (const kind of ["tree", "treeFern", "banana", "palm", "bamboo", "pine"] as const) plants[kind].shade = shadeMaterial();
+  return plants;
 }

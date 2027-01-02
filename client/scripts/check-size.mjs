@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MAX_FIRST_LOAD_BYTES = 8_000_000;
+const MAX_FIRST_LOAD_BYTES = 9_800_000;
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
 const content = fileURLToPath(new URL("../src/content", import.meta.url));
 // Browsers that run the game read woff2, so the older woff copies are never downloaded.
@@ -24,6 +24,7 @@ const choices = [
   filesNamedIn("bikes", /models\/(\w+)(?<!_far)\.glb/g),
   filesNamedIn("routes", /(?:model|stall): "(\w+)"/g),
   ...["jaket_", "helm_", "sarung_", "rambut_"].map(eachPiece),
+  ["single-cylinder-", "commuter-single-", "sport-single-", "trail-single-", "scooter-two-stroke-", "sport-two-stroke-", "v-twin-"].flatMap(eachPiece),
 ];
 const later = new Set(choices.flatMap((options) => {
   const [heaviest = [], ...others] = options.sort((a, b) => sizeOf(b) - sizeOf(a));

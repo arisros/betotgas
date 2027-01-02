@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use str0m::change::{SdpAnswer, SdpPendingOffer};
-use str0m::channel::ChannelId;
+use str0m::channel::{ChannelConfig, ChannelId, Reliability};
 use str0m::format::Codec;
 use str0m::media::{Direction, MediaKind, Mid};
 use str0m::net::{Protocol, Receive, TcpType};
@@ -19,12 +19,16 @@ pub struct Rider {
     microphone: Mid,
     slots: Vec<Mid>,
     channel: Option<ChannelId>,
+    data_channel: Option<ChannelId>,
     pending: Option<SdpPendingOffer>,
     seq: u64,
     time: u32,
     pub is_connected: bool,
     pub messages: Vec<Value>,
     pub heard: Vec<Heard>,
+    pub data: Vec<Vec<u8>>,
+    /// The times of what came twice, which is enough to fill a gap.
+    pub repeated: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,7 +54,7 @@ impl Rider {
         let mut rtc = Rtc::builder()
             .set_rtp_mode(true)
             .clear_codecs()
-            .enable_opus(true, false)
+            .enable_opus(true, true)
             .build(now);
         let candidate = match protocol {
             Protocol::Tcp => Candidate::builder()
@@ -62,11 +66,18 @@ impl Rider {
         };
         rtc.add_local_candidate(candidate.unwrap());
         let mut change = rtc.sdp_api();
-        let microphone = change.add_media(MediaKind::Audio, Direction::SendOnly, None, None, None);
+        // str0m keeps the formats of the first line for all of them, and only listening lines have repeats.
         let slots = (0..slots)
             .map(|_| change.add_media(MediaKind::Audio, Direction::RecvOnly, None, None, None))
             .collect();
+        let microphone = change.add_media(MediaKind::Audio, Direction::SendOnly, None, None, None);
         change.add_channel("squadline".into());
+        change.add_channel_with_config(ChannelConfig {
+            label: "squadline-data".into(),
+            ordered: false,
+            reliability: Reliability::MaxRetransmits { retransmits: 0 },
+            ..ChannelConfig::default()
+        });
         let (offer, pending) = change.apply().unwrap();
         let rider = Self {
             rtc,
@@ -76,12 +87,15 @@ impl Rider {
             microphone,
             slots,
             channel: None,
+            data_channel: None,
             pending: Some(pending),
             seq: 1000,
             time: 0,
             is_connected: false,
             messages: vec![],
             heard: vec![],
+            data: vec![],
+            repeated: vec![],
         };
         (rider, offer.to_sdp_string())
     }
@@ -154,6 +168,16 @@ impl Rider {
             .unwrap();
     }
 
+    pub fn has_data_channel(&self) -> bool {
+        self.data_channel.is_some()
+    }
+
+    pub fn send_data(&mut self, bytes: &[u8]) {
+        let channel = self.data_channel.expect("no data channel yet");
+        let mut channel = self.rtc.channel(channel).unwrap();
+        channel.write(true, bytes).unwrap();
+    }
+
     /// Gives what to send now, and when to call again.
     pub fn poll(&mut self, now: Instant) -> (Vec<Vec<u8>>, Instant) {
         let _ = self.rtc.handle_input(Input::Timeout(now));
@@ -173,7 +197,13 @@ impl Rider {
     fn handle(&mut self, event: Event) {
         match event {
             Event::Connected => self.is_connected = true,
+            Event::ChannelOpen(channel, label) if label == "squadline-data" => {
+                self.data_channel = Some(channel);
+            }
             Event::ChannelOpen(channel, _) => self.channel = Some(channel),
+            Event::ChannelData(data) if Some(data.id) == self.data_channel => {
+                self.data.push(data.data);
+            }
             Event::ChannelData(data) => self
                 .messages
                 .push(serde_json::from_slice(&data.data).unwrap()),
@@ -185,9 +215,24 @@ impl Rider {
                     .unwrap()
                     .mid();
                 let slot = self.slots.iter().position(|slot| *slot == mid).unwrap();
+                let payload = &packet.payload;
+                let is_repeating = self
+                    .rtc
+                    .codec_config()
+                    .params()
+                    .iter()
+                    .any(|codec| codec.red() == Some(packet.header.payload_type));
+                let voice = if is_repeating {
+                    let sizes = u32::from_be_bytes([0, payload[1], payload[2], payload[3]]);
+                    self.repeated
+                        .push(packet.header.timestamp.wrapping_sub(sizes >> 10));
+                    payload[5 + (sizes & 0x3ff) as usize]
+                } else {
+                    payload[0]
+                };
                 self.heard.push(Heard {
                     slot,
-                    voice: packet.payload[0],
+                    voice,
                     seq: *packet.seq_no,
                     time: packet.header.timestamp,
                 });

@@ -19,11 +19,14 @@ import { ConvoyView } from "./convoy-view";
 import { glowAsBrake } from "./lamp-glow";
 import { SuvArt } from "./suv-art";
 import { BRUSH_FONT, TruckArt } from "./truck-art";
+import { keepSurface, vehicleMaterial } from "./vehicle-surface";
 
-const MODEL_URLS: Record<VehicleKind, string> = {
+const MODEL_URLS: Record<Exclude<VehicleKind, "bus">, string> = {
   angkot: angkotUrl, truck: truckUrl, boxTruck: boxTruckUrl,
-  chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, bus: busUrl, suv: suvUrl,
+  chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, suv: suvUrl,
 };
+/** One picture covers the paint and the glass of the bus. */
+const BUS_SURFACE = { roughness: 0.42, metalness: 0.1 };
 /** The bus and convoy scooters have their own views and lights, so they are not drawn in the fleet instances. */
 type FleetKind = Exclude<VehicleKind, "bus" | "scooter">;
 const PAINTS: Record<FleetKind, number[]> = {
@@ -63,19 +66,27 @@ interface Parts {
 /** A model may have no part of one sort, and merging nothing throws. */
 const merged = (geometries: THREE.BufferGeometry[]) => (geometries.length > 0 ? mergeGeometries(geometries) : new THREE.BufferGeometry());
 
+/** The files store corners in small integers, which cannot be moved into place. */
+function floats(source: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): THREE.BufferAttribute {
+  const values = Array.from({ length: source.count }, (_, at) => [source.getX(at), source.getY(at), source.getZ(at)]).flat();
+  return new THREE.Float32BufferAttribute(values, 3);
+}
+
 /** One geometry for each part that has its own colour. The rest keeps its colours in the corners. */
 export function partsOf(model: THREE.Object3D): Parts {
   const found: Record<keyof Parts, THREE.BufferGeometry[]> = { body: [], paint: [], brake: [], signalLeft: [] };
   model.updateMatrixWorld(true);
   model.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
-    const { name, color } = node.material as THREE.MeshStandardMaterial;
+    const material = node.material as THREE.MeshStandardMaterial;
+    const { name, color } = material;
     const source: THREE.BufferGeometry = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry;
     const part = new THREE.BufferGeometry();
-    part.setAttribute("position", source.getAttribute("position").clone());
-    part.setAttribute("normal", source.getAttribute("normal").clone());
+    part.setAttribute("position", floats(source.getAttribute("position")));
+    part.setAttribute("normal", floats(source.getAttribute("normal")));
     part.applyMatrix4(node.matrixWorld);
     if (name === "paint") {
+      keepSurface(part, material);
       found.paint.push(part);
       return;
     }
@@ -83,6 +94,7 @@ export function partsOf(model: THREE.Object3D): Parts {
     if (name === "signal_left") found.signalLeft.push(part.clone());
     const colors = Array.from({ length: part.getAttribute("position").count }, () => [color.r, color.g, color.b]).flat();
     part.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    keepSurface(part, material);
     found.body.push(part);
   });
   return {
@@ -133,15 +145,16 @@ export class FleetView {
 
   static async load(road: Road, mostVehicles: number): Promise<FleetView> {
     const loader = new GLTFLoader();
-    const load = async (kind: VehicleKind) => partsOf((await loader.loadAsync(MODEL_URLS[kind])).scene);
-    const [angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, bus, suv] = await Promise.all([
-      load("angkot"), load("truck"), load("boxTruck"), load("chickenTruck"), load("pigPickup"), load("motorbike"), load("scooter"), load("bus"), load("suv"),
+    const load = async (kind: keyof typeof MODEL_URLS) => partsOf((await loader.loadAsync(MODEL_URLS[kind])).scene);
+    const [angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, suv, bus] = await Promise.all([
+      load("angkot"), load("truck"), load("boxTruck"), load("chickenTruck"), load("pigPickup"), load("motorbike"), load("scooter"), load("suv"),
+      loader.loadAsync(busUrl),
     ]);
     await document.fonts.load(BRUSH_FONT).catch(() => []);
-    return new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, bus, suv }, mostVehicles);
+    return new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, suv }, bus.scene, mostVehicles);
   }
 
-  private constructor(private readonly road: Road, parts: Record<VehicleKind, Parts>, mostVehicles: number) {
+  private constructor(private readonly road: Road, parts: Record<keyof typeof MODEL_URLS, Parts>, bus: THREE.Object3D, mostVehicles: number) {
     const body = new THREE.MeshLambertMaterial({ vertexColors: true });
     const paint = new THREE.MeshLambertMaterial();
     const brake = new THREE.MeshBasicMaterial({ color: LIT_BRAKE, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -155,12 +168,39 @@ export class FleetView {
       chickenTruck: meshesOf("chickenTruck"), pigPickup: meshesOf("pigPickup"), motorbike: meshesOf("motorbike"),
       suv: meshesOf("suv"),
     };
-    for (const meshes of Object.values(this.kinds)) glowAsBrake(meshes.brake);
+    const glossyBody = vehicleMaterial({ vertexColors: true });
+    const glossyPaint = vehicleMaterial({});
+    for (const [kind, meshes] of Object.entries(this.kinds)) {
+      glowAsBrake(meshes.brake);
+      const { width, length } = KINDS[kind as FleetKind];
+      const isTwoWheeler = kind === "motorbike";
+      Object.assign(meshes.body.userData, {
+        takesShadow: true, plainMaterial: body, glossyMaterial: glossyBody,
+        grounding: {
+          halfWidth: isTwoWheeler ? 0.16 : width / 2, halfLength: length / 2,
+          touchX: isTwoWheeler ? 0 : width * 0.44, touchZ: length * (isTwoWheeler ? 0.33 : 0.3), darkness: isTwoWheeler ? 0.5 : 0.85,
+        },
+      });
+      Object.assign(meshes.paint.userData, { takesShadow: true, plainMaterial: paint, glossyMaterial: glossyPaint });
+    }
     this.shadow = instances(softShadow(), new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }), mostVehicles + 1 + SUVS + MAX_CONVOY_BIKES);
-    this.bus = new BusView(parts.bus.body, parts.bus.brake, body, brake);
+    this.shadow.userData.isSoftBlob = true;
+    this.bus = new BusView(bus, brake);
+    const busPaint = this.bus.body.material as THREE.MeshLambertMaterial;
+    keepSurface(this.bus.body.geometry, BUS_SURFACE);
     this.convoy = new ConvoyView(parts.scooter, body, brake);
+    Object.assign(this.bus.body.userData, {
+      takesShadow: true, plainMaterial: busPaint, glossyMaterial: vehicleMaterial({ map: busPaint.map }),
+      grounding: { halfWidth: 1.2, halfLength: 5.5, touchX: 0.95, touchZ: 2.75, darkness: 0.85 },
+    });
+    for (const scooter of this.convoy.bodies) {
+      Object.assign(scooter.userData, {
+        takesShadow: true, plainMaterial: body, glossyMaterial: glossyBody,
+        grounding: { halfWidth: 0.16, halfLength: 0.95, touchX: 0, touchZ: 0.63, darkness: 0.5 },
+      });
+    }
     this.art = new TruckArt(mostVehicles);
     this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.glows, this.bus.root, this.convoy.root);
     for (const meshes of Object.values(this.kinds)) this.root.add(meshes.body, meshes.paint, meshes.brake);

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 pub const ROOM_CODE_LENGTH: usize = 6;
 pub const RIDE_STATE_BYTES: usize = 20;
 pub const ROOM_CODE_ALPHABET: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -18,6 +18,9 @@ pub type RelayedState = [u8; RIDE_STATE_BYTES - 1];
 pub enum ClientMessage {
     Join {
         route: String,
+        /// Missing in an older client.
+        #[serde(default)]
+        phone: String,
         #[serde(flatten)]
         profile: Box<Profile>,
     },
@@ -25,6 +28,20 @@ pub enum ClientMessage {
         name: String,
         data: serde_json::Value,
     },
+    Profile(Box<Profile>),
+    Route {
+        route: String,
+    },
+    Leave,
+}
+
+/// What a rider can send as text once they are in the room.
+#[derive(Debug, PartialEq)]
+pub enum RoomRequest {
+    Relay(RoomMessage),
+    ChangeProfile(Box<Profile>),
+    ChangeRoute(String),
+    Leave,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -52,6 +69,15 @@ pub struct RosterEntry {
     pub profile: Profile,
 }
 
+/// Who may start the ride and change the route.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Leader {
+    pub id: u8,
+    /// Only until the leader of the room is back.
+    #[serde(rename = "isStandIn")]
+    pub is_stand_in: bool,
+}
+
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ServerMessage<'a> {
@@ -63,6 +89,8 @@ pub enum ServerMessage<'a> {
         voice: Option<&'a str>,
     },
     Roster {
+        route: &'a str,
+        leader: Leader,
         players: &'a [RosterEntry],
     },
     Message {
@@ -101,11 +129,15 @@ pub struct Profile {
     pub helmet_color: String,
     #[serde(default, rename = "visorColor")]
     pub visor_color: String,
+    #[serde(default, rename = "skinColor")]
+    pub skin_color: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Join {
     pub route: String,
+    /// Random and only known to the phone, so a new connection can take the place of its old one. It can be empty.
+    pub phone: String,
     pub profile: Profile,
 }
 
@@ -122,9 +154,26 @@ pub fn parse_join(text: &str) -> Result<Join, RejectReason> {
     if message["type"] == "join" && message["version"] != PROTOCOL_VERSION {
         return Err(RejectReason::Version);
     }
-    let Ok(ClientMessage::Join { route, mut profile }) = serde_json::from_value(message) else {
+    let Ok(ClientMessage::Join {
+        route,
+        phone,
+        profile,
+    }) = serde_json::from_value(message)
+    else {
         return Err(RejectReason::Invalid);
     };
+    match checked(*profile) {
+        Some(profile) if is_id(&route) && (phone.is_empty() || is_id(&phone)) => Ok(Join {
+            route,
+            phone,
+            profile,
+        }),
+        _ => Err(RejectReason::Invalid),
+    }
+}
+
+/// Trims what the rider typed. None when a field is not allowed.
+fn checked(mut profile: Profile) -> Option<Profile> {
     profile.name = profile.name.trim().to_owned();
     profile.plate = profile.plate.trim().to_owned();
     profile.color.make_ascii_lowercase();
@@ -132,9 +181,8 @@ pub fn parse_join(text: &str) -> Result<Join, RejectReason> {
         && is_short_text(&profile.name)
         && is_short_text(&profile.plate)
         && is_hex_color(&profile.color)
-        && [&route, &profile.bike, &profile.outfit]
-            .into_iter()
-            .all(|id| is_id(id))
+        && is_id(&profile.bike)
+        && is_id(&profile.outfit)
         && [
             &profile.body,
             &profile.helmet,
@@ -143,24 +191,26 @@ pub fn parse_join(text: &str) -> Result<Join, RejectReason> {
         ]
         .into_iter()
         .all(|id| id.is_empty() || is_id(id))
-        && [&profile.helmet_color, &profile.visor_color]
-            .into_iter()
-            .all(|color| color.is_empty() || is_hex_color(color));
-    if is_valid {
-        Ok(Join {
-            route,
-            profile: *profile,
-        })
-    } else {
-        Err(RejectReason::Invalid)
-    }
+        && [
+            &profile.helmet_color,
+            &profile.visor_color,
+            &profile.skin_color,
+        ]
+        .into_iter()
+        .all(|color| color.is_empty() || is_hex_color(color));
+    is_valid.then_some(profile)
 }
 
-pub fn parse_room_message(text: &str) -> Option<RoomMessage> {
-    match serde_json::from_str(text) {
-        Ok(ClientMessage::Message { name, data }) if is_message_name(&name) => {
-            Some(RoomMessage { name, data })
+pub fn parse_room_request(text: &str) -> Option<RoomRequest> {
+    match serde_json::from_str(text).ok()? {
+        ClientMessage::Message { name, data } if is_message_name(&name) => {
+            Some(RoomRequest::Relay(RoomMessage { name, data }))
         }
+        ClientMessage::Profile(profile) => {
+            checked(*profile).map(|profile| RoomRequest::ChangeProfile(Box::new(profile)))
+        }
+        ClientMessage::Route { route } if is_id(&route) => Some(RoomRequest::ChangeRoute(route)),
+        ClientMessage::Leave => Some(RoomRequest::Leave),
         _ => None,
     }
 }
@@ -198,6 +248,13 @@ pub fn parse_ride_state(frame: &[u8]) -> Option<RelayedState> {
         Some((&RIDE_STATE_TYPE, state)) => state.try_into().ok(),
         _ => None,
     }
+}
+
+/// States can overtake each other when a phone sends them on two ways.
+pub fn is_newer_state(state: &RelayedState, latest: &RelayedState) -> bool {
+    let sequence = |state: &RelayedState| u16::from_le_bytes([state[1], state[2]]);
+    let ahead = sequence(state).wrapping_sub(sequence(latest));
+    ahead > 0 && ahead < 0x8000
 }
 
 pub fn encode_snapshot(server_milliseconds: u32, states: &[(u8, RelayedState)]) -> Vec<u8> {
@@ -274,6 +331,7 @@ mod tests {
             ("helmetStyle", "Plain!"),
             ("helmetColor", "white"),
             ("visorColor", "#12345"),
+            ("skinColor", "brown"),
         ] {
             assert_eq!(join_with(field, value.into()), Err(RejectReason::Invalid));
         }
@@ -287,14 +345,22 @@ mod tests {
         profile.build = "tall".into();
         profile.helmet_style = "plain".into();
         profile.visor_color = "#c9962e".into();
+        profile.skin_color = "#8c6650".into();
         let roster = ServerMessage::Roster {
+            route: "bukit-kopi",
+            leader: Leader {
+                id: 1,
+                is_stand_in: true,
+            },
             players: &[RosterEntry { id: 1, profile }],
         }
         .to_json();
+        assert!(roster.contains(r#""leader":{"id":1,"isStandIn":true}"#));
         assert!(roster.contains(r#""body":"","helmet":"classic","build":"tall""#));
         assert!(
             roster.contains(r##""helmetStyle":"plain","helmetColor":"","visorColor":"#c9962e""##)
         );
+        assert!(roster.contains(r##""skinColor":"#8c6650""##));
     }
 
     #[test]
@@ -306,16 +372,40 @@ mod tests {
 
     #[test]
     fn room_messages_need_a_plain_name() {
-        let message = parse_room_message(r#"{"type":"message","name":"photo.start","data":3}"#);
-        assert_eq!(message.unwrap().data, 3);
+        let message = parse_room_request(r#"{"type":"message","name":"photo.start","data":3}"#);
+        assert!(matches!(message, Some(RoomRequest::Relay(message)) if message.data == 3));
         for text in [
             r#"{"type":"message","name":"Photo Start","data":3}"#,
             r#"{"type":"message","name":"","data":3}"#,
             r#"{"type":"join"}"#,
             "not json",
         ] {
-            assert!(parse_room_message(text).is_none());
+            assert!(parse_room_request(text).is_none());
         }
+    }
+
+    #[test]
+    fn a_new_profile_or_route_is_checked_like_a_join() {
+        let profile_on = |bike: &str| {
+            let message = serde_json::json!({
+                "type": "profile", "name": " Aris ", "color": "#D8342B", "bike": bike,
+                "outfit": "touring", "plate": "",
+            });
+            parse_room_request(&message.to_string())
+        };
+        let Some(RoomRequest::ChangeProfile(profile)) = profile_on("kilat") else {
+            panic!("a valid profile is accepted");
+        };
+        assert_eq!(
+            (profile.name.as_str(), profile.color.as_str()),
+            ("Aris", "#d8342b")
+        );
+        assert!(profile_on("../secret").is_none());
+        assert_eq!(
+            parse_room_request(r#"{"type":"route","route":"puncak"}"#),
+            Some(RoomRequest::ChangeRoute("puncak".into()))
+        );
+        assert!(parse_room_request(r#"{"type":"route","route":"Puncak Pass"}"#).is_none());
     }
 
     #[test]

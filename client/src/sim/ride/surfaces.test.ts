@@ -89,8 +89,8 @@ test.each(BIKES.all)("the tarmac behind gravel also catches a sliding rear tyre 
   }
 });
 
-test("shutting the throttle in a deep rear slide on gravel still throws the bike over", () => {
-  const [, thrown] = rideFrom(at(200, 0, 50, { lean: 0.4, rearSlide: 0.85 }), 200.1, { throttle: 0, steer: 0.5 }, loose);
+test("shutting the throttle late in a deep rear slide on gravel still throws the bike over", () => {
+  const [, thrown] = rideFrom(at(200, 0, 50, { lean: 0.4, rearSlide: 0.85, unsteadiness: 0.8 }), 200.1, { throttle: 0, steer: 0.5 }, loose);
   expect(thrown).toMatchObject({ crashes: 1, fall: "highside" });
 });
 

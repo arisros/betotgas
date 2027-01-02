@@ -62,8 +62,8 @@ body[data-screen="menu"] #join { display: grid; }
 .card input:checked + span { box-shadow: inset 0 0 0 3px var(--marking); background: rgb(255 194 26 / 0.16); }
 .card input:focus-visible + span { outline: 3px solid var(--marking); outline-offset: 2px; }
 /* The new bike or clothes are still on their way. */
-#garage.is-downloading .card:has(img) input:checked + span { counter-reset: percent var(--percent); position: relative; }
-#garage.is-downloading .card:has(img) input:checked + span::after {
+.is-downloading .card:has(img) input:checked + span { counter-reset: percent var(--percent); position: relative; }
+.is-downloading .card:has(img) input:checked + span::after {
   content: counter(percent) "%";
   position: absolute;
   top: 6px;
@@ -74,7 +74,7 @@ body[data-screen="menu"] #join { display: grid; }
   color: var(--asphalt);
   font: 600 1rem/1.25 var(--display);
 }
-#garage.is-downloading .card:has(img) input:checked + span img { opacity: 0.45; }
+.is-downloading .card:has(img) input:checked + span img { opacity: 0.45; }
 #builds .card { --width: 66px; }
 #colors .card { --width: 62px; }
 .swatch { flex: none; width: 46px; height: 46px; margin-bottom: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--rim); }
@@ -107,6 +107,40 @@ body[data-screen="menu"] #join { display: grid; }
 
 #menu-message:empty { display: none; }
 #menu-message { color: var(--marking); }
+
+#lobby-changes { display: flex; gap: 10px; }
+#lobby-changes button { flex: 1 1 0; min-width: 0; }
+.change-sheet {
+  width: min(100% - 24px, 760px);
+  max-height: calc(100% - 20px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  color: inherit;
+  background: var(--asphalt);
+  border: 1.5px solid var(--rim);
+  border-radius: 14px;
+}
+.change-sheet::backdrop { background: rgb(23 28 31 / 0.5); }
+.change-sheet header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--asphalt);
+  border-bottom: 1.5px solid var(--rim);
+}
+.change-sheet h2 { flex: 1; font-size: 2rem; line-height: 1; }
+.change-sheet header button { min-height: 44px; padding-inline: 16px; }
+.change-sheet header button:disabled { opacity: 0.45; cursor: default; }
+.change-sheet > p { padding: 10px 16px 0; font-size: 0.9rem; }
+.change-sheet > p:empty { display: none; }
+.change-sheet .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); padding: 12px 16px 16px; }
+.change-sheet .card { min-width: 0; }
 
 /* The title floats over the rider's head here. */
 @media (max-width: 600px) and (min-height: 461px) {

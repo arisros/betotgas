@@ -12,7 +12,7 @@ import { CameraRig } from "../render/camera-rig";
 import { Mirrors } from "../render/mirrors";
 import { Stage } from "../render/stage";
 import { arrivalInput, autopilotInput } from "../sim/ride/autopilot";
-import { startingState, step, STEP_SECONDS, type RideInput, type RideState } from "../sim/ride/bike";
+import { rideOnWith, startingState, step, STEP_SECONDS, type RideInput, type RideState } from "../sim/ride/bike";
 import type { Solid } from "../sim/ride/ragdoll";
 import { telemetryOf, type Telemetry } from "../sim/ride/telemetry";
 import { createRoad, LANE_CENTER } from "../sim/road/road";
@@ -61,6 +61,8 @@ export class Game {
   /** Everyone in the room, this rider too. Empty alone and while the connection is gone. */
   roster: readonly RosterEntry[] = [];
   ownId: number | null = null;
+  /** Takes everyone in the room to another route. Null for a rider who does not lead a room. */
+  changeRoomRoute: ((routeId: string) => void) | null = null;
   /** Opens the voice of the room, or null when there is none. A new connection gets a new one. */
   voicePass: string | null = null;
   /** Player ids of the riders who talk now. */
@@ -172,7 +174,20 @@ export class Game {
     if (!this.models.looks.has(this.profile)) return;
     this.bike.dispose();
     this.bikeSpec = BIKES.get(this.profile.bike);
+    this.ride = rideOnWith(this.ride, this.bikeSpec.tuning);
     this.bike = this.createBike();
+    this.events.emit("profile", undefined);
+  }
+
+  /** Call when `models.looks` has the bike. On the road the rider starts again from where they are, standing still. */
+  switchBike(choice: Pick<RiderProfile, "bike" | "color">): void {
+    Object.assign(this.profile, choice);
+    if (this.isPlaying) {
+      const { s, d, crashes, crashSecondsLeft } = this.ride;
+      this.ride = { ...startingState(s, crashSecondsLeft > 0 ? LANE_CENTER : d), crashes };
+      this.rideBefore = this.ride;
+    }
+    this.rebuildBike();
   }
 
   run(): void {

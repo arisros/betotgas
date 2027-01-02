@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { FORK_START } from "../sim/road/fork";
+import { isOnShopLot, shopLots } from "../sim/road/roadside";
 import type { Road } from "../sim/road/road";
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
+import { isInPaddy } from "./paddy-land";
 import { riverLand } from "./river-land";
 import { bankAt } from "./terrain";
 import { isAtJunction, isInTown } from "./town-stretch";
@@ -33,6 +35,7 @@ export function verge(road: Road, clearance: Clearance): (s: number, d: number) 
   return (s, d) => {
     const side = Math.sign(d);
     if (s < road.start || s > road.end || isInTown(road, s) || isAtJunction(road, s, side, 1)) return null;
+    if (isOnShopLot(shopLots(road.route), s, side, Math.abs(d), 0.5) || isInPaddy(road, s, side, Math.abs(d))) return null;
     // A stop has its forecourt here.
     if (road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PAD_HALF_LENGTH)) return null;
     if (bridges.some((bridge) => s > bridge.start - 4 && s < bridge.end + 4)) return null;

@@ -13,6 +13,10 @@ Each phone simulates its own bike and reports it. The server relays states and n
 2. Update the client codec and the server codec in the same pull request.
 3. Raise the version if an older client would misread the new format.
 
+## Two ways for ride states
+
+States and snapshots go over the ride lane, which is a WebRTC data channel, and fall back to the WebSocket by themselves. `client/src/net/ride-lane.ts` and `take_state` in `server/src/rooms.rs` decide which. Test a change with the lane, without it, and with a lane that stops in the middle of a ride.
+
 ## Friend prediction
 
 - Advance `s` by speed since the last snapshot, for 700 ms at most, then hold still.

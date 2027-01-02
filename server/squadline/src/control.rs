@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 pub(crate) const CHANNEL: &str = "squadline";
+/// For bytes of the app. The browser opens it, and says there whether lost ones are sent again.
+pub(crate) const DATA_CHANNEL: &str = "squadline-data";
 pub(crate) const VERSION: u32 = 1;
 pub(crate) const MAX_MESSAGE: usize = 1024;
 

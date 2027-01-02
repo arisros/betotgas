@@ -27,6 +27,7 @@ export default {
   },
   sound: {
     cylinders: 1,
+    cubicCentimetres: 155,
     idleRpm: 1600,
     limiterRpm: 9500,
     exhaust: [
@@ -36,11 +37,9 @@ export default {
       { hertz: 1120, decaySeconds: 0.005, gain: 0.4 },
     ],
     tone: [
-      { hertz: 105, sharpness: 1, decibels: -4 },
-      { hertz: 185, sharpness: 1.4, decibels: 4 },
       { hertz: 340, sharpness: 1, decibels: 2 },
       { hertz: 720, sharpness: 1, decibels: -6 },
-      { hertz: 1900, sharpness: 1.2, decibels: 4 },
+      { hertz: 1900, sharpness: 1.2, decibels: 2 },
     ],
     crackle: 0.5,
     intake: 0.2,

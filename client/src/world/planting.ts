@@ -1,12 +1,15 @@
 import * as THREE from "three";
 import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../sim/road/road";
+import { isOnShopLot, shopLots } from "../sim/road/roadside";
 import type { RouteSpec } from "../sim/road/route";
 import { markExtras } from "./density";
 import type { Clearance } from "./fork-view";
 import { createPlants, moveWind, type Plant, type PlantKind } from "./foliage";
 import { bankAt, lawnShareAt, type Terrain } from "./terrain";
 import { riverLand } from "./river-land";
+import { isInPaddy } from "./paddy-land";
 import { isAtJunction, isInTown, isValleyView } from "./town-stretch";
+import { isOnVillagePlot } from "./village";
 import { waterLand } from "./water-land";
 
 const CHUNK_LENGTH = 70;
@@ -109,6 +112,10 @@ export function createStretch(
   });
   near.onBeforeRender = moveWind;
   markExtras(near, sparseCount);
+  if (plant.shade) {
+    near.customDepthMaterial = plant.shade;
+    near.userData.shadesRoad = true;
+  }
   stretch.addLevel(near);
   if (far) {
     const distant = new THREE.InstancedMesh(far.geometry, material, 0);
@@ -162,10 +169,59 @@ function isInWaterView(road: Road, s: number, d: number, isLow: boolean, random:
   return lake.outside(across.x, across.z) < WATER_VIEW / 2 && random() > TALL_PLANTS_BEFORE_WATER;
 }
 
+/** Trees per chunk and side on the hills behind the roadside, and the metres from the road between which they stand. */
+const HILL_TREES: Record<NonNullable<RouteSpec["climate"]>, readonly (readonly [PlantKind, number])[]> = {
+  lowland: [["tree", 22], ["palm", 4]], highland: [["tree", 14], ["pine", 14]], mountain: [["tree", 14], ["pine", 20]],
+};
+const HILL_REACH = [38, 165] as const;
+const HILL_TREES_AMONG_TEA = 0.12;
+
+/** Distant trees that give the hills an uneven edge. They are never near, so they only have the simple shape. */
+export function plantHills(road: Road, terrain: Terrain, clearance?: Clearance): THREE.Group {
+  const planted = new THREE.Group();
+  const plants = createPlants();
+  const random = seededRandom(97);
+  const placement = new THREE.Object3D();
+  const middle = new THREE.Vector3();
+  const [nearest, farthest] = HILL_REACH;
+  for (let start = road.start; start < road.end; start += CHUNK_LENGTH) {
+    for (const side of [-1, 1]) {
+      const centre = road.toWorld(Math.min(start + CHUNK_LENGTH / 2, road.end), (side * (nearest + farthest)) / 2);
+      middle.set(centre.x, centre.y, centre.z);
+      for (const [kind, count] of HILL_TREES[road.route.climate ?? "lowland"]) {
+        const { far, material } = plants[kind];
+        const matrices: THREE.Matrix4[] = [];
+        const tints: THREE.Color[] = [];
+        for (let index = 0; index < count; index++) {
+          const s = start + random() * CHUNK_LENGTH;
+          const distance = nearest + (farthest - nearest) * random();
+          const scale = 0.9 + random() * 0.9;
+          const isKept = random() > road.teaShareAt(s) * (1 - HILL_TREES_AMONG_TEA);
+          if (s > road.end || !isKept || isInTown(road, s) || hidesTheView(road, s, side)) continue;
+          const { x, z } = road.toWorld(s, side * distance);
+          // Inside a bend this can be another part of the road.
+          if (terrain.distanceToRoad(x, z) < nearest - 4 || clearance?.isOnOtherRoad(x, z, 8)) continue;
+          if ((waterLand(road)?.outside(x, z) ?? 9) < 4 || riverLand(road)?.isTaken(s, side * distance, 3)) continue;
+          if (lawnShareAt(road, s, side * distance) > 0.1) continue;
+          placement.position.set(x, terrain.heightAt(x, z) - (kind === "tree" ? 2 : 0.5), z).sub(middle);
+          placement.rotation.y = random() * Math.PI * 2;
+          placement.scale.set(scale * (0.8 + random() * 0.4), scale, scale);
+          placement.updateMatrix();
+          matrices.push(placement.matrix.clone());
+          tints.push(new THREE.Color().setHSL(0.19 + random() * 0.12, 0.2, 0.5 + random() * 0.28));
+        }
+        if (matrices.length > 0) planted.add(createStretch({ geometry: far!.geometry, material }, middle, matrices, tints));
+      }
+    }
+  }
+  return planted;
+}
+
 /** Plants in short stretches of road, so the ones out of view are skipped. */
 export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearance): THREE.Group {
   const planted = new THREE.Group();
   const plants = createPlants();
+  const lots = shopLots(road.route);
   const random = seededRandom(7);
   // Their own numbers, so the plants of the lighter picture stay where they were.
   const extraRandom = seededRandom(71);
@@ -191,7 +247,7 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
       const count = onRight + countOn(-1);
       const matrices: THREE.Matrix4[] = [];
       const tints: THREE.Color[] = [];
-      const grow = (random: () => number, side: number) => {
+      const grow = (random: () => number, side: number, index: number) => {
         const s = start + random() * length;
         const scale = size[0] + (size[1] - size[0]) * random();
         const isLow = height * scale < LOW_PLANT_HEIGHT;
@@ -205,10 +261,12 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         if (distance < 27 && isAtJunction(road, s, side, 1 + leafReach / 2)) return;
         const padReach = 5.5 + leafReach / 2;
         const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < padReach && distance < 14);
+        if (isOnShopLot(lots, s, side, distance, leafReach)) return;
         if (!isLow && hidesTheView(road, s, side)) return;
         if (!isLow && isValleyView(road, s, side) && random() > TALL_PLANTS_BEFORE_VALLEY) return;
         const isAtGate = Math.abs(s - 28) < 1.5 || Math.abs(s - road.length + FINISH_MARGIN) < 1.5;
         if (isOnPad || (isAtGate && distance < 7)) return;
+        if (isInPaddy(road, s, side, distance)) return;
         if (isInWaterView(road, s, side * distance, isLow, random)) return;
         const river = riverLand(road);
         if (river?.isTaken(s, side * distance, isLow ? 0.3 : leafReach)) return;
@@ -221,21 +279,24 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         const { x, y, z } = road.toWorld(s, side * distance);
         if (distance > 16 && terrain.distanceToRoad(x, z) < nearest) return;
         if (clearance?.isOnOtherRoad(x, z, leafReach + 1)) return;
+        if (isOnVillagePlot(road, x, z, isLow ? 0 : leafReach)) return;
         if (lawnShareAt(road, s, side * distance) > 0.25 && (kind !== "grass" || distance > 7)) return;
         const bank = distance < 24 ? y + bankAt(road, s, side * distance) : -Infinity;
         placement.position.set(x, Math.max(bank, terrain.heightAt(x, z)) - 0.06, z).sub(middle);
         placement.rotation.set((random() - 0.5) * 0.16, random() * Math.PI * 2, (random() - 0.5) * 0.16);
-        placement.scale.setScalar(scale);
+        // Some trees are slender, so a row of them has no two alike.
+        const width = isLow ? scale : scale * (0.74 + 0.26 * ((index * 0.618) % 1));
+        placement.scale.set(width, scale, width);
         placement.updateMatrix();
         matrices.push(placement.matrix.clone());
-        tints.push(new THREE.Color().setHSL(0.13 + random() * 0.09, 0.3, 0.68 + random() * 0.24));
+        tints.push(new THREE.Color().setHSL(0.17 + random() * 0.12, 0.2, 0.6 + random() * 0.3));
       };
-      for (let index = 0; index < count; index++) grow(random, index < onRight ? 1 : -1);
+      for (let index = 0; index < count; index++) grow(random, index < onRight ? 1 : -1, index);
       const sparseCount = matrices.length;
       // A kind that is not in this stretch stays out, as it would cost one more draw call.
       if (sparseCount === 0) continue;
       for (let index = 0; index < Math.round(count * DENSER[kind]); index++) {
-        grow(extraRandom, index % count < onRight ? 1 : -1);
+        grow(extraRandom, index % count < onRight ? 1 : -1, count + index);
       }
       planted.add(createStretch(plant, middle, matrices, tints, sparseCount));
     }

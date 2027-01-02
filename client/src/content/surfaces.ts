@@ -1,22 +1,24 @@
 import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { drawBytes, type Pixel } from "./noise";
 
 /** One uniform for every extra map, so that turning them off compiles no shader during a ride. */
 export const surfaceDetail = { value: 1 };
 
 const SIZE = 256;
+/** Metres one copy of the wet road's picture covers. */
+export const PUDDLE_TILE = 8;
 const METAL_MAP_MEAN = 0.95;
 /** What the roughness maps average, which stands in for them while they are off. */
 const ROUGHNESS_MAP_MEAN = 0.85;
 const WET_ROUGHNESS_MAP_MEAN = 0.72;
 
-const roughnessChunk = (mean: number, extra = "") => /* glsl */ `
+const roughnessChunk = (mean: number) => /* glsl */ `
   float roughnessFactor = roughness;
   #ifdef USE_ROUGHNESSMAP
     if (surfaceDetail > 0.5) {
       vec4 texelRoughness = texture2D(roughnessMap, vRoughnessMapUv);
       roughnessFactor *= texelRoughness.g;
-      ${extra}
     } else roughnessFactor *= ${mean};
   #endif
 `;
@@ -50,10 +52,32 @@ function switchAllMaps(shader: THREE.WebGLProgramParametersWithUniforms): void {
   branch(shader, "normal_fragment_maps", "if (surfaceDetail > 0.5) {\n#include <normal_fragment_maps>\n}");
 }
 
+/**
+ * The picture holds smooth noise in red and the grain of the stones in green. The noise is read
+ * twice, turned and at sizes that do not divide each other, so no patch of water comes round again.
+ */
+const PUDDLES = /* glsl */ `
+  float roughnessFactor = roughness;
+  #ifdef USE_ROUGHNESSMAP
+    if (surfaceDetail > 0.5) {
+      vec2 metres = vRoughnessMapUv * ${PUDDLE_TILE}.0;
+      float near = texture2D(roughnessMap, mat2(0.8, 0.6, -0.6, 0.8) * metres / 11.3).r;
+      float far = texture2D(roughnessMap, mat2(0.29, -0.957, 0.957, 0.29) * metres / 37.9).r;
+      // Metres across from the middle of the road, which starts 3.2 m from its edge.
+      float track = (abs(abs(metres.x - 3.2) - 1.6) - 0.75) / 0.35;
+      float water = smoothstep(0.53, 0.66, 0.6 * near + 0.4 * far + 0.12 * exp(-track * track));
+      float damp = smoothstep(0.4, 0.65, far);
+      float stones = texture2D(roughnessMap, vRoughnessMapUv).g;
+      roughnessFactor *= mix(stones * (1.0 - 0.3 * damp), 0.08, water);
+      diffuseColor.rgb *= (1.0 - 0.12 * damp) * (1.0 - 0.25 * water);
+    } else roughnessFactor *= ${WET_ROUGHNESS_MAP_MEAN};
+  #endif
+`;
+
 /** Water lies flat and dark in the low places of the tarmac, and the stones stand out of it. */
 export function switchWetMaps(shader: THREE.WebGLProgramParametersWithUniforms): void {
   declare(shader);
-  branch(shader, "roughnessmap_fragment", roughnessChunk(WET_ROUGHNESS_MAP_MEAN, "diffuseColor.rgb *= texelRoughness.r;"));
+  branch(shader, "roughnessmap_fragment", PUDDLES);
   branch(shader, "normal_fragment_maps", /* glsl */ `
     #include <normal_fragment_maps>
     if (surfaceDetail > 0.5) normal = normalize(mix(nonPerturbedNormal, normal, smoothstep(0.08, 0.25, roughnessFactor)));
@@ -79,17 +103,11 @@ export function tileNoise(u: number, v: number, columns: number, rows: number, s
   );
 }
 
-type Pixel = (u: number, v: number) => readonly [number, number, number];
+/** A repeating square of numbers, drawn from a function that gives red, green, blue and alpha from 0 to 1. */
+export const drawData = (pixel: Pixel, size = SIZE): THREE.DataTexture => dataTexture(drawBytes(pixel, size), size);
 
-/** A repeating square of numbers, drawn from a function that gives red, green and blue from 0 to 1. */
-export function drawData(pixel: Pixel, size = SIZE): THREE.DataTexture {
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const [r, g, b] = pixel(x / size, y / size);
-      data.set([r * 255, g * 255, b * 255, 255], (y * size + x) * 4);
-    }
-  }
+/** A repeating square from its bytes. */
+export function dataTexture(data: Uint8Array<ArrayBuffer>, size: number): THREE.DataTexture {
   const texture = new THREE.DataTexture(data, size, size);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
@@ -154,6 +172,7 @@ interface Finish {
 
 const BIKE_FINISHES: Record<string, Finish> = {
   paint: { draw: drawLacquer, tile: 0.16, relief: 0.07, roughness: 0.1, metalness: 0.45 },
+  accent: { draw: drawLacquer, tile: 0.16, relief: 0.07, roughness: 0.25, metalness: 0.1 },
   metal: { draw: drawBrushed, tile: 0.2, relief: 0.2, roughness: 0.2, metalness: 1, brighten: 1.7 },
   silver: { draw: drawBrushed, tile: 0.2, relief: 0.2, roughness: 0.24, metalness: 1, brighten: 2 },
   gold: { draw: drawBrushed, tile: 0.2, relief: 0.2, roughness: 0.32, metalness: 1 },

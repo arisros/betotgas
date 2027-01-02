@@ -7,6 +7,8 @@ import { startingState, step, STEP_SECONDS, type RideInput, type RideState } fro
 const flat: RouteSpec = {
   id: "flat", name: "Flat", startHeight: 0, segments: [[400, 0]], slope: { average: 0, waves: [] },
   speedBumps: [], wetZone: { start: 0, end: 0 }, stops: [{ s: 200, side: -1 }],
+  // A rail along the whole road, save where the stop opens it.
+  bridges: [{ start: -1000, end: 1400 }],
 };
 const road = createRoad(flat);
 const matic = BIKES.get("matic").tuning;

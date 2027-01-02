@@ -31,7 +31,7 @@ const PICKER_STRETCH = 280;
 const PICKER_SHARE = 0.4;
 const PICKER_DISTANCES = [8, 20] as const;
 
-const LEAF_GREENS = [0x6f9142, 0x7c9b4b, 0x65853d, 0x86a354].map((hex) => new THREE.Color(hex));
+const LEAF_GREENS = [0x6f8c41, 0x7e974a, 0x63803d, 0x8b9f51].map((hex) => new THREE.Color(hex));
 
 function seededRandom(seed: number): () => number {
   return () => {
@@ -45,11 +45,12 @@ function hedgeTexture(random: () => number): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 256;
   const context = canvas.getContext("2d")!;
-  context.fillStyle = "#4a4a44";
+  context.fillStyle = "#23261f";
   context.fillRect(0, 0, 256, 256);
   for (let leaf = 0; leaf < 2400; leaf++) {
-    const shade = 80 + (leaf / 2400) * 130 + random() * 45;
-    context.fillStyle = `rgb(${shade} ${shade} ${shade * 0.82})`;
+    const shade = 42 + (leaf / 2400) ** 1.5 * 165 + random() * 48;
+    // The newest leaves on top are the yellowest.
+    context.fillStyle = `rgb(${shade} ${shade} ${shade * (0.95 - (leaf / 2400) * 0.3)})`;
     context.beginPath();
     context.ellipse(random() * 256, random() * 256, 4 + random() * 5, 1.8 + random() * 1.6, random() * Math.PI, 0, Math.PI * 2);
     context.fill();
@@ -68,7 +69,7 @@ function hedgeGeometry(outline: readonly (readonly [z: number, y: number])[], ha
   const colors: number[] = [];
   const indices: number[] = [];
   const add = (x: number, y: number, z: number, u: number, v: number) => {
-    const light = y < 0 ? 0.3 : y < 0.5 ? 0.72 : 1.1;
+    const light = y < 0 ? 0.16 : y < 0.5 ? 0.72 : 1.2;
     positions.push(x, y, z);
     uvs.push(u / LEAF_TILE, v / LEAF_TILE);
     colors.push(light, light, light);

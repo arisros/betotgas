@@ -29,7 +29,7 @@ Sources are `models/src/<name>.sculta`. GLB files are build output, so change th
 | Model | Near | Far |
 |---|---|---|
 | Bike | 20,000 | 2,000 |
-| Rider, all pieces together | 12,900 (see the `rider-outfit` skill) | none |
+| Rider, all pieces together | 15,000 (see the `rider-outfit` skill) | none |
 | Building | 4,000 | none |
 | Small prop | 800 | none |
 

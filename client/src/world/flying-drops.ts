@@ -20,12 +20,42 @@ export class FlyingDrops {
     this.secondsLeft = new Float32Array(count);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3).fill(BELOW_THE_WORLD), 3));
+    geometry.setAttribute("velocity", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    // Many are small and few are large.
+    const shares = Float32Array.from({ length: count }, (_, drop) => 0.35 + 1.25 * ((drop * 0.618034) % 1) ** 2.5);
+    geometry.setAttribute("sizeShare", new THREE.BufferAttribute(shares, 1));
     const material = new THREE.PointsMaterial({ ...look, transparent: true, depthWrite: false });
     material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "vec4 diffuseColor = vec4( diffuse, opacity );",
-        "vec4 diffuseColor = vec4( diffuse, opacity * smoothstep( 0.5, 0.3, length( gl_PointCoord - 0.5 ) ) );",
-      );
+      shader.uniforms.metres = { value: look.size };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", /* glsl */ `
+          #include <common>
+          attribute vec3 velocity;
+          attribute float sizeShare;
+          uniform float metres;
+          varying vec2 way;
+          varying float slim;
+        `)
+        .replace("#include <logdepthbuf_vertex>", /* glsl */ `
+          #include <logdepthbuf_vertex>
+          // As long as the drop flies while the shutter of a camera is open.
+          vec4 later = projectionMatrix * modelViewMatrix * vec4(transformed + velocity * 0.014, 1.0);
+          vec2 flown = later.xy / later.w - gl_Position.xy / gl_Position.w;
+          flown *= vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0) * scale * size / metres;
+          float trail = min(length(flown), 90.0);
+          float round = max(gl_PointSize * sizeShare, 1.5);
+          way = trail > 0.01 ? normalize(flown) : vec2(1.0, 0.0);
+          gl_PointSize = round + trail;
+          slim = round / gl_PointSize;
+        `);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec2 way;\nvarying float slim;")
+        .replace("vec4 diffuseColor = vec4( diffuse, opacity );", /* glsl */ `
+          vec2 spot = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y);
+          vec2 alongWay = vec2(dot(spot, way), dot(spot, vec2(-way.y, way.x)));
+          float away = length(vec2(max(abs(alongWay.x) - 0.5 + 0.5 * slim, 0.0), alongWay.y));
+          vec4 diffuseColor = vec4(diffuse, opacity * smoothstep(0.5 * slim, 0.22 * slim, away) * mix(0.55, 1.0, slim));
+        `);
     };
     this.points = new THREE.Points(geometry, material);
     this.points.frustumCulled = false;
@@ -59,7 +89,10 @@ export class FlyingDrops {
         positions.getY(drop) + velocity.y * seconds, positions.getZ(drop) + velocity.z * seconds,
       );
     }
-    if (this.points.visible) positions.needsUpdate = true;
+    if (!this.points.visible) return;
+    const shown = this.points.geometry.getAttribute("velocity") as THREE.BufferAttribute;
+    this.velocities.forEach((velocity, drop) => velocity.toArray(shown.array, drop * 3));
+    positions.needsUpdate = shown.needsUpdate = true;
   }
 
   private get positions(): THREE.BufferAttribute {

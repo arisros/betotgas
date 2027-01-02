@@ -25,6 +25,7 @@ test("each step gives up exactly one thing", () => {
       quality.hasDenseScenery !== before.hasDenseScenery,
       quality.hasFullSurfaces !== before.hasFullSurfaces,
       quality.hasReflections !== before.hasReflections,
+      quality.hasGrounding !== before.hasGrounding,
     ];
     expect(changed.filter(Boolean)).toHaveLength(1);
   });
@@ -62,6 +63,15 @@ test("a chosen level never changes by itself", () => {
     expect(run(graphics, () => seconds)).toBe(0);
     expect(graphics.quality).toBe(quality);
   }
+});
+
+test("a modest phone stays on the fastest step, and its rider can still pick the best", () => {
+  const graphics = new Graphics(true);
+  graphics.setLevel("auto");
+  expect(run(graphics, () => 1 / 120)).toBe(0);
+  expect(graphics.quality).toBe(FASTEST);
+  graphics.setLevel("realistic");
+  expect(graphics.quality).toBe(BEST);
 });
 
 test("a phone that misses every eighth frame does not take on a heavier picture", () => {

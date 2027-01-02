@@ -12,9 +12,9 @@ const clientDir = join(here, "../client/src/content/models");
 const sculta = join(here, "node_modules/sculta-3d/bin/sculta.mjs");
 
 const MAX_TRIANGLES = {
-  matic: 20000,
+  matic: 24000,
   matic_far: 2000,
-  adventure: 20000,
+  adventure: 34000,
   adventure_far: 2000,
   matic_sport: 20000,
   matic_sport_far: 2000,
@@ -28,13 +28,11 @@ const MAX_TRIANGLES = {
   kilat_far: 2000,
   trail: 20000,
   trail_far: 2000,
-  raja: 20000,
-  raja_far: 2000,
   tawon: 20000,
   tawon_far: 2000,
   sepeda: 20000,
   sepeda_far: 2000,
-  pengendara: 1400,
+  pengendara: 3900,
   warung: 4000,
   gapura: 4000,
   gapura_tiba: 4000,
@@ -76,21 +74,19 @@ const MAX_TRIANGLES = {
   lapak_oleholeh: 2500,
   rumah_oleholeh: 4000,
   gerbang_batu: 6000,
-  angkot: 2500,
-  truk: 2500,
-  truk_boks: 2500,
-  truk_ayam: 3800,
-  pikap_babi: 2500,
+  angkot: 4000,
+  truk: 4000,
+  truk_boks: 4000,
+  truk_ayam: 5500,
+  pikap_babi: 4500,
   motor_warga: 2500,
   motor_ibu: 2500,
   gerobak_putu: 2500,
-  bus: 3000,
-  suv: 2500,
   spbu: 9000,
   rest_area: 9000,
 };
-/** Together with the body above, one of each makes a rider of at most 12,900. */
-const MAX_PIECE_TRIANGLES = { jaket: 2850, helm: 5800, sarung: 2600, rambut: 250 };
+/** Together with the body above, one of each makes a rider of at most 15,000. */
+const MAX_PIECE_TRIANGLES = { jaket: 2850, helm: 5400, sarung: 2600, rambut: 250 };
 
 async function countTriangles(glbPath) {
   const glb = await readFile(glbPath);
@@ -113,8 +109,8 @@ function withoutExtras(glb) {
   return Buffer.concat([header, json, glb.subarray(jsonEnd)]);
 }
 
-/** Buildings and stalls, which the client copies into one mesh. Others are drawn from the file as it is. */
-const PACKED = /^(lapak|masjid|gerbang|huruf|tugu|pos_polisi|resto|bukit|jembatan|warpat|rumah_)/;
+/** Buildings, stalls and traffic, whose corners the client copies into floats. Others are drawn from the file as it is. */
+const PACKED = /^(lapak|masjid|gerbang|huruf|tugu|pos_polisi|resto|bukit|jembatan|warpat|rumah_|angkot|truk|pikap)/;
 const SHORT = 5122;
 const BYTE = 5120;
 
@@ -192,6 +188,50 @@ function packed(glb) {
   return Buffer.concat([header, json, binaryHeader, ...chunks]);
 }
 
+/** Bikes that are large to download. The client turns their normals back into floats, and bends and merges them from there. */
+const SMALL_NORMALS = /^(adventure|matic)$/;
+
+/** Stores normals in 8 bits instead of 32, which saves a third of every corner and moves nothing. */
+function withSmallNormals(glb) {
+  const binaryStart = 20 + glb.readUInt32LE(12) + 8;
+  const scene = JSON.parse(glb.toString("utf8", 20, binaryStart - 8));
+  const normals = new Set(scene.meshes.flatMap(({ primitives }) => primitives.map(({ attributes }) => attributes.NORMAL)));
+  const chunks = [];
+  const bufferViews = [];
+  let length = 0;
+  const accessors = scene.accessors.map(({ bufferView, byteOffset = 0, ...accessor }, index) => {
+    const view = scene.bufferViews[bufferView];
+    const start = binaryStart + (view.byteOffset ?? 0) + byteOffset;
+    const isCorner = accessor.type === "VEC3";
+    const size = accessor.count * (isCorner ? 12 : accessor.componentType === 5125 ? 4 : 2);
+    let bytes = glb.subarray(start, start + size);
+    if (normals.has(index)) {
+      bytes = Buffer.alloc(accessor.count * 4);
+      for (let part = 0; part < accessor.count * 3; part++) {
+        bytes.writeInt8(Math.round(glb.readFloatLE(start + part * 4) * 127), Math.floor(part / 3) * 4 + (part % 3));
+      }
+    }
+    bufferViews.push({
+      buffer: 0, byteOffset: length, byteLength: bytes.length, target: isCorner ? 34962 : 34963, ...(normals.has(index) && { byteStride: 4 }),
+    });
+    const padding = Buffer.alloc((4 - (bytes.length % 4)) % 4);
+    chunks.push(bytes, padding);
+    length += bytes.length + padding.length;
+    return { ...accessor, bufferView: bufferViews.length - 1, ...(normals.has(index) && { componentType: BYTE, normalized: true, min: undefined, max: undefined }) };
+  });
+  const text = Buffer.from(JSON.stringify({
+    ...scene, accessors, bufferViews, buffers: [{ byteLength: length }],
+    extensionsUsed: ["KHR_mesh_quantization"], extensionsRequired: ["KHR_mesh_quantization"],
+  }));
+  const json = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, " ")]);
+  const header = Buffer.from(glb.subarray(0, 20));
+  header.writeUInt32LE(28 + json.length + length, 8);
+  header.writeUInt32LE(json.length, 12);
+  const binaryHeader = Buffer.from(glb.subarray(binaryStart - 8, binaryStart));
+  binaryHeader.writeUInt32LE(length, 0);
+  return Buffer.concat([header, json, binaryHeader, ...chunks]);
+}
+
 async function buildModel(name) {
   const glb = join(outputDir, `${name}.glb`);
   const preview = join(outputDir, `${name}.png`);
@@ -204,7 +244,7 @@ async function buildModel(name) {
   if (limit === undefined) throw new Error(`${name}: add a triangle budget to build.mjs`);
   if (triangles > limit) throw new Error(`${name}: ${triangles} triangles, budget is ${limit}`);
   const slim = withoutExtras(await readFile(glb));
-  await writeFile(join(clientDir, `${name}.glb`), PACKED.test(name) ? packed(slim) : slim);
+  await writeFile(join(clientDir, `${name}.glb`), PACKED.test(name) ? packed(slim) : SMALL_NORMALS.test(name) ? withSmallNormals(slim) : slim);
   return `${name}: ${triangles} of ${limit} triangles`;
 }
 

@@ -1,4 +1,5 @@
 import type { BikeSpec, EngineSound } from "../content/catalog";
+import { engineBodyInto } from "./engine-body";
 import { engineLoop } from "./engine-loop";
 import { loadRecording, type EngineLoop } from "./engine-recording";
 import { mufflerInto } from "./muffler";
@@ -23,7 +24,7 @@ async function recordedLoop(context: BaseAudioContext, sound: EngineSound, power
   const { length, sampleRate } = layer.buffer;
   const workshop = new OfflineAudioContext(1, length * 2, sampleRate);
   const source = new AudioBufferSourceNode(workshop, { buffer: layer.buffer, loop: true });
-  source.connect(mufflerInto(workshop, workshop.destination, sound));
+  source.connect(mufflerInto(workshop, engineBodyInto(workshop, workshop.destination, sound), sound));
   source.start();
   const rendered = await workshop.startRendering();
   // The filters have settled in the second round, so it repeats without a click.

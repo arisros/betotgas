@@ -7,13 +7,29 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use squadline::{Config, JoinError, Limits, Port, Voice};
+use tokio::sync::broadcast::error::RecvError;
 
 use crate::{
-    SharedRooms, caller::CallerDetails, monitor::Monitor, rooms::MAX_PLAYERS, talks::Talker,
+    SharedRooms,
+    caller::CallerDetails,
+    monitor::Monitor,
+    protocol::parse_ride_state,
+    rooms::MAX_PLAYERS,
+    talks::{Seat, Talker},
 };
 
 /// An offer has about 6 kB.
 pub const MAX_OFFER_BYTES: usize = 32 * 1024;
+const RIDE_LANE: &str = "/ride";
+
+/// Ride states have a room of their own on the voice server, so they work without the intercom.
+pub fn ride_lane_of(code: &str) -> String {
+    format!("{code}{RIDE_LANE}")
+}
+
+pub fn room_of_ride_lane(lane: &str) -> Option<&str> {
+    lane.strip_suffix(RIDE_LANE)
+}
 
 /// What one connection to a room needs to join its voice.
 pub struct VoicePass {
@@ -73,25 +89,73 @@ pub async fn join(
     headers: HeaderMap,
     offer: String,
 ) -> Response {
-    let token = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok()?.strip_prefix("Bearer "))
-        .unwrap_or_default();
-    let (voice, member) = {
-        let rooms = rooms.lock();
-        (rooms.voice().cloned(), rooms.voice_member(token))
-    };
-    let Some(voice) = voice else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let Some((seat, rider)) = member else {
-        return StatusCode::UNAUTHORIZED.into_response();
+    let token = token_in(&headers);
+    let (voice, seat, rider) = match find_member(&rooms, token) {
+        Ok(found) => found,
+        Err(status) => return status.into_response(),
     };
     let is_new = monitor.expect_talker(seat.clone(), Talker { rider, caller });
     let answer = voice.join(&seat.0, &seat.1, &offer).await;
     if answer.is_err() && is_new {
         monitor.forget_talker(&seat);
     }
+    reply(&rooms, token, &voice, &seat, answer)
+}
+
+/// The same for the ride lane, which carries the ride states instead of a voice.
+pub async fn join_ride_lane(
+    State(rooms): State<SharedRooms>,
+    headers: HeaderMap,
+    offer: String,
+) -> Response {
+    let token = token_in(&headers);
+    let (voice, (code, member), _) = match find_member(&rooms, token) {
+        Ok(found) => found,
+        Err(status) => return status.into_response(),
+    };
+    let seat = (ride_lane_of(&code), member);
+    let answer = voice.join(&seat.0, &seat.1, &offer).await;
+    reply(&rooms, token, &voice, &seat, answer)
+}
+
+/// Takes ride states from the ride lanes until the voice server stops.
+pub async fn carry_rides(voice: Voice, rooms: SharedRooms) {
+    let mut states = voice.data();
+    loop {
+        match states.recv().await {
+            Ok(data) => {
+                if let Some(state) = parse_ride_state(&data.bytes) {
+                    let mut rooms = rooms.lock();
+                    rooms.update_state_from_lane(&data.room, &data.member, state);
+                }
+            }
+            Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+fn token_in(headers: &HeaderMap) -> &str {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok()?.strip_prefix("Bearer "))
+        .unwrap_or_default()
+}
+
+fn find_member(rooms: &SharedRooms, token: &str) -> Result<(Voice, Seat, String), StatusCode> {
+    let rooms = rooms.lock();
+    let voice = rooms.voice().cloned().ok_or(StatusCode::NOT_FOUND)?;
+    let (seat, rider) = rooms.voice_member(token).ok_or(StatusCode::UNAUTHORIZED)?;
+    Ok((voice, seat, rider))
+}
+
+fn reply(
+    rooms: &SharedRooms,
+    token: &str,
+    voice: &Voice,
+    seat: &Seat,
+    answer: Result<String, JoinError>,
+) -> Response {
     // The rider may have left while the answer was made.
     if rooms.lock().voice_member(token).is_none() {
         voice.leave(&seat.0, &seat.1);

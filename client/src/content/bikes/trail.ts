@@ -10,6 +10,9 @@ export default {
   far,
   sound: {
     cylinders: 1,
+    cubicCentimetres: 150,
+    recording: "trail-single",
+    trebleDecibels: -2,
     idleRpm: 1400,
     limiterRpm: 9500,
     exhaust: [
@@ -19,11 +22,7 @@ export default {
       { hertz: 1380, decaySeconds: 0.004, gain: 0.45 },
     ],
     tone: [
-      { hertz: 165, sharpness: 1, decibels: 3 },
-      { hertz: 420, sharpness: 1.3, decibels: 5 },
-      { hertz: 900, sharpness: 1.4, decibels: -4 },
-      { hertz: 1900, sharpness: 1, decibels: 3 },
-      { hertz: 3600, sharpness: 0.8, decibels: -3 },
+      { hertz: 420, sharpness: 1.3, decibels: 3 },
     ],
     crackle: 0.55,
     intake: 0.24,

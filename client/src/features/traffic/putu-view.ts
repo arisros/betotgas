@@ -277,6 +277,12 @@ export class PutuView {
     this.cakeBodies.frustumCulled = this.cakeTops.frustumCulled = false;
     this.cakeBodies.visible = this.cakeTops.visible = false;
 
+    Object.assign(this.cartRoot.userData, {
+      takesShadow: true, grounding: { halfWidth: 0.35, halfLength: 0.75, touchX: 0.29, touchZ: 0.1, darkness: 0.7 },
+    });
+    Object.assign(this.vendorRoot.userData, {
+      takesShadow: true, grounding: { halfWidth: 0.12, halfLength: 0.1, touchX: 0.1, touchZ: 0.04, darkness: 0.6 },
+    });
     this.root.add(this.cartRoot, this.vendorRoot, this.cakeBodies, this.cakeTops);
     this.root.visible = false;
   }
