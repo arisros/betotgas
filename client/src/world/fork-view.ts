@@ -1,6 +1,5 @@
-import { FORK_START } from "../sim/road/fork";
+import { FORK_START, forkOpenings } from "../sim/road/fork";
 import { TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
-import { stopFrontages } from "../sim/road/roadside";
 import type { Stretch } from "../sim/road/route";
 
 /*
@@ -40,7 +39,7 @@ function makeView(road: Road): Road | null {
     return Math.sign(d) * (distance > TARMAC_HALF_WIDTH ? distance - narrower : distance * (1 - narrower / TARMAC_HALF_WIDTH));
   };
   const stops = fork.stops ?? [];
-  const openings = { left: stopFrontages({ stops }, -1), right: stopFrontages({ stops }, 1) };
+  const openings = { left: forkOpenings(fork, length, -1), right: forkOpenings(fork, length, 1) };
   return {
     ...road,
     route: {

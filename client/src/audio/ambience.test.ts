@@ -74,7 +74,7 @@ function startAmbience() {
   vi.stubGlobal("navigator", {});
   vi.stubGlobal("AudioContext", FakeContext);
   vi.stubGlobal("fetch", (url: string) => (url.includes("crash") ? Promise.resolve(crashFile) : new Promise(() => {})));
-  for (const node of ["GainNode", "OscillatorNode", "BiquadFilterNode", "AudioBufferSourceNode"]) vi.stubGlobal(node, FakeNode);
+  for (const node of ["GainNode", "OscillatorNode", "BiquadFilterNode", "AudioBufferSourceNode", "WaveShaperNode"]) vi.stubGlobal(node, FakeNode);
   vi.stubGlobal("StereoPannerNode", FakePanner);
   new Sound().start(BIKES.get(undefined));
   const ambience = new Ambience();

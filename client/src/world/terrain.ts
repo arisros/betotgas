@@ -4,7 +4,7 @@ import {
   BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
 import { SHOP_FRONT, shopLots } from "../sim/road/roadside";
-import { drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
+import { PUDDLE_TILE, drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
 import type { Stretch } from "../sim/road/route";
 import { buildingLand } from "./building-land";
 import { clearOfFork, clearOfRoad, forkView, type Clearance } from "./fork-view";
@@ -598,19 +598,13 @@ function polishOf(source: THREE.CanvasTexture): THREE.CanvasTexture {
   return polish;
 }
 
-/** Metres. */
-const PUDDLE_TILE = 8;
-
-/** Red darkens the tarmac under water and green makes it glossy there. Water gathers in the tyre tracks. */
+/** Noise for where water gathers, and the grain of the stones. switchWetMaps makes the puddles from it. */
 function puddleTexture(): THREE.DataTexture {
-  const texture = drawData((u, v) => {
-    const d = (u > 0.5 ? u - 1 : u) * PUDDLE_TILE;
-    const track = Math.exp(-(((Math.abs(Math.abs(d) - 1.6) - 0.75) / 0.35) ** 2));
-    const pool = 0.65 * tileNoise(u, v, 6, 5, 41) + 0.35 * tileNoise(u, v, 16, 11, 43) + 0.16 * track;
-    const water = smoothstep(pool, 0.54, 0.72);
-    const stones = 0.65 + 0.35 * tileNoise(u, v, 128, 128, 47);
-    return [1 - 0.25 * water, THREE.MathUtils.lerp(stones, 0.08, water), 1];
-  });
+  const texture = drawData((u, v) => [
+    0.65 * tileNoise(u, v, 6, 5, 41) + 0.35 * tileNoise(u, v, 16, 11, 43),
+    0.65 + 0.35 * tileNoise(u, v, 128, 128, 47),
+    1,
+  ]);
   texture.repeat.setScalar(1 / PUDDLE_TILE);
   return texture;
 }
