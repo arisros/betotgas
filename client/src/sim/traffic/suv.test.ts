@@ -4,7 +4,7 @@ import { startingState } from "../ride/bike";
 import { createRoad, LANE_CENTER, type Road } from "../road/road";
 import { ContactWatch } from "./contact";
 import { KINDS, type Vehicle } from "./fleet";
-import { FASTEST_SUV, suvWarns } from "./suv";
+import { FASTEST_SUV, SUV_BODIES, SuvPair, suvWarns } from "./suv";
 import { Traffic, type RoadUser } from "./traffic";
 
 const ROADS = ROUTES.all.map((route) => ({ road: createRoad(route), id: route.id }));
@@ -148,4 +148,16 @@ test("a rider who stands still is not set upon", () => {
   const traffic = new Traffic(selorejo, "standing");
   for (let time = 0; time < 90; time += FRAME) traffic.update(FRAME, [rider({ s: 900 })], true);
   expect(traffic.suvs.all.some((suv) => suv.vehicle.isOnRoad)).toBe(false);
+});
+
+test("the two SUVs of a ride have different bodies and paints, the same on every phone, and every body turns up", () => {
+  const seen = new Set<number>();
+  for (let room = 0; room < 60; room++) {
+    const [first, second] = new SuvPair(selorejo, `room${room}`).vehicles as [Vehicle, Vehicle];
+    expect(first.sticker).not.toBe(second.sticker);
+    expect(Math.abs(first.look - second.look)).toBe(0.5);
+    expect(new SuvPair(selorejo, `room${room}`).vehicles.map(({ sticker, look }) => [sticker, look])).toEqual([first, second].map(({ sticker, look }) => [sticker, look]));
+    seen.add(first.sticker).add(second.sticker);
+  }
+  expect(seen.size).toBe(SUV_BODIES);
 });

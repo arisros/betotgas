@@ -32,6 +32,11 @@ export function suvWarns(suvS: number, riderS: number): boolean {
   return ahead > 0 && ahead < WARNING_REACH;
 }
 
+/** How many bodies there are to choose from. The two of a ride never share one. */
+export const SUV_BODIES = 3;
+/** The paints come in pairs, half of all looks apart. */
+const PAINT_PAIRS = 2;
+
 /** Null while it waits to set out, 0 once it is done, else place, speed, d and whether it has passed. */
 export type SuvState = null | 0 | readonly [number, number, number, 0 | 1];
 
@@ -97,8 +102,14 @@ export class SuvPair {
     const first = new Suv(road, () => FIRST_WAIT.least + random() * spread, null);
     const second = new Suv(road, () => SECOND_WAIT.least + random() * SECOND_WAIT.spread, first);
     this.all = [first, second];
-    // Two paints, so they are told apart.
-    this.all.forEach((suv, index) => (suv.vehicle.look = index / 2));
+    const choose = randomFrom(`${seed}/suv-bodies`);
+    const firstBody = Math.floor(choose() * SUV_BODIES);
+    const bodiesApart = 1 + Math.floor(choose() * (SUV_BODIES - 1));
+    const paints = Math.floor(choose() * PAINT_PAIRS) / (2 * PAINT_PAIRS);
+    this.all.forEach((suv, index) => {
+      suv.vehicle.sticker = (firstBody + index * bodiesApart) % SUV_BODIES;
+      suv.vehicle.look = paints + index / 2;
+    });
   }
 
   get vehicles(): Vehicle[] {

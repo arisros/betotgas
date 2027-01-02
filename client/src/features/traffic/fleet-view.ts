@@ -4,6 +4,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import angkotUrl from "../../content/models/angkot.glb?url";
 import busUrl from "../../content/models/bus.glb?url";
 import suvUrl from "../../content/models/suv.glb?url";
+import broadSuvUrl from "../../content/models/suv_garang.glb?url";
+import ruggedSuvUrl from "../../content/models/suv_petualang.glb?url";
 import scooterUrl from "../../content/models/motor_ibu.glb?url";
 import motorbikeUrl from "../../content/models/motor_warga.glb?url";
 import pigPickupUrl from "../../content/models/pikap_babi.glb?url";
@@ -25,6 +27,10 @@ const MODEL_URLS: Record<Exclude<VehicleKind, "bus">, string> = {
   angkot: angkotUrl, truck: truckUrl, boxTruck: boxTruckUrl,
   chickenTruck: chickenTruckUrl, pigPickup: pigPickupUrl, motorbike: motorbikeUrl, scooter: scooterUrl, suv: suvUrl,
 };
+/** Bodies an SUV can have besides the one above. They come later, and until then the one above is drawn. */
+const MORE_SUV_URLS = { ruggedSuv: ruggedSuvUrl, broadSuv: broadSuvUrl };
+type MoreSuv = keyof typeof MORE_SUV_URLS;
+const SUV_SHAPES = ["suv", "ruggedSuv", "broadSuv"] as const;
 /** One picture covers the paint and the glass of the bus. */
 const BUS_SURFACE = { roughness: 0.42, metalness: 0.1 };
 /** The bus and convoy scooters have their own views and lights, so they are not drawn in the fleet instances. */
@@ -36,7 +42,8 @@ const PAINTS: Record<FleetKind, number[]> = {
   chickenTruck: [0x2f6f9f, 0xb23a2e, 0x3d7a48, 0xd9d6cc],
   pigPickup: [0xd9d6cc, 0x26282b, 0x3f6f8f, 0x8d9196],
   motorbike: [0x4f6b46, 0x26282b, 0x2b4f86, 0x8d9196],
-  suv: [0x4a505c, 0x96201a],
+  // The first with the third, or the second with the fourth, are on the road together.
+  suv: [0x4a505c, 0xe2e4e6, 0x96201a, 0x17191c],
 };
 const SUVS = 2;
 /** Middle of the painted board on each truck: metres above the road and behind the middle of the truck. */
@@ -62,6 +69,8 @@ interface Parts {
   brake: THREE.BufferGeometry;
   signalLeft: THREE.BufferGeometry;
 }
+
+type Meshes = Record<"body" | "paint" | "brake", THREE.InstancedMesh>;
 
 /** A model may have no part of one sort, and merging nothing throws. */
 const merged = (geometries: THREE.BufferGeometry[]) => (geometries.length > 0 ? mergeGeometries(geometries) : new THREE.BufferGeometry());
@@ -135,7 +144,8 @@ export class FleetView {
   private readonly artPlace = new THREE.Matrix4();
   private readonly bus: BusView;
   private readonly convoy: ConvoyView;
-  private readonly kinds: Record<FleetKind, Record<"body" | "paint" | "brake", THREE.InstancedMesh>>;
+  private readonly kinds: Record<FleetKind, Meshes> & Partial<Record<MoreSuv, Meshes>>;
+  private readonly meshesOf: (shape: FleetKind | MoreSuv, parts: Parts) => Meshes;
   private readonly matrix = new THREE.Matrix4();
   private readonly size = new THREE.Vector3();
   private readonly position = new THREE.Vector3();
@@ -151,29 +161,29 @@ export class FleetView {
       loader.loadAsync(busUrl),
     ]);
     await document.fonts.load(BRUSH_FONT).catch(() => []);
-    return new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, suv }, bus.scene, mostVehicles);
+    const view = new FleetView(road, { angkot, truck, boxTruck, chickenTruck, pigPickup, motorbike, scooter, suv }, bus.scene, mostVehicles);
+    for (const shape of Object.keys(MORE_SUV_URLS) as MoreSuv[]) {
+      loader.loadAsync(MORE_SUV_URLS[shape]).then(
+        ({ scene }) => view.addSuv(shape, partsOf(scene)),
+        (error: unknown) => console.warn(`${shape} did not load`, error),
+      );
+    }
+    return view;
   }
 
   private constructor(private readonly road: Road, parts: Record<keyof typeof MODEL_URLS, Parts>, bus: THREE.Object3D, mostVehicles: number) {
     const body = new THREE.MeshLambertMaterial({ vertexColors: true });
     const paint = new THREE.MeshLambertMaterial();
     const brake = new THREE.MeshBasicMaterial({ color: LIT_BRAKE, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const meshesOf = (kind: FleetKind) => ({
-      body: instances(parts[kind].body, body, mostVehicles),
-      paint: instances(parts[kind].paint, paint, mostVehicles),
-      brake: instances(parts[kind].brake, brake, mostVehicles),
-    });
-    this.kinds = {
-      angkot: meshesOf("angkot"), truck: meshesOf("truck"), boxTruck: meshesOf("boxTruck"),
-      chickenTruck: meshesOf("chickenTruck"), pigPickup: meshesOf("pigPickup"), motorbike: meshesOf("motorbike"),
-      suv: meshesOf("suv"),
-    };
     const glossyBody = vehicleMaterial({ vertexColors: true });
     const glossyPaint = vehicleMaterial({});
-    for (const [kind, meshes] of Object.entries(this.kinds)) {
+    this.meshesOf = (shape, { body: bodyPart, paint: paintPart, brake: brakePart }) => {
+      const meshes = {
+        body: instances(bodyPart, body, mostVehicles), paint: instances(paintPart, paint, mostVehicles), brake: instances(brakePart, brake, mostVehicles),
+      };
       glowAsBrake(meshes.brake);
-      const { width, length } = KINDS[kind as FleetKind];
-      const isTwoWheeler = kind === "motorbike";
+      const { width, length } = KINDS[shape in MORE_SUV_URLS ? "suv" : shape as FleetKind];
+      const isTwoWheeler = shape === "motorbike";
       Object.assign(meshes.body.userData, {
         takesShadow: true, plainMaterial: body, glossyMaterial: glossyBody,
         grounding: {
@@ -182,7 +192,14 @@ export class FleetView {
         },
       });
       Object.assign(meshes.paint.userData, { takesShadow: true, plainMaterial: paint, glossyMaterial: glossyPaint });
-    }
+      return meshes;
+    };
+    const meshesOf = (kind: FleetKind) => this.meshesOf(kind, parts[kind]);
+    this.kinds = {
+      angkot: meshesOf("angkot"), truck: meshesOf("truck"), boxTruck: meshesOf("boxTruck"),
+      chickenTruck: meshesOf("chickenTruck"), pigPickup: meshesOf("pigPickup"), motorbike: meshesOf("motorbike"),
+      suv: meshesOf("suv"),
+    };
     this.shadow = instances(softShadow(), new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }), mostVehicles + 1 + SUVS + MAX_CONVOY_BIKES);
@@ -204,6 +221,17 @@ export class FleetView {
     this.art = new TruckArt(mostVehicles);
     this.root.add(this.shadow, this.art.mesh, this.suvArt.names, this.suvArt.glows, this.bus.root, this.convoy.root);
     for (const meshes of Object.values(this.kinds)) this.root.add(meshes.body, meshes.paint, meshes.brake);
+  }
+
+  private addSuv(shape: MoreSuv, parts: Parts): void {
+    const meshes = this.meshesOf(shape, parts);
+    this.kinds[shape] = meshes;
+    this.root.add(meshes.body, meshes.paint, meshes.brake);
+  }
+
+  /** The meshes that draw a vehicle. */
+  private shapeOf(kind: FleetKind, sticker: number): Meshes {
+    return (kind === "suv" && this.kinds[SUV_SHAPES[sticker]!]) || this.kinds[kind];
   }
 
   /** `places` is where each vehicle is, in metres along the road. */
@@ -258,7 +286,10 @@ export class FleetView {
     } else {
       this.drawInstance(kind, vehicle);
       if (kind === "suv") this.suvArt.add(this.matrix, isFlashing);
-      if (distance < SHADOW_DISTANCE) this.kinds[kind].body.castShadow = this.kinds[kind].paint.castShadow = true;
+      if (distance < SHADOW_DISTANCE) {
+        const { body, paint } = this.shapeOf(kind, vehicle.sticker);
+        body.castShadow = paint.castShadow = true;
+      }
     }
 
     this.turn.z = 0;
@@ -268,7 +299,7 @@ export class FleetView {
   }
 
   private drawInstance(kind: FleetKind, { look, sticker, isBraking }: Vehicle): void {
-    const { body, paint, brake } = this.kinds[kind];
+    const { body, paint, brake } = this.shapeOf(kind, sticker);
     const paints = PAINTS[kind];
     paint.setColorAt(paint.count, this.color.set(paints[Math.floor(look * paints.length)]!));
     paint.setMatrixAt(paint.count++, this.matrix);

@@ -1,0 +1,54 @@
+# A broad seven seater with a dark rear pillar that rushes up from behind.
+# The size and stance are those of a real car of this class. Lamps, grille and panels are our own, without badges.
+def paint(m) = m | mat("paint", color=(0.80,0.81,0.82), roughness=0.3)
+def pane(m) = m | mat("pane", color=(0.07,0.09,0.11), roughness=0.05)
+def dark(m) = m | mat("dark", color=(0.045,0.045,0.05), roughness=0.6)
+def metal(m) = m | mat("metal", color=(0.62,0.63,0.65), metallic=0.7, roughness=0.3)
+def trim(m) = m | mat("trim", color=(0.80,0.81,0.83), metallic=0.8, roughness=0.15)
+def lamp(m) = m | mat("lamp", color=(0.93,0.94,0.96), roughness=0.08)
+
+# Rows from the sill to the roof: height, front, back and half the width. Nose and tail are bowed seen from above.
+NOSE = [(1.0,0.28),(0.98,0.15),(0.915,0.07),(0.72,0.024),(0.36,0.004)]
+ESON = [(0.36,0.004),(0.72,0.024),(0.915,0.07),(0.98,0.15),(1.0,0.28)]
+def outline(f,b,w) = [(-w*p[0],f+p[1]) for p in NOSE]+[(w*p[0],f+p[1]) for p in ESON]+[(w,b-0.24),(w*0.97,b-0.11),(w*0.86,b-0.035),(w*0.5,b),(-w*0.5,b),(-w*0.86,b-0.035),(-w*0.97,b-0.11),(-w,b-0.24)]
+LOW = [(0.40,-2.08,2.14,0.85),(0.50,-2.34,2.28,0.91),(0.70,-2.42,2.35,0.948),(0.92,-2.38,2.355,0.955),(1.05,-2.30,2.34,0.945),(1.12,-2.12,2.31,0.925),(1.17,-1.74,2.28,0.905),(1.21,-1.28,2.25,0.890),(1.225,-1.02,2.24,0.880)]
+TOP = [(1.20,-1.12,2.22,0.870),(1.38,-0.80,2.12,0.840),(1.55,-0.48,1.97,0.797),(1.68,-0.22,1.82,0.752),(1.755,0.00,1.70,0.700),(1.785,0.30,1.55,0.585)]
+def low(g) = loft([(r[0],outline(r[1]-g,r[2]+g,r[3]+g)) for r in LOW])
+def top(g) = loft([(r[0],outline(r[1]-g,r[2]+g,r[3]+g)) for r in TOP])
+AXLES = [-1.42,1.38]
+_wells = union([cyl(0.455,0.55,segs=18,axis="x",at=(s*0.86,y,0.40)) for s in [-1,1] for y in AXLES])
+body = low(0) | cut(_wells) | smooth(40) | paint()
+cabin = top(0) | smooth(40) | paint()
+liners = [cyl(0.45,0.02,segs=12,axis="x",at=(s*0.60,y,0.40)) for s in [-1,1] for y in AXLES] | dark()
+arches = [low(0.016) | intersect(pipe(0.515,0.45,2.4,segs=20) | rot(0,90,0) | move(0,y,0.40)) | smooth(40) for y in AXLES] | dark()
+tyres = union([cyl(0.39,0.25,segs=20,axis="x",at=(s*0.815,y,0.39)) for s in [-1,1] for y in AXLES]) | smooth(35) | dark()
+rim_lips = union([cyl(0.285,0.262,segs=18,axis="x",at=(s*0.815,y,0.39)) for s in [-1,1] for y in AXLES]) | smooth(35) | metal()
+dishes = union([cyl(0.262,0.268,segs=18,axis="x",at=(s*0.815,y,0.39)) for s in [-1,1] for y in AXLES]) | dark()
+spokes = union([box(0.28,0.085,0.27,at=(0,0,0.135)) | rot(a*72.0,0,0) | move(s*0.815,y,0.39) for s in [-1,1] for y in AXLES for a in range(5)]) | metal()
+hubs = union([cyl(0.06,0.29,segs=8,axis="x",at=(s*0.815,y,0.39)) for s in [-1,1] for y in AXLES]) | dark()
+steps = [box(0.13,1.78,0.05,at=(s*0.93,-0.02,0.41)) for s in [-1,1]] | bevel(all,0.02) | dark()
+floor = box(1.5,4.2,0.16,at=(0,0,0.40)) | dark()
+mirrors = [ellipsoid(0.11,0.07,0.085,segs=8,rings=5,at=(s*1.0,-0.72,1.24)) | smooth(60) for s in [-1,1]]+[box(0.10,0.05,0.04,at=(s*0.90,-0.72,1.20)) for s in [-1,1]] | dark()
+handles = [box(0.02,0.17,0.035,at=(s*0.938,y,1.00)) for s in [-1,1] for y in [0.02,0.92]] | metal()
+seams = [low(0.002) | intersect(box(3,0.012,0.58,at=(0,y,0.80))) for y in [-0.80,0.17]] | dark()
+plates = [box(0.43,0.02,0.13,at=(0,-2.435,0.60)),box(0.43,0.02,0.13,at=(0,2.40,0.60))] | mat("plate", color=(0.92,0.92,0.90), roughness=0.6)
+screen_frame = [top(0.004) | intersect(extrude2d([(-0.720,1.220),(0.720,1.220),(0.775,1.260),(0.675,1.660),(0.630,1.700),(-0.630,1.700),(-0.675,1.660),(-0.775,1.260)],-4,-0.05,plane="xz")) | smooth(40)] | dark()
+windscreen = [top(0.009) | intersect(extrude2d([(-0.700,1.240),(0.700,1.240),(0.755,1.280),(0.655,1.640),(0.610,1.680),(-0.610,1.680),(-0.655,1.640),(-0.755,1.280)],-4,-0.05,plane="xz")) | smooth(40)] | pane()
+window_frames = [top(0.004) | intersect(extrude2d([(-0.816,1.229),(0.996,1.229),(1.256,1.364),(2.036,1.444),(1.736,1.681),(0.004,1.681),(-0.096,1.646)],0.5,1.2,plane="yz")) | smooth(40),top(0.004) | intersect(extrude2d([(-0.816,1.229),(0.996,1.229),(1.256,1.364),(2.036,1.444),(1.736,1.681),(0.004,1.681),(-0.096,1.646)],-1.2,-0.5,plane="yz")) | smooth(40)] | dark()
+side_windows = [top(0.009) | intersect(extrude2d([(-0.740,1.260),(0.140,1.260),(0.140,1.645),(0.000,1.645),(-0.090,1.610)],0.5,1.2,plane="yz")) | smooth(40),top(0.009) | intersect(extrude2d([(-0.740,1.260),(0.140,1.260),(0.140,1.645),(0.000,1.645),(-0.090,1.610)],-1.2,-0.5,plane="yz")) | smooth(40),top(0.009) | intersect(extrude2d([(0.210,1.260),(0.950,1.260),(1.080,1.330),(1.080,1.645),(0.210,1.645)],0.5,1.2,plane="yz")) | smooth(40),top(0.009) | intersect(extrude2d([(0.210,1.260),(0.950,1.260),(1.080,1.330),(1.080,1.645),(0.210,1.645)],-1.2,-0.5,plane="yz")) | smooth(40),top(0.009) | intersect(extrude2d([(1.170,1.380),(1.260,1.400),(1.840,1.465),(1.640,1.645),(1.170,1.645)],0.5,1.2,plane="yz")) | smooth(40),top(0.009) | intersect(extrude2d([(1.170,1.380),(1.260,1.400),(1.840,1.465),(1.640,1.645),(1.170,1.645)],-1.2,-0.5,plane="yz")) | smooth(40)] | pane()
+belt = [top(0.012) | intersect(extrude2d([(-0.840,1.215),(1.000,1.215),(1.260,1.350),(2.020,1.430),(2.020,1.455),(1.240,1.378),(0.980,1.240),(-0.820,1.240)],0.5,1.2,plane="yz")) | smooth(40),top(0.012) | intersect(extrude2d([(-0.840,1.215),(1.000,1.215),(1.260,1.350),(2.020,1.430),(2.020,1.455),(1.240,1.378),(0.980,1.240),(-0.820,1.240)],-1.2,-0.5,plane="yz")) | smooth(40)] | trim()
+rear_window = [top(0.008) | intersect(extrude2d([(-0.620,1.270),(0.620,1.270),(0.660,1.310),(0.600,1.600),(0.560,1.640),(-0.560,1.640),(-0.600,1.600),(-0.660,1.310)],1.45,4,plane="xz")) | smooth(40)] | pane()
+grille = [low(0.008) | intersect(extrude2d([(-0.500,0.500),(0.500,0.500),(0.660,0.700),(0.600,1.030),(-0.600,1.030),(-0.660,0.700)],-4,-1.8,plane="xz")) | smooth(40)] | dark()
+grille_bars = [low(0.018) | intersect(box(w,2,0.03,at=(0,-2.6,z))) for (w,z) in [(1.16,0.99),(1.20,0.91),(1.24,0.83),(1.28,0.75)]] | metal()
+lamp_frames = [low(0.011) | intersect(extrude2d([(0.580,0.900),(0.980,0.965),(0.980,1.090),(0.580,1.040)],-4,-1.8,plane="xz")) | smooth(40),low(0.011) | intersect(extrude2d([(-0.580,1.040),(-0.980,1.090),(-0.980,0.965),(-0.580,0.900)],-4,-1.8,plane="xz")) | smooth(40)] | dark()
+lamps = [low(0.016) | intersect(extrude2d([(0.640,0.950),(0.930,1.000),(0.945,1.065),(0.650,1.020)],-4,-1.85,plane="xz")) | smooth(40),low(0.016) | intersect(extrude2d([(-0.650,1.020),(-0.945,1.065),(-0.930,1.000),(-0.640,0.950)],-4,-1.85,plane="xz")) | smooth(40)] | lamp()
+eyebrows = [low(0.019) | intersect(extrude2d([(0.620,0.915),(0.940,0.975),(0.940,0.995),(0.620,0.940)],-4,-1.85,plane="xz")) | smooth(40),low(0.019) | intersect(extrude2d([(-0.620,0.940),(-0.940,0.995),(-0.940,0.975),(-0.620,0.915)],-4,-1.85,plane="xz")) | smooth(40)] | trim()
+fog_pockets = [low(0.01) | intersect(extrude2d([(0.660,0.500),(0.900,0.520),(0.920,0.860),(0.780,0.740)],-4,-1.9,plane="xz")) | smooth(40),low(0.01) | intersect(extrude2d([(-0.780,0.740),(-0.920,0.860),(-0.900,0.520),(-0.660,0.500)],-4,-1.9,plane="xz")) | smooth(40)] | dark()
+fog_lamps = [low(0.018) | intersect(extrude2d([(0.740,0.550),(0.870,0.560),(0.880,0.630),(0.770,0.630)],-4,-1.9,plane="xz")) | smooth(40),low(0.018) | intersect(extrude2d([(-0.770,0.630),(-0.880,0.630),(-0.870,0.560),(-0.740,0.550)],-4,-1.9,plane="xz")) | smooth(40)] | lamp()
+chin = [low(0.026) | intersect(box(1.8,1.0,0.07,at=(0,-2.5,0.465)))] | paint()
+brake_lamps = [low(0.014) | intersect(extrude2d([(0.700,0.980),(0.960,0.940),(0.960,1.130),(0.720,1.100)],1.55,4,plane="xz")) | smooth(40),low(0.014) | intersect(extrude2d([(-0.720,1.100),(-0.960,1.130),(-0.960,0.940),(-0.700,0.980)],1.55,4,plane="xz")) | smooth(40)] | mat("brake", color=(0.6,0.03,0.03), roughness=0.15)
+reverse_lamps = [low(0.018) | intersect(extrude2d([(0.720,1.030),(0.900,1.020),(0.900,1.055),(0.720,1.060)],1.7,4,plane="xz")) | smooth(40),low(0.018) | intersect(extrude2d([(-0.720,1.060),(-0.900,1.055),(-0.900,1.020),(-0.720,1.030)],1.7,4,plane="xz")) | smooth(40)] | lamp()
+tail_strip = low(0.016) | intersect(box(1.38,1.0,0.035,at=(0,2.6,1.135))) | trim()
+rear_bumper = [low(0.020) | intersect(box(1.9,1.0,0.15,at=(0,2.5,0.485)))] | dark()
+rails = [tube([(s*0.69,0.04,1.75),(s*0.69,0.24,1.81),(s*0.68,1.34,1.805),(s*0.67,1.58,1.755)],0.020,segs=6) for s in [-1,1]] | smooth(60) | metal()
+spoiler = loft([(1.715,[(-0.66,1.56),(0.66,1.56),(0.62,1.98),(-0.62,1.98)]),(1.765,[(-0.62,1.50),(0.62,1.50),(0.60,1.95),(-0.60,1.95)])]) | smooth(40) | paint()
