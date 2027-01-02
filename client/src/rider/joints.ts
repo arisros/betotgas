@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Gesture } from "./gestures";
 import type { ControlHold, RiderPose } from "./rider-view";
+import type { Stance } from "./stances";
 
 export const SIDES = ["left", "right"] as const;
 export type Side = (typeof SIDES)[number];
@@ -136,6 +137,13 @@ const WAVE_DETOUR = 0.12;
 const PALM_FORWARD = Math.PI / 2;
 const FINGERS_STRAIGHT = 1.5;
 const WAVE_LOOK = 0.3;
+/** Metres from a seat up to where the torso turns. */
+const SEAT_TO_HIPS = 0.11;
+/** The body was drawn leaning to the bars. Radians that bring the back upright, and metres the head then goes back over the shoulders. */
+const UPRIGHT_BACK = 0.1;
+const UPRIGHT_CHEST = 0.12;
+const LEVEL_HEAD = 0.05;
+const OFF_BIKE_HEAD_SHIFT = new THREE.Vector3(0, -0.012, 0.045);
 const RESTING_GESTURE: Gesture = { footDown: 0, stride: 0, strideLift: 0, wave: 0, waveSwing: 0 };
 
 const between = (value: number, from: number, to: number) => THREE.MathUtils.clamp((value - from) / (to - from), 0, 1);
@@ -177,6 +185,8 @@ export class Joints {
   private readonly pole = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
   private readonly gestureTurn = new THREE.Quaternion();
+  /** How a body off the bike leans and turns, whatever way its chest was drawn. */
+  private readonly bodyTurn = new THREE.Quaternion();
   private readonly angles = new THREE.Euler(0, 0, 0, "YXZ");
 
   constructor(rest: RestJoints) {
@@ -304,6 +314,51 @@ export class Joints {
         this.pole.y += tooLow * KNEE_CLOSES;
         this.reach(side, "thigh", "shin", "foot", this.legLength);
       }
+    }
+  }
+
+  /** A body off the bike, above the ground at 0 and facing -Z. */
+  stand(stance: Stance): void {
+    const { rest, position, turn, angles } = this;
+    const legLength = this.legLength.upper + this.legLength.lower;
+    const hipJoint = rest.thigh_left.y - rest.torso.y;
+    const straight = legLength * PLANTED_REACH + ANKLE_HEIGHT - hipJoint;
+    position.torso.set(stance.hipsRight, THREE.MathUtils.lerp(straight * stance.hips, stance.seat + SEAT_TO_HIPS, stance.seated), -stance.hipsAhead);
+    for (const side of SIDES) {
+      const leg = stance[`${side}Leg`];
+      const heelUp = ANKLE_HEIGHT * Math.cos(leg.heel) + BALL_OF_FOOT * Math.sin(leg.heel);
+      position[`foot_${side}`].set(outward(side) * leg.aside, leg.up + heelUp, -leg.ahead);
+      turn[`foot_${side}`].setFromEuler(angles.set(-leg.heel, 0, 0));
+      const thigh = this.carry(`thigh_${side}`);
+      const foot = position[`foot_${side}`];
+      const sideways = Math.hypot(thigh.x - foot.x, thigh.z - foot.z);
+      const highest = foot.y + Math.sqrt(Math.max((legLength * PLANTED_REACH) ** 2 - sideways ** 2, 0));
+      position.torso.y -= Math.max(thigh.y - highest, 0);
+    }
+    turn.torso.setFromEuler(angles.set(UPRIGHT_BACK - stance.lean, -stance.turn, -stance.tilt));
+    this.bodyTurn.setFromEuler(angles.set(-stance.lean - stance.chestLean, -stance.turn - stance.chestTurn, -stance.tilt - stance.chestTilt));
+    turn.chest.setFromEuler(angles.set(UPRIGHT_BACK + UPRIGHT_CHEST - stance.lean - stance.chestLean, -stance.turn - stance.chestTurn, -stance.tilt - stance.chestTilt));
+    this.carry("chest", turn.torso);
+    this.carryWithChest("head");
+    position.head.add(this.direction.copy(OFF_BIKE_HEAD_SHIFT).applyQuaternion(turn.chest));
+    turn.head.setFromEuler(angles.set(LEVEL_HEAD - stance.nod, -stance.look - stance.turn, -stance.tilt - stance.chestTilt - stance.headTilt));
+
+    const armLength = this.armLength.upper + this.armLength.lower;
+    for (const side of SIDES) {
+      const arm = stance[side];
+      this.carryWithChest(`upper_arm_${side}`);
+      position[`hand_${side}`].set(outward(side) * arm.aside, arm.up, -arm.ahead).clampLength(0, LONGEST_REACH).multiplyScalar(armLength)
+        .applyQuaternion(this.bodyTurn).add(position[`upper_arm_${side}`]);
+      this.pole.set(outward(side) * arm.elbowAside, arm.elbowUp, -arm.elbowAhead).applyQuaternion(this.bodyTurn);
+      this.reach(side, "upper_arm", "lower_arm", "hand", this.armLength);
+      this.gestureTurn.setFromEuler(angles.set(0, 0, -outward(side) * arm.roll));
+      turn[`hand_${side}`].copy(turn[`lower_arm_${side}`]).multiply(this.gestureTurn);
+      this.placeFingers(side, 0);
+      turn[`fingers_${side}`].multiply(this.gestureTurn.setFromAxisAngle(ACROSS, arm.open * FINGERS_STRAIGHT));
+
+      this.carry(`thigh_${side}`);
+      this.pole.set(outward(side) * stance[`${side}Leg`].kneeAside, 0, -1);
+      this.reach(side, "thigh", "shin", "foot", this.legLength);
     }
   }
 
