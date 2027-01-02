@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { beforeAll, expect, test, vi } from "vitest";
 import { BARRIER_OFFSET, createRoad, TARMAC_HALF_WIDTH } from "../sim/road/road";
 import type { RouteSpec } from "../sim/road/route";
-import { GRASS_CLUMPS, SEEDING_GRASS, VergeGrass } from "./verge-grass";
+import { GRASS_CLUMPS, VergeGrass } from "./verge-grass";
 
 const route: RouteSpec = {
   id: "test", name: "Test", startHeight: 0, segments: [[400, 0]], slope: { average: 0, waves: [] },
@@ -62,8 +62,28 @@ test.each([true, false])("grass already stands far ahead of the rider, full grap
   expect(Math.max(...ahead)).toBeGreaterThan(isFull ? 110 : 70);
 });
 
-test.each([GRASS_CLUMPS, SEEDING_GRASS])("$name stays behind the rail", (growth) => {
-  const clumps = new VergeGrass(road, growth);
+/** Where each tuft stands along the road, and how far from the camera it has grown away. */
+function shown(grass: VergeGrass, reach: number): Map<string, { ahead: number; gone: number }> {
+  const lasts = grass.mesh.geometry.getAttribute("lasts");
+  return new Map(tufts(grass).map(({ x, z }, index) => [`${x} ${z}`, { ahead: -z, gone: lasts.getX(index) * reach }]));
+}
+
+test.each([[true, 130], [false, 85]])("no tuft pops up on the way, full graphics: %s", (isFull, reach) => {
+  const grass = new VergeGrass(road);
+  grass.update(40, isFull);
+  let before = shown(grass, reach);
+  for (let s = 41; s <= 120; s++) {
+    grass.update(s, isFull);
+    const now = shown(grass, reach);
+    for (const [place, { ahead, gone }] of now) {
+      if (!before.has(place) && ahead > s) expect(ahead - s).toBeGreaterThanOrEqual(gone - 1);
+    }
+    before = now;
+  }
+});
+
+test("clumps stay behind the rail", () => {
+  const clumps = new VergeGrass(road, GRASS_CLUMPS);
   clumps.update(20, true);
   expect(clumps.mesh.count).toBeGreaterThan(0);
   expect(Math.min(...tufts(clumps).map(({ x }) => Math.abs(x)))).toBeGreaterThanOrEqual(BARRIER_OFFSET);
