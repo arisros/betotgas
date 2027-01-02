@@ -77,6 +77,14 @@ const DENSER: Record<PlantKind, number> = {
   grass: 0.5, fern: 0.5, taro: 0.3, bush: 0.6, tree: 1.2, treeFern: 0.6, banana: 0.5, palm: 0.5, bamboo: 0.5, pine: 1.2,
 };
 
+/** Triangles of plants in one stretch beyond which the denser picture adds none, so the thickest forest stays in budget. */
+const STRETCH_TRIANGLES = 30_000;
+
+/** Metres before a stop in which the denser picture adds no tall plant on that side. */
+const STOP_VIEW = 70;
+
+const trianglesOf = ({ geometry }: Plant) => (geometry.index ?? geometry.getAttribute("position")).count / 3;
+
 function seededRandom(seed: number): () => number {
   return () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -241,6 +249,7 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
     const { x, y, z } = road.at(start + length / 2);
     middle.set(x, y, z);
     const isForest = road.forestShareAt(start + length / 2) > 0.5;
+    const grown: { plant: Plant; matrices: THREE.Matrix4[]; tints: THREE.Color[]; sparseCount: number }[] = [];
     for (const { kind, plant, height, radius, cliff, valley, nearest, farthest, size, amongTea } of isForest ? forestRules : rules) {
       const countOn = (side: number) => Math.round(((isCliff(side) ? cliff : valley) * length) / CHUNK_LENGTH);
       const onRight = countOn(1);
@@ -262,6 +271,9 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
         const padReach = 5.5 + leafReach / 2;
         const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < padReach && distance < 14);
         if (isOnShopLot(lots, s, side, distance, leafReach)) return;
+        // Extra tall plants must not hide the sign of a stop from a rider coming up to it.
+        const isExtra = index >= count;
+        if (isExtra && !isLow && road.pads.some((pad) => pad.side === side && s > pad.s - STOP_VIEW && s < pad.s + padReach)) return;
         if (!isLow && hidesTheView(road, s, side)) return;
         if (!isLow && isValleyView(road, s, side) && random() > TALL_PLANTS_BEFORE_VALLEY) return;
         const isAtGate = Math.abs(s - 28) < 1.5 || Math.abs(s - road.length + FINISH_MARGIN) < 1.5;
@@ -298,7 +310,16 @@ export function plantRoadside(road: Road, terrain: Terrain, clearance?: Clearanc
       for (let index = 0; index < Math.round(count * DENSER[kind]); index++) {
         grow(extraRandom, index % count < onRight ? 1 : -1, count + index);
       }
-      planted.add(createStretch(plant, middle, matrices, tints, sparseCount));
+      grown.push({ plant, matrices, tints, sparseCount });
+    }
+    const sparse = grown.reduce((sum, { plant, sparseCount }) => sum + trianglesOf(plant) * sparseCount, 0);
+    const extra = grown.reduce((sum, { plant, matrices, sparseCount }) => sum + trianglesOf(plant) * (matrices.length - sparseCount), 0);
+    const share = Math.min(Math.max((STRETCH_TRIANGLES - sparse) / extra, 0), 1);
+    for (const { plant, matrices, tints, sparseCount } of grown) {
+      // Taken evenly, so that both sides of the road keep some.
+      const isKept = (_: unknown, index: number) =>
+        index < sparseCount || Math.floor((index - sparseCount + 1) * share) > Math.floor((index - sparseCount) * share);
+      planted.add(createStretch(plant, middle, matrices.filter(isKept), tints.filter(isKept), sparseCount));
     }
   }
   return planted;

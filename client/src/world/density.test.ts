@@ -49,7 +49,7 @@ test("the denser picture adds plants to the same meshes, and gives all of them b
   expect(placesOf(meshes)).toEqual(dense);
 });
 
-test("every rider sees the same stones and flowers, wherever they came from", () => {
+test("every rider sees the same flowers, wherever they came from", () => {
   const [straightThere, cameBack] = [new VergeDetails(road), new VergeDetails(road)];
   straightThere.update(100, true);
   cameBack.update(180, true);
@@ -57,7 +57,7 @@ test("every rider sees the same stones and flowers, wherever they came from", ()
   expect(placesOf(cameBack.meshes)).toEqual(placesOf(straightThere.meshes));
 });
 
-test("stones and flowers keep off the tarmac, and the lighter picture has none", () => {
+test("flowers keep off the tarmac, and the lighter picture has none", () => {
   const details = new VergeDetails(road);
   details.update(100, true);
   for (const places of placesOf(details.meshes)) {
@@ -66,5 +66,5 @@ test("stones and flowers keep off the tarmac, and the lighter picture has none",
     for (let at = 12; at < places.length; at += 16) expect(Math.abs(places[at]!)).toBeGreaterThan(TARMAC_HALF_WIDTH);
   }
   details.update(100, false);
-  expect(details.meshes.map((mesh) => mesh.visible)).toEqual([false, false]);
+  expect(details.meshes.map((mesh) => mesh.visible)).toEqual([false]);
 });

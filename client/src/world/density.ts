@@ -5,11 +5,6 @@ export function detailMaterial(): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 }
 
-export function paintedWhite(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-  const colors = new Float32Array(geometry.getAttribute("position").count * 3).fill(1);
-  return geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-}
-
 /** The instances after the first `sparseCount` are only for the denser picture. */
 export function markExtras(mesh: THREE.InstancedMesh, sparseCount: number): void {
   mesh.userData.counts = { sparse: sparseCount, dense: mesh.count };

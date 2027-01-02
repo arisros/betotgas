@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { BARRIER_OFFSET, TARMAC_HALF_WIDTH, type Road } from "../sim/road/road";
+import { BARRIER_OFFSET, type Road } from "../sim/road/road";
 import { AroundRider, CELL_LENGTH, cellRandom, verge, type PiecesOf } from "./around-rider";
-import { detailMaterial, paintedWhite } from "./density";
+import { detailMaterial } from "./density";
 import { lawnShareAt } from "./terrain";
 
 /** Metres from the camera. The things are too small to be seen further off. */
@@ -21,10 +21,6 @@ interface Kind {
 
 const colors = (...hex: number[]) => hex.map((value) => new THREE.Color(value));
 
-const PEBBLES: Kind = {
-  perMetre: 7, nearest: TARMAC_HALF_WIDTH + 0.08, farthest: BARRIER_OFFSET + 0.5, size: [0.03, 0.11], isPatchy: false,
-  colors: colors(0x8d8578, 0x6f685c, 0xa39b8a, 0x7b6a55),
-};
 const FLOWERS: Kind = {
   perMetre: 5, nearest: BARRIER_OFFSET + 0.15, farthest: 7.6, size: [0.7, 1.25], isPatchy: true,
   colors: colors(0xf4f1e4, 0xf2c838, 0xd985b4, 0xe8743b),
@@ -57,10 +53,6 @@ function piecesOf({ perMetre, nearest, farthest, size, isPatchy, colors: tints }
   };
 }
 
-function pebbleGeometry(): THREE.BufferGeometry {
-  return paintedWhite(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.55, 0.8));
-}
-
 /** A few heads on thin stalks, about half a metre high. */
 function flowerGeometry(): THREE.BufferGeometry {
   const parts = Array.from({ length: 5 }, (_, index) => {
@@ -87,14 +79,13 @@ function flowerGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
-/** Loose stones on the shoulder and wild flowers past the rail, drawn only by the denser picture. */
+/** Wild flowers past the rail, drawn only by the denser picture. */
 export class VergeDetails {
   private readonly parts: readonly Part[];
 
   constructor(road: Road) {
     const material = detailMaterial();
     this.parts = [
-      new Part(road, pebbleGeometry(), material, PEBBLES, 101, "verge-pebbles"),
       new Part(road, flowerGeometry(), material, FLOWERS, 211, "verge-flowers"),
     ];
     this.update(0, true);
