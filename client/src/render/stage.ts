@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { NAME_LAYER } from "../bike/bike-view";
 import { Graphics,type GraphicsLevel, type Quality } from "./graphics";
 import { MotionBlur } from "./motion-blur";
+import { chipOf, isModestPhone } from "./phone-class";
 import { Reflections } from "./reflections";
 
 /** Owns the canvas and the scene, and lowers the graphics when the phone is slow. */
@@ -9,13 +10,14 @@ export class Stage {
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.06, 340);
   readonly scene = new THREE.Scene();
   readonly renderer: THREE.WebGLRenderer;
-  private readonly graphics = new Graphics();
+  private readonly graphics: Graphics;
   private readonly motionBlur: MotionBlur;
   private readonly reflections: Reflections;
   private readonly qualityListeners: ((quality: Quality) => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.graphics = new Graphics(isModestPhone(navigator.userAgent, chipOf(this.renderer.getContext())));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

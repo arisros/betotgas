@@ -55,12 +55,21 @@ const GOOD_CHECKS_TO_RAISE = 2;
 
 export class Graphics {
   private level: GraphicsLevel = "auto";
-  private step = AUTO_START;
+  private step: number;
   /** The best step this phone has not failed at. */
   private bestStep = 0;
   private hasRaised = false;
   private goodChecks = 0;
   private frames: number[] = [];
+
+  /** A modest phone stays at the fastest step until its rider picks another level. */
+  constructor(private readonly isModest = false) {
+    this.step = this.autoStart;
+  }
+
+  private get autoStart(): number {
+    return this.isModest ? FASTEST : AUTO_START;
+  }
 
   get quality(): Quality {
     return QUALITY_STEPS[this.step]!;
@@ -68,7 +77,7 @@ export class Graphics {
 
   setLevel(level: GraphicsLevel): void {
     this.level = level;
-    this.step = { auto: AUTO_START, realistic: 0, light: FASTEST }[level];
+    this.step = { auto: this.autoStart, realistic: 0, light: FASTEST }[level];
     this.bestStep = 0;
     this.hasRaised = false;
     this.goodChecks = 0;
@@ -77,7 +86,7 @@ export class Graphics {
 
   /** Returns true when the quality changed. */
   measure(frameSeconds: number): boolean {
-    if (this.level !== "auto") return false;
+    if (this.level !== "auto" || this.isModest) return false;
     this.frames.push(frameSeconds);
     if (this.frames.length < CHECK_FRAMES) return false;
     // The middle frame ignores single hitches, such as a model that is still loading.
