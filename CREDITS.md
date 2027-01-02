@@ -1,6 +1,6 @@
 # Credits
 
-The outside model files are the bus, the Raja 135, the reckless SUVs and the roadside shops. Add a row here before adding any outside work.
+The outside model files are the bus, the Raja 135, the reckless SUVs, the roadside shops and the town trees. Add a row here before adding any outside work.
 
 | Asset | Author | Source | Licence | Changes |
 |---|---|---|---|---|
@@ -13,6 +13,12 @@ The outside model files are the bus, the Raja 135, the reckless SUVs and the roa
 | The reckless SUVs, `client/src/content/models/suv.glb` | seenkonkgrng | [Diesel Family Car](https://sketchfab.com/3d-models/diesel-family-car-11db92118d934429a77df243b067c140) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Thinned to 17,000 triangles in plain colours, wheels remade, maker badges and brake callipers removed. The name on it is our own |
 | Roadside grass, `client/src/world/grass-clumps.webp` | 3dhdscan | [Simple grass chunks](https://sketchfab.com/3d-models/simple-grass-chunks-eb4f6dc9d4e3455ea3435385faf58b60) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Four tufts cut from one texture, turned upright, thickened and shrunk to a 512 px atlas; no geometry used |
 | Seeding grass, `client/src/world/grass-seeding.webp` and `grass-seeding-mesh.ts` | Asia Matusik | [Grass](https://sketchfab.com/3d-models/grass-6367d6fa23ca4db3baffd69eecbbfda5) | CC-BY 4.0 | Colour texture shrunk to 512 px and thickened; mesh stood upright and rounded to thousandths |
+| Big town tree, `client/src/content/models/pohon_rimbun.glb` | Quaternius | [Tree](https://poly.pizza/m/qZtx0AHhcy) | CC0 1.0 | Thinned and simplified, bark texture replaced by a plain colour, leaf texture shrunk to 256 px |
+| Small town tree, `client/src/content/models/pohon_kecil.glb` | Quaternius | [Tree](https://poly.pizza/m/t9KbsfYdXz) | CC0 1.0 | Thinned and simplified, bark texture replaced by a plain colour, leaf texture shrunk to 256 px, drawn with the leaf texture of the big tree |
+| Glodokan tree, `client/src/content/models/glodokan.glb` | Poly by Google | [Cypress Tree](https://poly.pizza/m/eUQDPAFMQfv) | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Simplified where heavy, texture replaced by corner colours |
+| Royal palm, `client/src/content/models/palem_raja.glb` | Poly by Google | [Palm tree](https://poly.pizza/m/1l79utpMAy0) | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Simplified where heavy, texture replaced by corner colours |
+| Rain tree, `client/src/content/models/trembesi.glb` | Poly by Google | [Acacia](https://poly.pizza/m/0j86RMO4kQC) | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Simplified where heavy, texture replaced by corner colours |
+| Pine, `client/src/content/models/pinus.glb` | Quaternius | [Pine](https://poly.pizza/m/699sFuLCN2) | CC0 1.0 | Thinned and simplified, bark texture replaced by a plain colour, leaf texture shrunk to 256 px |
 | Barlow and Barlow Condensed fonts | The Barlow Project Authors | <https://github.com/jpt/barlow> | SIL OFL 1.1 | None |
 | Kaushan Script font, on the back of the trucks | Pablo Impallari and Igino Marini | <https://github.com/googlefonts/KaushanScript> | SIL OFL 1.1 | None |
 | Exhaust loops, `client/src/audio/recordings/single-cylinder.mp3` | richwise | [Single Cylinder Motorcycle](https://freesound.org/s/361407/), from the preview file | CC0 1.0 | Single firings cut out, filtered and rebuilt into ten loops at five engine speeds |
