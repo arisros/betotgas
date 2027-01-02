@@ -1,5 +1,6 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/pujon";
+import { shop } from "../shops";
 
 export default {
   id: "pujon",
@@ -21,9 +22,22 @@ export default {
     { s: 4800, name: "Coban Rondo" },
   ],
   // The cow statue stands where the road to the waterfall leaves on the right. The waterfall itself is not on the route.
-  buildings: [{
-    model: "gerbang_coban_rondo", s: 4800, d: 22, turn: 1.0, height: 0, radius: 14,
-  }],
+  buildings: [
+    { model: "gerbang_coban_rondo", s: 4800, d: 22, turn: 1.0, height: 0, radius: 14 },
+    // Shops of the roadside.
+    shop("padang", 90, 1), shop("indomart", 405, -1), shop("indomart", 813, -1),
+    shop("pecel", 1128, -1), shop("padang", 1443, -1), shop("indomart", 1854, -1),
+    shop("indomart", 2412, -1), shop("pecel", 2727, 1), shop("padang", 3042, -1),
+    shop("indomart", 3414, 1), shop("mbg", 3729, 1), shop("pecel", 4044, 1),
+    shop("pecel", 4455, -1), shop("indomart", 4848, 1),
+  ],
+  // Rice terraces below a forested hill, the view the road to Malang is known for.
+  paddies: [
+    { start: 200, end: 900, side: -1 },
+    { start: 1860, end: 2450, side: -1 },
+    { start: 2560, end: 3200, side: -1 },
+    { start: 3320, end: 3800, side: -1 },
+  ],
   speedBumps: [],
   wetZone: { start: 1150, end: 1450 },
   stops: [

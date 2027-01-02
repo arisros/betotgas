@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   BARRIER_OFFSET, CENTER_LINE, EDGE_LINE_OFFSET, LINE_WIDTH, RAIL_POST_SPACING, TARMAC_HALF_WIDTH, type Road,
 } from "../sim/road/road";
-import { drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
+import { PUDDLE_TILE, drawData, switchRoughness, switchWetMaps, tileNoise } from "../content/surfaces";
 import { hillMaterial } from "./hill-surface";
 import { landMaterial } from "./land-surface";
 import type { Stretch } from "../sim/road/route";
@@ -153,6 +153,10 @@ function gardenShareAt(road: Road, s: number, d: number): number {
 /** From 0 to 1 where short grass grows around a large building. */
 export function lawnShareAt(road: Road, s: number, d: number): number {
   if (!road.route.buildings) return 0;
+  // Nothing grows between the road and a shop, or nobody would see it.
+  const isFrontage = road.route.buildings.some((building) =>
+    building.plot && building.d * d > 0 && Math.abs(d) < Math.abs(building.d) && Math.abs(building.s - s) < building.radius);
+  if (isFrontage) return 1;
   const { x, z } = road.toWorld(s, d);
   return Math.max(buildingLand(road).shareAt(x, z), gardenShareAt(road, s, d));
 }
@@ -579,19 +583,13 @@ function polishOf(source: THREE.CanvasTexture): THREE.CanvasTexture {
   return polish;
 }
 
-/** Metres. */
-const PUDDLE_TILE = 8;
-
-/** Red darkens the tarmac under water and green makes it glossy there. Water gathers in the tyre tracks. */
+/** Noise for where water gathers, and the grain of the stones. switchWetMaps makes the puddles from it. */
 function puddleTexture(): THREE.DataTexture {
-  const texture = drawData((u, v) => {
-    const d = (u > 0.5 ? u - 1 : u) * PUDDLE_TILE;
-    const track = Math.exp(-(((Math.abs(Math.abs(d) - 1.6) - 0.75) / 0.35) ** 2));
-    const pool = 0.65 * tileNoise(u, v, 6, 5, 41) + 0.35 * tileNoise(u, v, 16, 11, 43) + 0.16 * track;
-    const water = smoothstep(pool, 0.54, 0.72);
-    const stones = 0.65 + 0.35 * tileNoise(u, v, 128, 128, 47);
-    return [1 - 0.25 * water, THREE.MathUtils.lerp(stones, 0.08, water), 1];
-  });
+  const texture = drawData((u, v) => [
+    0.65 * tileNoise(u, v, 6, 5, 41) + 0.35 * tileNoise(u, v, 16, 11, 43),
+    0.65 + 0.35 * tileNoise(u, v, 128, 128, 47),
+    1,
+  ]);
   texture.repeat.setScalar(1 / PUDDLE_TILE);
   return texture;
 }
@@ -883,7 +881,6 @@ export function railStretches(road: Road, side: number, clearance?: Clearance): 
   // The rail is not drawn across a side street. The bike is still held to the road there.
   const gaps: Stretch[] = [];
   const wanted = [
-    ...road.openings(side),
     ...(clearance ? inTheWay(road, side, clearance) : []),
     ...junctionsOf(road).filter((at) => at.sides.includes(side as -1 | 1)).map(({ s, half }) => ({ start: s - half - 1, end: s + half + 1 })),
   ].sort((a, b) => a.start - b.start);
@@ -892,8 +889,11 @@ export function railStretches(road: Road, side: number, clearance?: Clearance): 
     if (last && start <= last.end) gaps[gaps.length - 1] = { start: last.start, end: Math.max(last.end, end) };
     else gaps.push({ start, end });
   }
-  const edges = [road.start, ...gaps.flatMap(({ start, end }) => [start, end]), road.end];
-  const stretches = Array.from({ length: edges.length / 2 }, (_, index) => ({ start: edges[index * 2]!, end: edges[index * 2 + 1]! }));
+  const stretches = road.rails(side).flatMap((rail) => gaps.reduce(
+    (left, gap) => left.flatMap(({ start, end }) => [{ start, end: Math.min(end, gap.start) }, { start: Math.max(start, gap.end), end }])
+      .filter(({ start, end }) => end > start),
+    [rail],
+  ));
   // The top of a dam has its own wall and fence, drawn with the water.
   const dam = road.route.water?.dam;
   const atPost = (s: number) => Math.round(s / RAIL_PANEL) * RAIL_PANEL;

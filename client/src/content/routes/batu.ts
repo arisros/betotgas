@@ -1,5 +1,6 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/batu";
+import { shop } from "../shops";
 import klemuk from "./shapes/batu_klemuk";
 import skyline from "./shapes/batu_skyline";
 
@@ -28,6 +29,11 @@ const route: RouteSpec = {
     { s: 7200, sky: "dusk" }, { s: 8200, sky: "sunset" },
   ],
   mist: [{ start: 1200, end: 1800 }],
+  // Rice terraces below a forested hill, the view the road to Malang is known for.
+  paddies: [
+    { start: 200, end: 740, side: 1 },
+    { start: 2000, end: 2840, side: -1 },
+  ],
   speedBumps: [],
   // The shortcut down through Songgoriti: narrow, and steep enough to cook the brakes.
   fork: {
@@ -62,6 +68,9 @@ const route: RouteSpec = {
     // The gate is 18 m from its own origin, so that it spans the road at the city limit.
     { model: "gerbang_batu", s: 1858, d: 18, turn: 0, height: 0, radius: 6 },
     { model: "rumah_oleholeh", s: 5340, d: -25, turn: -0.4, height: 0, radius: 9 },
+    // Shops of the roadside.
+    shop("pecel", 4962, -1), shop("padang", 5487, 1), shop("indomart", 6012, -1),
+    shop("mbg", 6537, 1), shop("pecel", 7062, -1), shop("padang", 7587, 1),
   ],
   stops: [
     { s: 420, side: -1, stall: "lapak_sayur" },

@@ -1,5 +1,6 @@
 import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/baduy";
+import { shop } from "../shops";
 
 export default {
   id: "baduy",
@@ -20,6 +21,11 @@ export default {
   buildings: [
     { model: "rumah_baduy", s: 3845, d: 29.5, turn: 0.35, height: 2, radius: 13 },
     { model: "tugu_ciboleger", s: 3966, d: -23, turn: -0.6, height: 1, radius: 6.5 },
+    // Shops of the roadside.
+    shop("pecel", 309, 1), shop("indomart", 609, 1), shop("indomart", 1113, 1),
+    shop("pecel", 1440, 1), shop("padang", 1749, 1), shop("indomart", 2112, 1),
+    shop("mbg", 2412, 1), shop("pecel", 2712, -1), shop("pecel", 3111, -1),
+    shop("indomart", 3411, -1), shop("mbg", 3714, -1),
   ],
   speedBumps: [3700],
   potholes: [

@@ -3,7 +3,7 @@ import * as THREE from "three";
 const ROAD_DUST = new THREE.Color(0x6b6150);
 
 /** Gives each corner the roughness and metalness of the material it came from, so one draw call keeps them all. */
-export function keepSurface(part: THREE.BufferGeometry, { roughness, metalness }: THREE.MeshStandardMaterial): void {
+export function keepSurface(part: THREE.BufferGeometry, { roughness, metalness }: Pick<THREE.MeshStandardMaterial, "roughness" | "metalness">): void {
   const surface = new Float32Array(part.getAttribute("position").count * 2);
   for (let index = 0; index < surface.length; index += 2) surface.set([roughness, metalness], index);
   part.setAttribute("surface", new THREE.BufferAttribute(surface, 2));

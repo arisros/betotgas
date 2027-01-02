@@ -201,6 +201,8 @@ export function withFork(road: Road, fork: Fork): Road {
     },
     halfWidthAt,
     edgeAt,
+    // The shortcut keeps its rail wherever nothing fronts it.
+    isWalled: (s, side) => onRoad(s, (place) => road.isWalled(place, side), () => edgeAt(s, side) === BARRIER_OFFSET),
     surfaceAt,
     gripAt(s, d) {
       return onRoad(s, (place) => road.gripAt(place, d), () => {

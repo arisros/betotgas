@@ -87,7 +87,7 @@ Build the client, then start the server and open <http://127.0.0.1:8080>:
 
 Run the checks for the area you changed. CI runs all of them.
 
-- `client`: `npm run check`, which also checks the area borders, and `npm run build && npm run size` for the 8.2 MB first load
+- `client`: `npm run check`, which also checks the area borders, and `npm run build && npm run size` for the 9.8 MB first load
 - A visual change: `npm run screenshots -- shots rain cockpit` in `client` for the scenes in `client/scripts/scenes.json`. CI takes all of them for every pull request.
 - `server`: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`
 - `models`: `npm run build`

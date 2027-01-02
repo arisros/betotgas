@@ -32,6 +32,8 @@ export interface Building {
   height: number;
   /** Metres of level land around it. */
   radius: number;
+  /** Only a small plot of its own: the level land ends close around it, and no cliff makes way for a garden. */
+  plot?: boolean;
   /** Two lines on a wall beside the road, before the building. */
   sign?: readonly [string, string];
 }
@@ -121,12 +123,16 @@ export interface RouteSpec {
   forest?: readonly Stretch[];
   /** Where tea covers the slopes on both sides. */
   tea?: readonly Stretch[];
+  /** Rice terraces on one side. A side of 1 is right. A cliff, a building or a stop leaves a gap in them. */
+  paddies?: readonly (Stretch & { side: -1 | 1 })[];
   /** Where mist closes in. It is thickest in the middle of a stretch. */
   mist?: readonly Stretch[];
   /** Known places and bends in the order they are passed. The map names them. */
   landmarks?: readonly { s: number; name: string }[];
   buildings?: readonly Building[];
   water?: Water;
+  /** Bridges, whose railings stand along both sides. */
+  bridges?: readonly Stretch[];
   speedBumps: readonly number[];
   potholes?: readonly Pothole[];
   /** Loose stones on dry tarmac. The rain washes them away, so keep them out of `wetZone`. */

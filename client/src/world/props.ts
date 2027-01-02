@@ -6,6 +6,7 @@ import { lonelyStops, places, type PlaceKind } from "../sim/road/roadside";
 import type { Building } from "../sim/road/route";
 import { moveWind } from "./foliage";
 import { bundGrass, PADDY_SOIL, paddyWater, plantRice, RICE_GREENS, type Planted } from "./paddy";
+import { PADDY_FAR, PADDY_NEAR, paddiesOf } from "./paddy-land";
 import { bankAt, bankHeight, type RoadsidePad } from "./terrain";
 
 const SIGN_OFFSET = 5.6;
@@ -50,12 +51,15 @@ function createLandmarks(road: Road, models: Models): THREE.Group {
   for (let s = 60; s < road.length - 60; s++) {
     const isBend = (at: number) => Math.abs(road.at(at).curvature) >= SHARP_BEND;
     if (isBend(s) || !isBend(s + 1)) continue;
-    const isOpen = road.edgeAt(s - 24, -1) > BARRIER_OFFSET;
+    const isOpen = isForecourt(road, s - 24, -1);
     const sign = place(models.curveSign, s - 24, -(isOpen ? OPEN_SIGN_OFFSET : SIGN_OFFSET), 0);
     if (road.at(s + 1).curvature < 0) sign.scale.x = -1;
   }
   return landmarks;
 }
+
+const isForecourt = (road: Road, s: number, side: number) =>
+  road.openings(side).some(({ start, end }) => s > start && s < end);
 
 function createChevrons(road: Road): THREE.Mesh[] {
   const boards: THREE.BufferGeometry[] = [];
@@ -65,7 +69,7 @@ function createChevrons(road: Road): THREE.Mesh[] {
     if (Math.abs(curvature) < SHARP_BEND) continue;
     const bendSide = Math.sign(curvature);
     // A forecourt has no boards in it.
-    if (road.edgeAt(s, -bendSide) > BARRIER_OFFSET) continue;
+    if (isForecourt(road, s, -bendSide)) continue;
     const { x, y, z } = road.toWorld(s, -bendSide * SIGN_OFFSET);
     const board = new THREE.PlaneGeometry(0.62, 0.8);
     if (bendSide < 0) {
@@ -94,7 +98,7 @@ function createGuidePosts(road: Road): THREE.Mesh[] {
   for (let s = road.start + GUIDE_POST_SPACING; s < road.end; s += GUIDE_POST_SPACING) {
     for (const side of [-1, 1]) {
       const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PLANT_CLEARANCE);
-      if (isOnPad || road.cliffShareAt(s, side) > 0 || road.edgeAt(s, side) > BARRIER_OFFSET) continue;
+      if (isOnPad || road.cliffShareAt(s, side) > 0 || isForecourt(road, s, side)) continue;
       const { x, y, z } = road.toWorld(s, side * GUIDE_POST_OFFSET);
       posts.push(post.clone().rotateY(-road.at(s).heading).translate(x, y, z));
     }
@@ -422,6 +426,93 @@ function createRiceTerraces(road: Road, run: RoadsidePad[], models: Models): THR
   ];
 }
 
+const PADDY_LEVELS = 5;
+const PADDY_WIDTH = (PADDY_FAR - PADDY_NEAR) / PADDY_LEVELS;
+/** Metres a level stands above the one before it, on land that is flat. */
+const PADDY_RISE = 0.22;
+/** Only the levels beside the road have single plants. Further out the colour of the plot is enough. */
+const PADDY_PLANTED_LEVELS = 2;
+
+/** Terraces that follow the land: stepping down into a valley, and gently up across flat ground. */
+function createPaddies(road: Road): THREE.Object3D[] {
+  const paddies = paddiesOf(road);
+  if (paddies.length === 0) return [];
+  const earth: THREE.BufferGeometry[] = [];
+  const water: THREE.BufferGeometry[] = [];
+  const tufts: Planted[] = [];
+  const edges: THREE.Vector3[] = [];
+  const placement = new THREE.Object3D();
+
+  for (const field of paddies) {
+    const { side, from, to } = field;
+    const edge = (level: number, s: number) =>
+      PADDY_NEAR + level * PADDY_WIDTH + (level && level < PADDY_LEVELS ? 0.8 * Math.sin(s / 9 + level * 1.7) : 0);
+    const ground = (s: number, distance: number) => bankAt(road, s, side * distance);
+    const surface = (level: number, s: number) =>
+      ground(s, edge(level, s)) + 0.14 + level * PADDY_RISE * road.flatShareAt(s, side);
+    earth.push(sweep(road, field, 3, (s) => Array.from({ length: PADDY_LEVELS + 1 }, (_, level) => {
+      const near = edge(level, s);
+      const inner = level ? surface(level - 1, s) : ground(s, near) - 0.3;
+      const outer = level < PADDY_LEVELS ? surface(level, s) : ground(s, near + 0.5) - 0.4;
+      const top = Math.max(inner, outer) + 0.14;
+      return [
+        { distance: near, y: inner - 0.05, color: SOIL },
+        { distance: near + 0.1, y: top, color: BUND },
+        { distance: near + 0.36, y: top, color: BUND },
+        { distance: near + 0.44, y: outer - 0.05, color: SOIL },
+      ];
+    }).flat()));
+
+    for (let level = 0; level < PADDY_LEVELS; level++) {
+      for (let s = from; level <= PADDY_PLANTED_LEVELS && s < to; s += 0.3) {
+        const place = road.toWorld(s, side * (edge(level, s) + between(0.05, 0.42)));
+        const top = Math.max(level ? surface(level - 1, s) : ground(s, edge(level, s)) - 0.3, surface(level, s)) + 0.1;
+        edges.push(new THREE.Vector3(place.x, place.y + top, place.z));
+      }
+      let start = from;
+      while (start < to) {
+        const end = to - start < 20 ? to : start + between(10, 17);
+        const plot = { side, from: start, to: end };
+        const isFlooded = random() < 0.28;
+        const color = RICE_GREENS[Math.floor(random() * RICE_GREENS.length)]!;
+        (isFlooded ? water : earth).push(sweep(road, plot, 3, (s) => [
+          { distance: edge(level, s) + 0.4, y: surface(level, s), color },
+          { distance: edge(level + 1, s) + 0.05, y: surface(level, s), color },
+        ]));
+        if (end < to) {
+          const y = surface(level, end);
+          earth.push(wallAcross(road, side, end, [edge(level, end) + 0.2, edge(level + 1, end) + 0.05], [y - 0.4, y + 0.14], BUND));
+        }
+        if (level < PADDY_PLANTED_LEVELS) {
+          for (let s = start + 0.5; s < end - 0.4; s += isFlooded ? 1.7 : 0.85) {
+            const last = edge(level + 1, s) - 0.2;
+            for (let distance = edge(level, s) + 0.7; distance < last; distance += isFlooded ? 1.1 : 0.65) {
+              const at = s + between(-0.15, 0.15);
+              const world = road.toWorld(at, side * (distance + between(-0.1, 0.1)));
+              placement.position.set(world.x, world.y + surface(level, at) - 0.03, world.z);
+              placement.rotation.y = random() * Math.PI * 2;
+              placement.scale.setScalar(isFlooded ? between(0.38, 0.5) : between(0.8, 1.05));
+              placement.updateMatrix();
+              tufts.push({ matrix: placement.matrix.clone(), color: color.clone().multiplyScalar(between(0.95, 1.25)) });
+            }
+          }
+        }
+        start = end;
+      }
+    }
+    for (const end of [from, to]) {
+      for (let level = 0; level < PADDY_LEVELS; level++) {
+        const y = surface(level, end);
+        const low = Math.min(ground(end, edge(level, end)), ground(end, edge(level + 1, end)));
+        earth.push(wallAcross(road, side, end, [edge(level, end), edge(level + 1, end)], [low - 0.4, y + 0.14], BUND));
+      }
+    }
+  }
+  const pond = new THREE.Mesh(mergeGeometries(water), paddyWater());
+  pond.onBeforeRender = moveWind;
+  return [new THREE.Mesh(mergeGeometries(earth), leafMaterial()), pond, plantRice(tufts), bundGrass(edges, random)];
+}
+
 const TEA_COLORS = [0x5f8a34, 0x6c963a, 0x547d30].map((hex) => new THREE.Color(hex));
 const TEA_SHADE = new THREE.Color(0x24381a);
 const TEA_ROW_SPACING = 1.45;
@@ -538,11 +629,23 @@ function createNameWall(road: Road, { s, d }: Building, [name, place]: readonly 
   return wall;
 }
 
+/** Names of the shop models. Their pictures are lost in a merge, and each stands on a route many times. */
+const SHOP = "toko_";
+
+/** A copy that draws from the same buffers as every other, and is left out when it is out of sight. */
+function createShop(road: Road, { model, s, d, y, turn }: Item): THREE.Object3D {
+  const shop = model.clone();
+  const world = road.toWorld(s, d);
+  shop.position.set(world.x, world.y + y, world.z);
+  shop.rotation.y = turn - road.at(s).heading;
+  return shop;
+}
+
 function createBuildings(road: Road, models: Models): THREE.Object3D[] {
   return (road.route.buildings ?? []).flatMap((building) => {
     const { model, s, d, turn, height, sign } = building;
     const item = { model: models.buildings.get(model)!, s, d, y: height, turn: facingRoad(Math.sign(d)) + turn };
-    const drawn: THREE.Object3D[] = [mergeModels(road, [item])];
+    const drawn: THREE.Object3D[] = [model.startsWith(SHOP) ? createShop(road, item) : mergeModels(road, [item])];
     if (sign) drawn.push(createNameWall(road, building, sign));
     return drawn;
   });
@@ -551,7 +654,7 @@ function createBuildings(road: Road, models: Models): THREE.Object3D[] {
 export function createProps(road: Road, models: Models): THREE.Group {
   const props = new THREE.Group();
   props.add(
-    createLandmarks(road, models), ...createChevrons(road), ...createGuidePosts(road), ...createPlaces(road, models),
+    createLandmarks(road, models), ...createChevrons(road), ...createGuidePosts(road), ...createPlaces(road, models), ...createPaddies(road),
     ...createBuildings(road, models), ...createNameSigns(road),
   );
   return props;
