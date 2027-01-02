@@ -55,6 +55,13 @@ test("the lighter version has far less grass, still on both sides", () => {
   expect(left / grass.mesh.count).toBeLessThan(0.65);
 });
 
+test.each([true, false])("grass already stands far ahead of the rider, full graphics: %s", (isFull) => {
+  const grass = new VergeGrass(road);
+  grass.update(120, isFull);
+  const ahead = tufts(grass).map(({ z }) => -z - 120);
+  expect(Math.max(...ahead)).toBeGreaterThan(isFull ? 110 : 70);
+});
+
 test.each([GRASS_CLUMPS, SEEDING_GRASS])("$name stays behind the rail", (growth) => {
   const clumps = new VergeGrass(road, growth);
   clumps.update(20, true);

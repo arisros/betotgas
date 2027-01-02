@@ -17,17 +17,19 @@ const PAD_HALF_LENGTH = 10;
 /** Metres behind the rider that keep their grass, for the mirrors and the camera. */
 const BEHIND = 8;
 
-interface Detail {
-  /** Metres from the camera at which the grass has shrunk away. */
-  reach: number;
-  /** One tuft in this many is drawn near the rider, and half as many again further on. */
-  every: number;
+/** A ring of grass ahead of the rider. The further ones have fewer tufts, each wider so the ground stays covered. */
+interface Ring {
+  /** Metres from the camera where the ring ends. */
+  to: number;
+  /** One tuft in this many is drawn. Each ring's number divides the next one's, so a tuft never leaves on the way in. */
+  stride: number;
+  widen: number;
 }
 
-const FULL: Detail = { reach: 46, every: 1 };
-const LIGHT: Detail = { reach: 30, every: 2 };
-/** The share of the reach that has all its tufts. */
-const NEAR_SHARE = 0.4;
+/** The grass has shrunk away at the end of the last ring. */
+const FULL: Ring[] = [{ to: 30, stride: 1, widen: 1 }, { to: 60, stride: 2, widen: 1.3 }, { to: 120, stride: 6, widen: 1.8 }];
+const LIGHT: Ring[] = [{ to: 20, stride: 2, widen: 1 }, { to: 40, stride: 4, widen: 1.3 }, { to: 75, stride: 8, widen: 1.8 }];
+const reachOf = (rings: Ring[]) => rings.at(-1)!.to;
 
 interface Tuft {
   matrix: THREE.Matrix4;
@@ -153,7 +155,7 @@ export class VergeGrass {
   private filledFor = "";
 
   constructor(private readonly road: Road, private readonly growth: Growth = TUFTS) {
-    const capacity = Math.ceil((FULL.reach + BEHIND) / CELL_LENGTH + 2) * CELL_LENGTH * (growth.insideRail + growth.beyondRail) * 2;
+    const capacity = Math.ceil((reachOf(FULL) + BEHIND) / CELL_LENGTH + 2) * CELL_LENGTH * (growth.insideRail + growth.beyondRail) * 2;
     const { geometry, material, setReach } = growth.create();
     this.setReach = setReach;
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
@@ -169,23 +171,26 @@ export class VergeGrass {
   }
 
   update(s: number, isFull: boolean): void {
-    const { reach, every } = isFull ? FULL : LIGHT;
+    const rings = isFull ? FULL : LIGHT;
+    const reach = reachOf(rings);
     const isOnFork = this.branch !== null && s >= FORK_START;
     const along = isOnFork ? s - FORK_START : s;
     const first = Math.floor((along - BEHIND) / CELL_LENGTH);
-    const last = Math.floor((along + reach) / CELL_LENGTH);
-    const thinFrom = Math.floor((along + reach * NEAR_SHARE) / CELL_LENGTH);
-    const key = `${isOnFork} ${first} ${thinFrom} ${last} ${every}`;
+    const ends = rings.map(({ to }) => Math.floor((along + to) / CELL_LENGTH));
+    const key = `${isOnFork} ${first} ${ends.join(" ")} ${isFull}`;
     if (key === this.filledFor) return;
     this.filledFor = key;
     this.setReach(reach);
     const { mesh } = this;
     let count = 0;
-    for (let cell = first; cell <= last; cell++) {
-      const stride = cell > thinFrom ? every * 2 : every;
+    const widened = new THREE.Matrix4();
+    const width = new THREE.Vector3();
+    for (let cell = first; cell <= ends.at(-1)!; cell++) {
+      const { stride, widen } = rings[ends.findIndex((end) => cell <= end)]!;
+      width.set(widen, 1, widen);
       for (const { matrix, color, rank } of this.cell(cell, isOnFork)) {
         if (rank % stride !== 0 || count >= mesh.instanceMatrix.count) continue;
-        mesh.setMatrixAt(count, matrix);
+        mesh.setMatrixAt(count, widened.copy(matrix).scale(width));
         mesh.setColorAt(count, color);
         count++;
       }
