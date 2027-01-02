@@ -97,4 +97,4 @@ A change to ride feel or frame rate needs a test on a real phone. A desktop or h
 
 ## Skills
 
-`sculta-model` for 3D models, `bike-model` for motorbikes, `rider-outfit` for clothes, helmets and the rider's body, `road-route` for real roads, landmarks and famous buildings, `road-atmosphere` for plants, tea, mist and light, `threejs-graphics` for Three.js shaders, lighting, materials, textures, effects and rendering cost, `ride-feel` for physics and handling, `netcode` for multiplayer.
+`sculta-model` for 3D models, `bike-model` for motorbikes, `rider-outfit` for clothes, helmets and the rider's body, `road-route` for real roads, landmarks and famous buildings, `road-atmosphere` for plants, tea, mist and light, `threejs-graphics` for Three.js shaders, lighting, materials, textures, effects and rendering cost, `ride-feel` for physics and handling, `netcode` for multiplayer, `ui-design` for every screen, button, colour and text, `brand-logo` for the logo, app icons and loading pictures.
