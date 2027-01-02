@@ -136,8 +136,9 @@ export class Atmosphere {
     scene.add(this.skylight, this.sun, this.sun.target, this.sky);
   }
 
-  setQuality({ shadowSize, shadowReach, drawDistance, hasGlow }: Quality): void {
+  setQuality({ shadowSize, shadowReach, drawDistance, hasGlow, hasGrounding }: Quality): void {
     this.glow.setEnabled(hasGlow);
+    this.grounding.setOn(hasGrounding);
     this.drawDistance = drawDistance;
     this.sky.scale.setScalar(drawDistance / SKY_DRAW_DISTANCE);
     this.sun.castShadow = shadowSize > 0;

@@ -127,6 +127,7 @@ export class BodyShade {
   /** 1 while it shows. */
   readonly strength = { value: 1 };
   private readonly uniforms;
+  private readonly coated: THREE.MeshPhysicalMaterial | undefined;
 
   /** Call while nothing has moved yet. `frame` holds the bike and the rider, and `own` are materials no other bike has. */
   constructor(
@@ -139,6 +140,7 @@ export class BodyShade {
       bikeGrid: { value: grid }, worldToBike: { value: new THREE.Matrix4() },
       limbs: { value: new Float32Array(LIMB_CAPSULES * 8) }, bodyShade: this.strength, roadsidePhase: { value: 0 },
     };
+    this.coated = own.find((material) => material instanceof THREE.MeshPhysicalMaterial);
     const shaded = new Map<THREE.Material, THREE.Material>();
     frame.traverse((node) => {
       if (!(node instanceof THREE.Mesh) || !(node.material instanceof THREE.MeshStandardMaterial) || node.material.transparent) return;
@@ -156,6 +158,9 @@ export class BodyShade {
 
   /** Call after the bike and the rider have moved. */
   update(): void {
+    // At 0 three.js leaves the coat out of the shader, which no uniform can do.
+    if (this.coated && this.coated.clearcoat !== this.strength.value) this.coated.clearcoat = this.strength.value;
+    if (this.strength.value === 0) return;
     this.frame.updateWorldMatrix(true, false);
     this.uniforms.worldToBike.value.copy(this.frame.matrixWorld).invert();
     const [x, , z] = this.frame.matrixWorld.elements.slice(12) as [number, number, number];

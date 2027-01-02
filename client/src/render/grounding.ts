@@ -94,23 +94,30 @@ export function addGroundingToShaders(): void {
 }
 
 interface Found {
-  spec: GroundingSpec;
+  spec: GroundingSpec | null;
   matrix: THREE.Matrix4;
   distance: number;
 }
 
 /** Darkens the road and the low parts of whatever stands on it, and lets bikes, traffic and trees shade each other. */
 export class Grounding {
-  isOn = true;
+  private isOn = true;
   private shadowReach = 0;
   private sources: THREE.Object3D[] = [];
   private framesUntilLook = 0;
   private thingsSeen = -1;
-  private readonly found: Found[] = [];
+  /** The nearest ones first. They are used again for every picture, so a ride leaves no garbage. */
+  private readonly nearest: Found[] = Array.from({ length: MOST_GROUNDED }, () => ({ spec: null, matrix: new THREE.Matrix4(), distance: Infinity }));
   private readonly instance = new THREE.Matrix4();
+  private readonly place = new THREE.Matrix4();
   private readonly eye = new THREE.Vector3();
 
   constructor(private readonly scene: THREE.Scene) {}
+
+  setOn(isOn: boolean): void {
+    this.isOn = isOn;
+    this.framesUntilLook = 0;
+  }
 
   setShadowReach(metres: number): void {
     this.shadowReach = metres;
@@ -120,7 +127,6 @@ export class Grounding {
   /** Call when everything has its place for this picture. */
   gather(camera: THREE.Camera): void {
     this.look();
-    this.found.length = 0;
     groundedCount.x = 0;
     if (!this.isOn) return;
     this.eye.setFromMatrixPosition(camera.matrixWorld);
@@ -130,29 +136,44 @@ export class Grounding {
       if (source instanceof THREE.InstancedMesh) {
         for (let index = 0; index < source.count; index++) {
           source.getMatrixAt(index, this.instance);
-          this.consider(spec, new THREE.Matrix4().multiplyMatrices(source.matrixWorld, this.instance));
+          this.consider(spec, this.place.multiplyMatrices(source.matrixWorld, this.instance));
         }
       } else this.consider(spec, source.matrixWorld);
     }
-    this.found.sort((a, b) => a.distance - b.distance);
-    this.found.slice(0, MOST_GROUNDED).forEach((one, index) => this.write(one, index * FLOATS));
-    groundedCount.x = Math.min(this.found.length, MOST_GROUNDED);
+    for (let index = 0; index < groundedCount.x; index++) this.write(this.nearest[index]!, index * FLOATS);
   }
 
   private consider(spec: GroundingSpec, matrix: THREE.Matrix4): void {
+    const { nearest, eye } = this;
     const { elements } = matrix;
-    const distance = Math.hypot(elements[12]! - this.eye.x, elements[13]! - this.eye.y, elements[14]! - this.eye.z);
-    if (distance < REACH) this.found.push({ spec, matrix, distance });
+    const distance = Math.hypot(elements[12]! - eye.x, elements[13]! - eye.y, elements[14]! - eye.z);
+    if (!(distance < REACH)) return;
+    const isFull = groundedCount.x === MOST_GROUNDED;
+    if (isFull && distance >= nearest[MOST_GROUNDED - 1]!.distance) return;
+    let index = isFull ? MOST_GROUNDED - 1 : groundedCount.x++;
+    const entry = nearest[index]!;
+    for (; index > 0 && nearest[index - 1]!.distance > distance; index--) nearest[index] = nearest[index - 1]!;
+    nearest[index] = entry;
+    entry.spec = spec;
+    entry.matrix.copy(matrix);
+    entry.distance = distance;
   }
 
   private write({ spec, matrix: { elements }, distance }: Found, at: number): void {
+    if (!spec) return;
     const flat = Math.hypot(elements[8]!, elements[10]!) || 1;
-    const fade = 1 - THREE.MathUtils.smoothstep(distance, FADE_FROM, REACH);
-    grounded.set([
-      elements[12]!, elements[13]!, elements[14]!, spec.frontLift ?? 0,
-      spec.halfWidth, spec.halfLength, spec.touchX, spec.touchZ,
-      elements[8]! / flat, elements[10]! / flat, elements[9]! / flat, spec.darkness * fade,
-    ], at);
+    grounded[at] = elements[12]!;
+    grounded[at + 1] = elements[13]!;
+    grounded[at + 2] = elements[14]!;
+    grounded[at + 3] = spec.frontLift ?? 0;
+    grounded[at + 4] = spec.halfWidth;
+    grounded[at + 5] = spec.halfLength;
+    grounded[at + 6] = spec.touchX;
+    grounded[at + 7] = spec.touchZ;
+    grounded[at + 8] = elements[8]! / flat;
+    grounded[at + 9] = elements[10]! / flat;
+    grounded[at + 10] = elements[9]! / flat;
+    grounded[at + 11] = spec.darkness * (1 - THREE.MathUtils.smoothstep(distance, FADE_FROM, REACH));
   }
 
   private look(): void {
