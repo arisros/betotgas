@@ -16,9 +16,11 @@ export class TextPanel {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map }));
   }
 
-  show(text: string): void {
-    if (text === this.shown) return;
-    this.shown = text;
+  /** `below` is a smaller second line. */
+  show(text: string, below = ""): void {
+    const both = `${text}\n${below}`;
+    if (both === this.shown) return;
+    this.shown = both;
     const { context } = this;
     const { width, height } = context.canvas;
     context.fillStyle = this.paper;
@@ -26,8 +28,15 @@ export class TextPanel {
     context.fillStyle = this.ink;
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.font = `italic 800 ${height * 0.8}px 'Barlow Condensed', sans-serif`;
-    context.fillText(text, width / 2, height * 0.54, width * 0.9);
+    const line = (words: string, size: number, middle: number) => {
+      context.font = `italic 800 ${height * size}px 'Barlow Condensed', sans-serif`;
+      context.fillText(words, width / 2, height * middle, width * 0.9);
+    };
+    if (!below) line(text, 0.8, 0.54);
+    else {
+      line(text, 0.68, 0.37);
+      line(below, 0.3, 0.82);
+    }
     this.mesh.material.map!.needsUpdate = true;
   }
 

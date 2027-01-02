@@ -59,7 +59,7 @@ await page.evaluate(async () => {
   stage.scene.add(ground);
 
   const models = await loadModels(() => {});
-  const flatRoad = { at: () => ({ grade: 0, heading: 0 }), toWorld: () => ({ x: 0, y: 0, z: 0 }), bumpHeight: () => 0 };
+  const flatRoad = { route: { id: "puncak" }, at: () => ({ grade: 0, heading: 0 }), toWorld: () => ({ x: 0, y: 0, z: 0 }), bumpHeight: () => 0 };
   // At a standstill the rider lets go of the grip to wave.
   const riding = {
     s: 0, d: 0, heading: 0, lean: 0, speed: 8, steer: 0, frontHeight: 0, rearHeight: 0,

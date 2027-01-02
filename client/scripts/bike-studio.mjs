@@ -79,7 +79,7 @@ await page.evaluate(async ([bikeId, shotPositions, heldControls]) => {
 
   window.takeShot = (name, extras) => {
     const bend = extras.includes("bend-right") ? 1 : extras.includes("bend-left") ? -1 : 0;
-    const road = { at: (s) => ({ grade: 0, heading: (bend * s) / 48 }), toWorld: () => ({ x: 0, y: 0, z: 0 }), bumpHeight: () => 0 };
+    const road = { route: { id: "puncak" }, at: (s) => ({ grade: 0, heading: (bend * s) / 48 }), toWorld: () => ({ x: 0, y: 0, z: 0 }), bumpHeight: () => 0 };
     const pose = { ...parked, standing: extras.includes("standing") ? 1 : 0, ...(bend && { lean: bend * 0.65, steer: bend * 0.9, speed: 16 }) };
     pose.controls = Object.assign(
       { engineLoad: 0, clutch: 0, gearPedal: 0, frontBrake: 0, rearBrake: 0 }, ...extras.map((extra) => heldControls[extra]),
