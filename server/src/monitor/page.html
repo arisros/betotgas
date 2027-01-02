@@ -101,5 +101,21 @@
       <section class="history"><h2>Kota, 30 hari</h2><ol id="cities" class="ranking"></ol></section>
       <p id="history-message" class="wide empty" hidden></p>
     </main>
+
+    <dialog id="tried" aria-labelledby="tried-address">
+      <form method="dialog">
+        <h2 id="tried-address"></h2>
+        <button>Tutup</button>
+      </form>
+      <p id="tried-message" class="empty" role="status"></p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>Path</th><th>Hit</th><th>Pertama</th><th>Terakhir</th></tr>
+          </thead>
+          <tbody id="tried-paths"></tbody>
+        </table>
+      </div>
+    </dialog>
   </body>
 </html>
