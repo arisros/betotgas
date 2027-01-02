@@ -1,7 +1,6 @@
 # Credits
 
-The outside model files are the bus, the Raja 135, one of the reckless SUVs and the roadside shops. Add a row here before adding any outside work.
-The outside model files are the bus, the Raja 135, the reckless SUVs, the roadside shops and the town trees. Add a row here before adding any outside work.
+The outside model files are the bus, the Raja 135, one of the reckless SUVs, the roadside shops and the town trees. Add a row here before adding any outside work.
 
 | Asset | Author | Source | Licence | Changes |
 |---|---|---|---|---|
