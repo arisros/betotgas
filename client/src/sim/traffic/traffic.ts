@@ -94,7 +94,7 @@ export class Traffic {
     const truckLimits = limitsOf("truck");
     this.limits = {
       angkot: limitsOf("angkot"), truck: truckLimits, boxTruck: truckLimits, chickenTruck: truckLimits,
-      pigPickup: limitsOf("pigPickup"), motorbike: limitsOf("motorbike"), scooter: limitsOf("scooter"), bus: limitsOf("bus"), suv: limitsOf("suv"),
+      pigPickup: limitsOf("pigPickup"), tofuPickup: limitsOf("tofuPickup"), motorbike: limitsOf("motorbike"), scooter: limitsOf("scooter"), bus: limitsOf("bus"), suv: limitsOf("suv"),
     };
     this.vehicles = createFleet(road, seed);
     this.bus = BUS_ROUTES.includes(road.route.id) ? new Bus(road, seed) : null;
