@@ -22,6 +22,7 @@ test("each step gives up exactly one thing", () => {
       quality.hasOverlay !== before.hasOverlay,
       quality.hasGlow !== before.hasGlow,
       quality.hasFullPlants !== before.hasFullPlants,
+      quality.hasDenseScenery !== before.hasDenseScenery,
       quality.hasFullSurfaces !== before.hasFullSurfaces,
       quality.hasReflections !== before.hasReflections,
       quality.hasGrounding !== before.hasGrounding,
@@ -83,4 +84,13 @@ test("light graphics has no reflections, and they go before the puddle maps they
   expect(FASTEST!.hasReflections).toBe(false);
   expect(QUALITY_STEPS.every((quality) => quality.hasFullSurfaces || !quality.hasReflections)).toBe(true);
   expect(QUALITY_STEPS.every((quality) => quality.mirrorInterval > 0 || !quality.hasReflections)).toBe(true);
+});
+
+test("auto quality starts with the dense scenery and gives it up before the draw distance", () => {
+  const graphics = new Graphics();
+  expect(graphics.quality.hasDenseScenery).toBe(true);
+  run(graphics, () => 1 / 20, 1);
+  expect(graphics.quality.hasDenseScenery).toBe(false);
+  expect(graphics.quality.drawDistance).toBe(BEST!.drawDistance);
+  expect(FASTEST!.hasDenseScenery).toBe(false);
 });

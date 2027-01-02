@@ -12,10 +12,11 @@
   border-radius: 10px 10px 0 0;
   background: rgb(28 20 22 / 0.7);
   font: 600 0.95rem/1 var(--display);
+  text-shadow: var(--readable);
 }
 body:has(#route-map[hidden]) #speedometer { border-radius: 10px; }
 #speed { font: italic 800 3.1rem/0.8 var(--display); font-variant-numeric: tabular-nums; }
-#progress { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: rgb(28 20 22 / 0.5); }
+#progress { position: absolute; top: 0; left: 0; right: 0; height: 5px; background: rgb(28 20 22 / 0.5); }
 #progress-bar { display: block; height: 100%; background: var(--tank); transform-origin: left; transform: scaleX(0); }
 
 @media (max-height: 460px) {

@@ -10,6 +10,8 @@
   --board: #00693f;
   /* Warning yellow: danger and what went wrong. */
   --marking: #ffc21a;
+  /* A dark rim, so light text still reads against a bright sky. */
+  --readable: 0 0 2px rgb(0 0 0 / 0.9), 0 0 3px rgb(0 0 0 / 0.6), 0 1px 10px rgb(0 0 0 / 0.5);
   --panel: rgb(28 20 22 / 0.86);
   --glass: rgb(28 20 22 / 0.5);
   --tint: rgb(255 233 207 / 0.11);
@@ -196,6 +198,8 @@ body:not([data-screen="loading"]) h1 {
     line-height: 1.2;
   }
   body[data-screen="ride"]:has(#share:not([hidden])) #notice { right: calc(var(--right) + 224px); }
+  /* The points stand there with the full set of controls. */
+  body[data-screen="ride"]:not(.is-minimal) #notice { top: calc(var(--top) + 60px); }
 }
 
 /* On a phone held upright the menu is a sheet at the bottom, with the bike above it. */

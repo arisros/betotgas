@@ -5,6 +5,7 @@
   width: 124px;
   border-radius: 0 0 10px 10px;
   background: rgb(28 20 22 / 0.7);
+  text-shadow: var(--readable);
   pointer-events: none;
 }
 /* It stays on the screen while the drone hides the other controls. */

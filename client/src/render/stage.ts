@@ -29,6 +29,7 @@ export class Stage {
     this.onQuality((quality) => this.motionBlur.setQuality(quality));
     // The world reads it from here, since the game does not hand the graphics level to it.
     this.onQuality(({ hasFullPlants }) => (this.scene.userData.hasFullPlants = hasFullPlants));
+    this.onQuality(({ hasDenseScenery }) => (this.scene.userData.hasDenseScenery = hasDenseScenery));
     this.onQuality(({ hasFullSurfaces }) => (this.scene.userData.hasFullSurfaces = hasFullSurfaces));
     this.resize();
     // An iPhone sends its resize event before the page has its new size.
