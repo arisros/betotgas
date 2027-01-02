@@ -20,6 +20,8 @@
   { "name": "ayam-jago-cockpit", "s": 82, "speed": 12, "bike": "ayam-jago", "keys": ["KeyC"] },
   { "name": "raja", "s": 82, "speed": 12, "bike": "raja" },
   { "name": "raja-cockpit", "s": 82, "speed": 12, "bike": "raja", "keys": ["KeyC"] },
+  { "name": "elang", "route": "mandalika", "s": 82, "speed": 40, "bike": "elang" },
+  { "name": "elang-cockpit", "route": "mandalika", "s": 82, "speed": 40, "bike": "elang", "keys": ["KeyC"] },
   { "name": "chopper", "s": 82, "speed": 12, "bike": "chopper" },
   { "name": "chopper-cockpit", "s": 82, "speed": 12, "bike": "chopper", "keys": ["KeyC"] },
   { "name": "kilat", "s": 82, "speed": 12, "bike": "kilat" },
