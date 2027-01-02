@@ -43,6 +43,8 @@ const route: RouteSpec = {
     rejoin: 4841,
     side: -1,
     halfWidth: 2.4,
+    // Level ground under the villages at the top and the bottom, and the slopes between them as they are.
+    banks: [{ start: 0, left: "flat", right: "flat" }, { start: 900, left: "cliff", right: "valley" }, { start: 1800, left: "flat", right: "flat" }],
     // A warung to let the brakes cool, halfway down.
     stops: [{ s: 1450, side: -1, stall: "lapak_susu" }],
   },

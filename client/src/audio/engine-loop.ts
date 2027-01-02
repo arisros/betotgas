@@ -26,6 +26,7 @@ function coastingStrength(noise: () => number, strokes: EngineSound["strokes"]):
 export function engineLoop(sound: EngineSound, rpm: number, isPulling: boolean, sampleRate: number): Float32Array<ArrayBuffer> {
   const interval = sampleRate / firingRate(rpm, sound);
   const firings = (TURNS_PER_LOOP * 2 * sound.cylinders) / (sound.strokes ?? 4);
+  const secondFiringShift = (sound.secondFiringDegrees ?? 360) / 360 - 1;
   const loop = new Float32Array(Math.round(interval * firings));
   const noise = seededNoise(Math.round(rpm) * 2 + Number(isPulling) + 1);
   const record = (seconds: number, sampleAt: (time: number) => number) =>
@@ -46,7 +47,7 @@ export function engineLoop(sound: EngineSound, rpm: number, isPulling: boolean, 
   const valves = record(0.008, (time) => Math.sin(2 * Math.PI * 3100 * time) * Math.exp(-time / 0.0012) * sound.valves);
 
   for (let firing = 0; firing < firings; firing++) {
-    const start = firing * interval;
+    const start = (firing + (firing % 2) * secondFiringShift) * interval;
     const strength = isPulling ? 1 + noise() * 0.08 : coastingStrength(noise, sound.strokes);
     for (const tone of exhaust) add(start, tone, strength);
     add(start, record(0.03, (time) => noise() * Math.exp(-time / 0.004) * sound.crackle), strength);

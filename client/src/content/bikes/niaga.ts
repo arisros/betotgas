@@ -9,6 +9,8 @@ export default {
   far,
   sound: {
     cylinders: 1,
+    cubicCentimetres: 150,
+    recording: "commuter-single",
     idleRpm: 1350,
     limiterRpm: 8400,
     exhaust: [
@@ -18,12 +20,7 @@ export default {
       { hertz: 980, decaySeconds: 0.007, gain: 0.55 },
       { hertz: 1850, decaySeconds: 0.004, gain: 0.35 },
     ],
-    tone: [
-      { hertz: 155, sharpness: 1.1, decibels: 6 },
-      { hertz: 480, sharpness: 1.2, decibels: 7 },
-      { hertz: 1350, sharpness: 1.3, decibels: 5 },
-      { hertz: 2800, sharpness: 1, decibels: 4 },
-    ],
+    tone: [{ hertz: 480, sharpness: 1.2, decibels: 3 }],
     crackle: 0.78,
     intake: 0.34,
     valves: 0.42,

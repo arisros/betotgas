@@ -51,6 +51,13 @@ test("a two stroke fires on every turn", () => {
   expect(harmonics(100)).toBeGreaterThan(harmonics(107) * 4);
 });
 
+test("the uneven firings of a V-twin are heard at half the firing rate", () => {
+  const { sound: vTwin } = BIKES.get("chopper");
+  const halfRate = firingRate(3000, vTwin) / 2;
+  const limp = (twin: EngineSound) => [3, 5, 7].reduce((sum, multiple) => sum + strengthAt(engineLoop(twin, 3000, true, SAMPLE_RATE), halfRate * multiple), 0);
+  expect(limp(vTwin)).toBeGreaterThan(limp({ ...vTwin, secondFiringDegrees: 360 }) * 4);
+});
+
 test("a two stroke keeps its own sound instead of the four stroke recording", async () => {
   expect(await loadRecording({} as BaseAudioContext, twoStroke)).toBeNull();
 });
