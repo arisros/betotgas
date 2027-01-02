@@ -1,5 +1,5 @@
 import { BARRIER_OFFSET, FINISH_MARGIN, LANE_CENTER, type Road } from "../road/road";
-import { brakePower, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
+import { brakePower, DRY_ROAD, easedInBend, FRONT_WHEEL, HARDEST_BRAKE_USE, LOCKED_BRAKE_LOSS, nextHeat, nextLock, REAR_WHEEL } from "./brakes";
 import { bounceOffBarrier, fallDown, GRAVITY, slideDown, type Fall } from "./crash";
 import {
   BITE_SECONDS, clutchKick, engineBrakingShare, fullDrive, hasClutch, isShiftingUp, kickGear, nextClutch, nextEffort, nextEngineSpeed, nextFreeEngineSpeed,
@@ -51,6 +51,10 @@ const BRAKED_REAR_RESPONSE = 0.7;
 const LOCKED_REAR_DRIFT = 1.5;
 const RUNS_WIDE = 0.4;
 const LEAN_GRIP_SHARE = 0.97;
+/** Share of the grip that a full pull of the brakes takes from the lean, so the bike sits up a little and slows down. */
+const BRAKES_TAKE_FROM_LEAN = 0.5;
+/** Share of the grip that turning with the road takes at most while braking fully. */
+const BRAKED_ASSIST_SHARE = 0.6;
 /** A leaned bike sits up and tucks its front when the front brake bites. */
 const LEANED_BRAKE_COST = 0.7;
 /** Scales every bike's own `leanResponse` alike, so a thumb is answered sooner and the bikes keep their differences. */
@@ -252,6 +256,13 @@ function vergeDrag(speed: number, standing: number): number {
   return drag * (1 - standing * (1 - STANDING_VERGE_DRAG));
 }
 
+/** Radians per second the bike turns with the road by itself. On the brakes it runs wide instead of asking more than the tyres have. */
+function bendAssist(curvature: number, speed: number, lever: number, grip: number, tuning: BikeTuning): number {
+  const wanted = tuning.bendAssist * curvature * speed;
+  const most = (BRAKED_ASSIST_SHARE * grip * GRAVITY) / Math.max(speed, 1);
+  return wanted + (clamp(wanted, -most, most) - wanted) * lever;
+}
+
 /** 0 while the footrest is clear of the road and 1 when it is pressed onto it. */
 export function pegScrape(lean: number, tuning: BikeTuning): number {
   return clamp((Math.abs(lean) - tuning.maxLean) / PEG_CLEARANCE + 1, 0, 1);
@@ -327,7 +338,11 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const { speed } = state;
   const isBackingUp = Boolean(input.isBackingUp) && speed <= 0 && throttle === 0 && !state.finished;
 
-  const leanLimit = Math.min(tuning.maxLean, Math.atan(steadyGrip * LEAN_GRIP_SHARE));
+  const lever = Math.max(frontLever, rearLever);
+  const assist = bendAssist(point.curvature, speed, lever, steadyGrip, tuning);
+  const steeredForRider = Math.max((Math.sign(steer) * assist * speed) / GRAVITY, 0);
+  const leftForLean = steadyGrip * Math.sqrt(LEAN_GRIP_SHARE ** 2 - (BRAKES_TAKE_FROM_LEAN * lever) ** 2) - lever * steeredForRider;
+  const leanLimit = Math.min(tuning.maxLean, Math.atan(Math.max(leftForLean, 0)));
   const targetLean = steer * leanLimit * clamp(speed / 4, 0, 1) * (1 - 0.6 * clamp(state.wheelie / 0.4, 0, 1));
   const leanResponse = tuning.leanResponse * LEAN_QUICKNESS * (1 - SPEED_SLOWS_LEAN * clamp(speed / TOP_SPEED, 0, 1));
   const leanAcceleration = leanResponse ** 2 * (targetLean - state.lean) - 1.9 * leanResponse * state.leanRate;
@@ -338,7 +353,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
 
   const handsOff = 1 - clamp(Math.abs(steer) / HANDS_ON_STEER, 0, 1);
   const selfAlign = SELF_ALIGN * handsOff * state.heading * clamp(speed / 5, 0, 1);
-  const assistedYaw = tuning.bendAssist * point.curvature * speed - selfAlign;
+  const assistedYaw = assist - selfAlign;
   const grippingYaw = (GRAVITY * Math.tan(lean) * speed) / (speed ** 2 + 12) + assistedYaw;
   const yawRate = speed < 0 ? speed * steer * BACKING_TURN : grippingYaw * (1 - RUNS_WIDE * state.frontSlide);
   const cornering = speed * yawRate;
@@ -360,8 +375,7 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const sprinting = tuning.sprint ? throttle * state.standing : 0;
   const breath = clamp(state.breath + (sprinting > 0 ? -sprinting / SPRINT_SECONDS : 1 / REST_SECONDS) * STEP_SECONDS, 0, 1);
   const push = throttle * (1 + (tuning.sprint ?? 0) * state.standing * Math.min(state.breath / PANTING, 1));
-  const drive = isFreewheeling ? 0 : push * fullDrive(speed, tuning);
-  const { wheelie, wheelieRate } = wheelieStep(state, input, throttle, rearLever, drive, isClutchIn, kick, tuning);
+  const askedDrive = isFreewheeling ? 0 : push * fullDrive(speed, tuning);
   const standing = approach(state.standing, input.isStanding ? 1 : 0, STEP_SECONDS / STANDING_SECONDS);
 
   const frontShare = frontIsUp ? 0 : FRONT_WEIGHT_SHARE;
@@ -370,22 +384,31 @@ export function step(state: RideState, input: RideInput, road: Road, tuning: Bik
   const rearLoad = Math.max((GRAVITY + state.rearPush) * (1 - frontShare) - loadShift, 0.3);
   const shift = nextShift(state.shift, gear - state.gear, STEP_SECONDS);
   const clutch = nextClutch(state.clutch, shift, throttle, speed, tuning, STEP_SECONDS, isClutchIn);
-  const frontBrake = frontLever * tuning.frontBrake * brakePower(state.frontHeat);
-  const rearBrake = rearLever * tuning.rearBrake * brakePower(state.rearHeat);
+  const frontGrip = gripUnder(tuning.wheelbase / 2);
+  const rearGrip = gripUnder(-tuning.wheelbase / 2);
+  const demandCost = 1 + LEANED_BRAKE_COST * Math.tan(Math.abs(lean));
+  const roadGrip = steadyGrip / tuning.tyreGrip;
+  // The fingers ease off as the rider turns in, before the bike has followed.
+  const steeredLean = Math.max(Math.abs(lean), Math.abs(targetLean));
+  const frontBrake = easedInBend(frontLever * tuning.frontBrake * brakePower(state.frontHeat), { load: frontLoad, grip: frontGrip, cornering, lean: steeredLean, demandCost, roadGrip, lock: state.frontLock }, FRONT_WHEEL);
+  const rearBrake = easedInBend(rearLever * tuning.rearBrake * brakePower(state.rearHeat), { load: rearLoad, grip: rearGrip, cornering, lean: steeredLean, demandCost: 1, roadGrip, lock: state.rearLock }, REAR_WHEEL);
+  const drive = tuning.hasTractionControl && roadGrip >= DRY_ROAD
+    ? easedInBend(askedDrive, { load: rearLoad, grip: rearGrip, cornering, lean: steeredLean, demandCost: 1, roadGrip, lock: 0 }, REAR_WHEEL)
+    : askedDrive;
+  const { wheelie, wheelieRate } = wheelieStep(state, input, throttle, rearLever, drive, isClutchIn, kick, tuning);
   const front = tyreForce(-frontBrake, frontLoad, {
-    cornering, grip: gripUnder(tuning.wheelbase / 2), lock: state.frontLock, sidewaysLoss: FRONT_WHEEL.sidewaysLoss,
-    demandCost: 1 + LEANED_BRAKE_COST * Math.tan(Math.abs(lean)),
+    cornering, grip: frontGrip, lock: state.frontLock, sidewaysLoss: FRONT_WHEEL.sidewaysLoss, demandCost,
   });
   const rear = tyreForce(drive - rearBrake, rearLoad, {
-    cornering, grip: gripUnder(-tuning.wheelbase / 2), lock: state.rearLock, sidewaysLoss: REAR_WHEEL.sidewaysLoss,
+    cornering, grip: rearGrip, lock: state.rearLock, sidewaysLoss: REAR_WHEEL.sidewaysLoss,
   });
   // The brakes only hold a wheel that stands still, however hard they are pulled.
   const frontGripUse = speed > 0 ? front.gripUse : 0;
   const rearGripUse = speed > 0 ? rear.gripUse : 0;
   const frontLock = speed > 0 && !frontIsUp ? nextLock(state.frontLock, front.spare, FRONT_WHEEL, STEP_SECONDS) : 0;
   const rearLock = speed > 0 ? nextLock(state.rearLock, rear.spare, REAR_WHEEL, STEP_SECONDS) : 0;
-  const frontHeat = nextHeat(state.frontHeat, frontBrake, frontLock, speed, FRONT_WHEEL, STEP_SECONDS);
-  const rearHeat = nextHeat(state.rearHeat, rearBrake, rearLock, speed, REAR_WHEEL, STEP_SECONDS);
+  const frontHeat = nextHeat(state.frontHeat, frontBrake, frontLock, speed, FRONT_WHEEL, STEP_SECONDS, tuning.brakeHeatRoom);
+  const rearHeat = nextHeat(state.rearHeat, rearBrake, rearLock, speed, REAR_WHEEL, STEP_SECONDS, tuning.brakeHeatRoom);
   const frontSlide = nextSlide(state.frontSlide, frontGripUse);
   const rearWheel = -tuning.wheelbase / 2;
   const isGripping = rearGripUse < SLIDE_START;

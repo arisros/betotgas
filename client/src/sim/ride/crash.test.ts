@@ -59,7 +59,7 @@ test("it slides on in the direction it was going, not along the bend", () => {
 
 test("the rider gets up after the bike has stopped, and never waits much over four seconds", () => {
   const secondsDown = (speed: number) => {
-    let state = step({ ...startingState(100, 0), speed, lean: 0.6, frontSlide: 1.2, frontLock: 1 }, { ...coast, frontBrake: 1 }, plainRoad(), matic);
+    let state = step({ ...startingState(100, 0), speed, lean: 0.6, frontSlide: 1.2, unsteadiness: 0.999 }, { ...coast, frontBrake: 1 }, plainRoad({ grip: 0.4 }), matic);
     expect(state.crashes).toBe(1);
     let seconds = 0;
     let lastSpeed = state.speed;
@@ -129,7 +129,7 @@ test("a shallow rear slide is saved by easing off", () => {
 });
 
 test("a lost tyre drops the bike on the side it leans to, and only a lost rear swings the tail far", () => {
-  const front = step({ ...sliding(0), frontSlide: 1.2, frontLock: 1 }, { ...coast, frontBrake: 1, steer: 0.6 }, plainRoad(), matic);
+  const front = step({ ...sliding(0, 0.5, 0.999), frontSlide: 1.2 }, { ...coast, frontBrake: 1, steer: 0.6 }, plainRoad({ grip: 0.4 }), matic);
   const rear = step(sliding(1.2, 0.5, 0.999), { ...coast, throttle: 1, steer: 0.6 }, plainRoad({ grip: 0.5 }), matic);
   expect(front.fall).toBe("front");
   expect(rear.fall).toBe("rear");
