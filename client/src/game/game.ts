@@ -28,6 +28,8 @@ const MENU_SPEED = 11;
 const ROAD_START = 10;
 /** Nobody touches the bars of a parked bike. */
 const HANDS_OFF: RideInput = { throttle: 0, frontBrake: 0, rearBrake: 0, steer: 0, isLifting: false, isStanding: false };
+/** Share of the top speed of a gear below which a rider stays in it. */
+const CRUISING_SHARE = 0.7;
 /** Radians a bike leans on its side stand. */
 const STAND_LEAN = -0.13;
 
@@ -170,10 +172,12 @@ export class Game {
     this.placeRide({ s, d, heading, lean: STAND_LEAN });
   }
 
-  /** Puts the rider back on the bike, standing still at this place. */
-  rideOn(s: number, d: number): void {
+  /** Puts the rider back on the bike at this place, standing still or already riding. */
+  rideOn(s: number, d: number, speed = 0): void {
     this.isParked = false;
-    this.placeRide({ s, d });
+    const { gearSpeeds } = this.bikeSpec.tuning;
+    const gear = gearSpeeds.findIndex((fastest) => speed < fastest * CRUISING_SHARE);
+    this.placeRide({ s, d, speed, gear: gear < 0 ? gearSpeeds.length - 1 : gear });
     this.rig.snapTo(poseOf(this.ride, this.input));
   }
 
