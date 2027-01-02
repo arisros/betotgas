@@ -21,7 +21,7 @@ export default {
   ],
   photoSpots: [
     { name: "Lembah Kipar", s: 2030, side: -1 },
-    { name: "Rumah Baduy", s: 3855, side: 1 },
+    { name: "Rumah Baduy", s: 3833, side: 1 },
     { name: "Tugu Ciboleger", s: 3966, side: -1 },
   ],
   buildings: [

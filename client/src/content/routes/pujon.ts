@@ -27,7 +27,7 @@ export default {
   photoSpots: [
     { name: "Sawah Pujon", s: 2100, side: -1 },
     { name: "Lembah Pandesari", s: 3520, side: -1 },
-    { name: "Coban Rondo", s: 4813, side: 1 },
+    { name: "Coban Rondo", s: 4800, side: 1 },
   ],
   buildings: [
     { model: "gerbang_coban_rondo", s: 4800, d: 22, turn: 1.0, height: 0, radius: 14 },
