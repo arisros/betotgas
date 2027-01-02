@@ -131,6 +131,8 @@ export interface RouteSpec {
   landmarks?: readonly { s: number; name: string }[];
   buildings?: readonly Building[];
   water?: Water;
+  /** Bridges, whose railings stand along both sides. */
+  bridges?: readonly Stretch[];
   speedBumps: readonly number[];
   potholes?: readonly Pothole[];
   /** Loose stones on dry tarmac. The rain washes them away, so keep them out of `wetZone`. */

@@ -61,6 +61,11 @@ function makeView(road: Road): Road | null {
     end: length,
     pads: stops,
     openings: (side) => (side > 0 ? openings.right : openings.left),
+    rails: (side) => {
+      const edges = [0, ...(side > 0 ? openings.right : openings.left).flatMap(({ start, end }) => [start, end]), length];
+      return Array.from({ length: edges.length / 2 }, (_, index) => ({ start: edges[index * 2]!, end: edges[index * 2 + 1]! }));
+    },
+    isWalled: (s, side) => road.isWalled(onFork(s), side),
     at: (s) => road.at(FORK_START + s),
     toWorld: (s, d) => road.toWorld(onFork(s), across(s, d)),
     halfWidthAt: (s) => road.halfWidthAt(onFork(s)),

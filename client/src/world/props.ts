@@ -49,12 +49,15 @@ function createLandmarks(road: Road, models: Models): THREE.Group {
   for (let s = 60; s < road.length - 60; s++) {
     const isBend = (at: number) => Math.abs(road.at(at).curvature) >= SHARP_BEND;
     if (isBend(s) || !isBend(s + 1)) continue;
-    const isOpen = road.edgeAt(s - 24, -1) > BARRIER_OFFSET;
+    const isOpen = isForecourt(road, s - 24, -1);
     const sign = place(models.curveSign, s - 24, -(isOpen ? OPEN_SIGN_OFFSET : SIGN_OFFSET), 0);
     if (road.at(s + 1).curvature < 0) sign.scale.x = -1;
   }
   return landmarks;
 }
+
+const isForecourt = (road: Road, s: number, side: number) =>
+  road.openings(side).some(({ start, end }) => s > start && s < end);
 
 function createChevrons(road: Road): THREE.Mesh[] {
   const boards: THREE.BufferGeometry[] = [];
@@ -64,7 +67,7 @@ function createChevrons(road: Road): THREE.Mesh[] {
     if (Math.abs(curvature) < SHARP_BEND) continue;
     const bendSide = Math.sign(curvature);
     // A forecourt has no boards in it.
-    if (road.edgeAt(s, -bendSide) > BARRIER_OFFSET) continue;
+    if (isForecourt(road, s, -bendSide)) continue;
     const { x, y, z } = road.toWorld(s, -bendSide * SIGN_OFFSET);
     const board = new THREE.PlaneGeometry(0.62, 0.8);
     if (bendSide < 0) {
@@ -93,7 +96,7 @@ function createGuidePosts(road: Road): THREE.Mesh[] {
   for (let s = road.start + GUIDE_POST_SPACING; s < road.end; s += GUIDE_POST_SPACING) {
     for (const side of [-1, 1]) {
       const isOnPad = road.pads.some((pad) => pad.side === side && Math.abs(pad.s - s) < PLANT_CLEARANCE);
-      if (isOnPad || road.cliffShareAt(s, side) > 0 || road.edgeAt(s, side) > BARRIER_OFFSET) continue;
+      if (isOnPad || road.cliffShareAt(s, side) > 0 || isForecourt(road, s, side)) continue;
       const { x, y, z } = road.toWorld(s, side * GUIDE_POST_OFFSET);
       posts.push(post.clone().rotateY(-road.at(s).heading).translate(x, y, z));
     }

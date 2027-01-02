@@ -2,6 +2,7 @@ import type { RouteSpec } from "../../sim/road/route";
 import shape from "./shapes/selorejo";
 import { shop } from "../shops";
 import skyline from "./shapes/selorejo_skyline";
+import rivers from "./shapes/selorejo_rivers";
 import shore from "./shapes/selorejo_water";
 
 export default {
@@ -44,6 +45,7 @@ export default {
     shop("padang", 2979, 1), shop("indomart", 3279, -1), shop("indomart", 3585, 1),
     shop("pecel", 3885, -1),
   ],
+  bridges: [rivers.channel.bridge, rivers.river.bridge],
   // Rice terraces below a forested hill, the view the road to Malang is known for.
   paddies: [
     { start: 620, end: 1130, side: -1 },
