@@ -42,10 +42,11 @@ describe.each(ROUTES.all)("the rail on $id", (route) => {
   });
 
   it("holds a bike without a wall where there is no rail", () => {
+    const edge = route.circuit ? road.edgeAt(road.length / 2, 1) : FORECOURT_OFFSET;
     for (const side of [-1, 1]) {
       for (let s = 0; s < road.length; s += 7) {
         const isFar = [...road.rails(side), ...road.openings(side)].every(({ start, end }) => s < start - 3 || s > end + 3);
-        if (isFar) expect([road.isWalled(s, side), road.edgeAt(s, side)]).toEqual([false, FORECOURT_OFFSET]);
+        if (isFar) expect([road.isWalled(s, side), road.edgeAt(s, side)]).toEqual([false, edge]);
       }
     }
   });

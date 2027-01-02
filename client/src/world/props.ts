@@ -42,6 +42,8 @@ function createLandmarks(road: Road, models: Models): THREE.Group {
     landmarks.add(copy);
     return copy;
   };
+  // A circuit has its own gantries and boards.
+  if (road.route.circuit) return landmarks;
   place(models.gate, 28, 0, 0);
   place(models.arrivalGate, road.length - FINISH_MARGIN, 0, 0);
   for (const { s, side, stall } of lonelyStops(road.route)) {
@@ -62,6 +64,7 @@ const isForecourt = (road: Road, s: number, side: number) =>
   road.openings(side).some(({ start, end }) => s > start && s < end);
 
 function createChevrons(road: Road): THREE.Mesh[] {
+  if (road.route.circuit) return [];
   const boards: THREE.BufferGeometry[] = [];
   const posts: THREE.BufferGeometry[] = [];
   for (let s = 40 - Math.floor((40 - road.start) / 11) * 11; s < road.end; s += 11) {

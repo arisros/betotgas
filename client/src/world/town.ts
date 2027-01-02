@@ -137,6 +137,9 @@ export class Shapes {
   }
 
   meshes(): THREE.Object3D[] {
+    const solid = new THREE.Mesh(mergeGeometries(this.parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    solid.receiveShadow = true;
+    if (this.signs.length === 0) return [solid, ...this.lights()];
     const canvas = document.createElement("canvas");
     canvas.width = SIGN_PIXELS.width;
     canvas.height = SIGN_PIXELS.height * SIGNS.length;
@@ -156,9 +159,6 @@ export class Shapes {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
-    const solid = new THREE.Mesh(mergeGeometries(this.parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    solid.receiveShadow = true;
-    if (this.signs.length === 0) return [solid, ...this.lights()];
     const boards = new THREE.Mesh(
       mergeGeometries(this.signs), new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.25 }),
     );
