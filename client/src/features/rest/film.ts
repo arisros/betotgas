@@ -85,7 +85,10 @@ const SHOTS: readonly Shot[] = [
       from(group, 1 + 1.5 * share, open * (15 - 19 * glide), 2.9);
       from(eye, 20, open * (6 * glide - 14), 0, target);
       toSight.copy(sight).sub(eye).setY(0).normalize();
-      target.addScaledVector(toSight, 24 * glide).y = eye.y - GLIDE_PITCH * Math.hypot(target.x - eye.x, target.z - eye.z);
+      target.addScaledVector(toSight, 24 * glide);
+      const level = Math.hypot(target.x - eye.x, target.z - eye.z);
+      const rise = (sight.y - eye.y) / Math.hypot(sight.x - eye.x, sight.z - eye.z);
+      target.y = eye.y + level * THREE.MathUtils.lerp(-GLIDE_PITCH, rise, loom * glide);
       shoot(lens(game), 56, 2.2);
     },
   },
@@ -134,8 +137,8 @@ export function filmStretch(game: Game, spot: RestSpot, rider: THREE.Vector3, se
 /** One rider who chooses a pose, above the buttons and near enough to see the fingers. */
 export function filmPose(game: Game, spot: RestSpot, rider: RestPlace, seconds: number): void {
   aim(game, spot, [rider]);
-  from(group, -3, 0.35 * Math.sin(seconds * 0.4), 1.4);
-  from(group, 0, 0, 0.6, target);
+  from(group, -3 - 0.4 * loom, 0.35 * Math.sin(seconds * 0.4), 1.4 - 0.7 * loom);
+  from(group, 0, 0, 0.6 + 0.15 * loom, target);
   shoot(lens(game), 50);
 }
 
